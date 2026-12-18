@@ -38,8 +38,9 @@ namespace Math {
 	}
 
 	TEST(MathEval, Eval_WithVariableX_ReturnsCorrectResult) {
-		ASSERT_EQ(Eval("x + 2", 3.0), 5.0);
-		ASSERT_EQ(Eval("2 * x - 1", 4.0), 7.0);
-		ASSERT_EQ(Eval("(x + 1) * (x - 1)", 5.0), 24.0);
+		VarMap vars{ { "x", 3.0 } };
+		ASSERT_EQ(Eval("x + 2", vars), 5.0);
+		ASSERT_EQ(Eval("2 * x - 1", vars), 5.0);
+		ASSERT_EQ(Eval("(x + 1) * (x - 1)", vars), 8.0);
 	}
 }

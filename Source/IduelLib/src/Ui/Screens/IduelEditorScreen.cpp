@@ -30,14 +30,22 @@ namespace {
 
 	constexpr int DataSize = 1000;
     std::vector<ScopedHandle> TickHandles;
-    int RandomPlayers = 3;
-    f64 TargetAmount = 10'000.0;
     Platform* g_Platform = nullptr;
+
+    // economies
     std::map<size_t, std::string> SavedEconomies;
     std::optional<size_t> CurrentEconomyId;
     std::string EconomyName{"Untitled"};
     std::string FileError;
     bool RefreshEconomies{true};
+
+    // Simulation
+    int RandomPlayers = 3;
+    f64 TargetAmount = 10'000.0;
+    int SimulationDurationSeconds = 10;
+
+    enum struct SimulationMode { MaxWealth, MaxIncome, MinTime };
+	int SelectedMode = static_cast<int>(SimulationMode::MaxWealth);
 
     struct CurveEditState {
         std::string Draft;
@@ -58,16 +66,19 @@ namespace {
         };
 		bool Dirty{true};
         CurveEditState IncomeState{Gen.Income.GetExpression(), std::nullopt};
-		CurveEditState CostState{ Gen.Cost.GetExpression(), std::nullopt };
+		std::vector<CurveEditState> CostStates{ Gen.Costs.size(), CurveEditState{ "", std::nullopt } };
+		//CurveEditState CostState{ Gen.Cost.GetExpression(), std::nullopt };
 		std::array<f64, DataSize> IncomeData{};
-		std::array<f64, DataSize> CostData{};
+		std::map<std::string, std::array<f64, DataSize>> CostData{};
 
-		void Generate() {
+		void Generate(Math::VarMap vars) {
 			if (!Dirty) return;
 			for (int i = 0; i < DataSize; i++) {
-				auto seconds = static_cast<f64>(Gen.GetTimePerPayout(i).count()) / 1000.0;
-				IncomeData[i] = Gen.GetIncomePerPayout(i) / seconds;
-				CostData[i] = Gen.GetCost(i);
+                SetCount(vars, Gen, i);
+                IncomeData[i] = Gen.GetIncomePerSecond(vars);
+				for (const auto& [name, curve] : Gen.Costs) {
+					CostData[name][i] = curve.Evaluate(vars);
+				}
 			}
 			Dirty = false;
 		}
@@ -79,12 +90,27 @@ namespace {
         std::vector<std::unique_ptr<IStrategy>> Strategies{};
         std::unique_ptr<Simulation> Sim;
         BaseTime Elapsed{ZeroTime};
-        f64 Target{TargetAmount};
-		std::map<BaseTime, std::vector<f64>> ParticipantWallets{};
+        Objective Target{ .WinMetric{ObjectiveMetric::Wealth}, .MetricLimit{TargetAmount} };
+		std::map<BaseTime, std::vector<Wallet>> ParticipantWallets{};
         bool Finished{false};
+        bool FitRequested{true};
 
         ComparisonRun(size_t randCount) {
             if (GenPlots.empty()) return;
+
+			auto mode = static_cast<SimulationMode>(SelectedMode);
+            switch(mode) {
+                using enum SimulationMode;
+			    case MaxWealth:
+                    Target = { .WinMetric{ ObjectiveMetric::Wealth }, .TimeLimit{OneSecond * SimulationDurationSeconds} };
+				    break;
+			    case MaxIncome:
+				    Target = { .WinMetric{ ObjectiveMetric::Income }, .TimeLimit{ OneSecond * SimulationDurationSeconds } };
+				    break;
+			    case MinTime:
+				    Target = { .WinMetric{ ObjectiveMetric::Wealth }, .MetricLimit{ TargetAmount } };
+				    break;
+            }
 
             for (const auto& genPlot : GenPlots) {
                 Generators.push_back(genPlot.Gen);
@@ -98,14 +124,15 @@ namespace {
 
             Strategies.push_back(std::make_unique<NoPurchasesStrategy>());
             Strategies.push_back(std::make_unique<GreedyStrategy>());
+            Strategies.push_back(std::make_unique<SingleLookaheadStrategy>());
             for (size_t i = 0; i < randCount; i++) {
                 Strategies.push_back(std::make_unique<RandomStrategy>());
             }
 
-            for (size_t i = 0; i < randCount + 2; i++) {
+            for (size_t i = 0; i < Strategies.size(); i++) {
                 participants.push_back({
                     .Strategy = Strategies[i].get(),
-                    .Wallet = 0.0
+                    .Wallet = {}
                     });
                 economies.push_back({
                     .GenCounts = genCounts,
@@ -116,7 +143,7 @@ namespace {
             }
 
             Sim = std::make_unique<Simulation>( economies, participants, bindings, Target );
-			ParticipantWallets[ZeroTime] = std::vector<f64>(participants.size(), 0.0);
+            ParticipantWallets[ZeroTime] = std::vector<Wallet>(participants.size(), {});
         }
 
         void Tick(BaseTime elapsed) {
@@ -130,8 +157,9 @@ namespace {
 					ParticipantWallets[Elapsed].push_back(p.Wallet);
 				}
 
-                if(Sim->GetFinished().size() > 0) {
+                if(Sim->IsFinished()) {
 					Finished = true;
+                    FitRequested = true;
 					break;
 				}
             }
@@ -140,14 +168,15 @@ namespace {
 
 	std::optional<ComparisonRun> CurrentRun{};
 
-    void RenderIncomeAnchors(GeneratorPlot& plot, size_t index, const ImVec4& color) {
+    void RenderIncomeAnchors(GeneratorPlot& plot, size_t index, const ImVec4& color, Math::VarMap vars) {
         ImGui::PushID(static_cast<int>(index));
 
         for(size_t i = 0; i < plot.Gen.Thresholds.size(); i++) {
             auto& threshold = plot.Gen.Thresholds[i];
             auto x = static_cast<f64>(threshold.Index);
-            auto seconds = static_cast<f64>(plot.Gen.GetTimePerPayout(threshold.Index).count()) / static_cast<f64>(OneSecond.count());
-			auto y = plot.Gen.GetIncomePerPayout(threshold.Index) / seconds;
+            SetCount(vars, plot.Gen, threshold.Index);
+            auto seconds = static_cast<f64>(plot.Gen.GetTimePerPayout(vars).count()) / static_cast<f64>(OneSecond.count());
+			auto y = plot.Gen.GetIncomePerPayout(vars) / seconds;
             if(!std::isfinite(y) || y <= 0.0) continue;
 
             auto oldY = y;
@@ -163,14 +192,14 @@ namespace {
         ImGui::PopID();
     }
 
-    void RenderGeneratorGraph(GeneratorPlot& gen, size_t index) {
+    void RenderGeneratorGraph(GeneratorPlot& gen, size_t index, const Math::VarMap& vars) {
         auto label = gen.Gen.Name + "###Generator" + std::to_string(index);
         auto t = GenPlots.size() > 1
             ? static_cast<f32>(index) / static_cast<f32>(GenPlots.size() - 1)
             : 0.5f;
         auto color = ImPlot::SampleColormap(t, ImPlotColormap_Viridis);
-        RenderIncomeAnchors(gen, index, color);
-        gen.Generate();
+        RenderIncomeAnchors(gen, index, color, vars);
+        gen.Generate(vars);
 
         ImPlotSpec incomeStyle, costStyle;
         incomeStyle.LineColor = color;
@@ -179,7 +208,10 @@ namespace {
         costStyle.LineWeight = 1.f;
 
         ImPlot::PlotLine(label.c_str(), XVals.data(), gen.IncomeData.data(), DataSize, incomeStyle);
-        ImPlot::PlotLine(label.c_str(), XVals.data(), gen.CostData.data(), DataSize, costStyle);
+		for (const auto& [name, data] : gen.CostData) {
+			auto costLabel = name + "###Cost" + std::to_string(index) + "_" + name;
+			ImPlot::PlotLine(costLabel.c_str(), XVals.data(), data.data(), DataSize, costStyle);
+		}
     }
 
     void RenderComparisonPlot() {
@@ -187,7 +219,7 @@ namespace {
 
         auto& run = *CurrentRun;
         std::vector<f64> times;
-		std::vector<std::vector<f64>> wallets(run.Strategies.size());
+		std::vector<std::vector<Wallet>> wallets(run.Strategies.size());
 
         for(const auto& [time, balances] : run.ParticipantWallets) {
             times.push_back(static_cast<f64>(time.count()) / static_cast<f64>(OneSecond.count()));
@@ -199,21 +231,62 @@ namespace {
         ImGui::PushFont(GetFont(FontSizes::H3));
         ImPlot::PushStyleVar(ImPlotStyleVar_LegendInnerPadding, ImVec2{4.f, 4.f});
         ImPlot::PushStyleVar(ImPlotStyleVar_LegendSpacing, ImVec2{4.f, 0.f});
-        if(ImPlot::BeginPlot("Strategy Comparison")) {
-            ImPlot::SetupAxes("Seconds", "Wallet", ImPlotAxisFlags_AutoFit, ImPlotAxisFlags_AutoFit);
-            for(size_t i = 0; i < wallets.size(); i++) {
-                auto label = i == 0
-                    ? std::string("No Purchases")
-                    : i == 1
-                        ? std::string("Greedy")
-                        : "Random " + std::to_string(i - 1);
 
-				ImPlot::PlotLine(label.c_str(), times.data(), wallets[i].data(), static_cast<int>(times.size()));
+        if(ImGui::Button("Fit Chart")) {
+            run.FitRequested = true;
+            ImPlot::SetNextAxesToFit();
+        }
+        if(run.FitRequested) ImPlot::SetNextAxesToFit();
+
+        if(ImPlot::BeginPlot("Strategy Comparison")) {
+            run.FitRequested = false;
+            ImPlot::SetupAxes("Seconds", "Wallet");
+
+            std::vector<f64> times;
+            std::vector<std::map<std::string, std::vector<f64>>> series(run.Strategies.size());
+
+            for(const auto& [time, wallets] : run.ParticipantWallets) {
+                for(size_t i = 0; i < wallets.size(); i++) {
+                    for(auto it = wallets[i].cbegin(); it != wallets[i].cend(); ++it) {
+                        series.at(i).try_emplace(it->first);
+                    }
+                }
             }
 
-			std::array<f64, 2> targetTimes{ 0.0, times.back() };
-		    std::array<f64, 2> targetValues{run.Target, run.Target};
-			ImPlot::PlotLine("Target", targetTimes.data(), targetValues.data(), 2);
+            for(const auto& [time, wallets] : run.ParticipantWallets) {
+				times.push_back(static_cast<f64>(time.count()) / static_cast<f64>(OneSecond.count()));
+				for (size_t i = 0; i < wallets.size(); i++) {
+					for(auto& [resource, values] : series[i]) {
+						values.push_back(wallets.at(i).GetBalance(resource));
+					}
+				}
+			}
+            for(size_t i = 0; i < series.size(); i++) {
+                for(const auto& [resource, values] : series[i]) {
+					auto label = run.Strategies[i]->GetName() + " - " + resource + "###Strategy" + std::to_string(i) + "_" + resource;
+
+					ImPlot::PlotLine(label.c_str(), times.data(), values.data(), static_cast<int>(times.size()));
+                }
+            }
+
+            if(run.Target.MetricLimit.has_value() && run.Target.WinMetric == ObjectiveMetric::Wealth) {
+			    std::array<f64, 2> targetTimes{ 0.0, times.back() };
+				auto y = run.Target.MetricLimit.value();
+		        std::array<f64, 2> targetValues{y, y};
+			    ImPlot::PlotLine("Target", targetTimes.data(), targetValues.data(), 2);
+            }
+            if(run.Target.TimeLimit.has_value()) {
+				auto deadlineSeconds = static_cast<f64>(run.Target.TimeLimit.value().count()) / static_cast<f64>(OneSecond.count());
+                std::array<f64, 2> x {deadlineSeconds, deadlineSeconds };
+                f64 max = 0.0;
+                for(const auto& participant : series) {
+                    for(const auto& [resource, values] : participant) {
+						max = std::max(max, *std::max_element(values.begin(), values.end()));
+                    }
+                }
+				std::array<f64, 2> y{ 0.0, max };
+				ImPlot::PlotLine("Time Limit", x.data(), y.data(), 2);
+            }
 
             ImPlot::EndPlot();
         }
@@ -226,15 +299,16 @@ namespace {
         ImGui::Text("Cost vs Income");
         if (ImPlot::BeginPlot("Cost vs Income Plot")) {
             ImPlot::SetupAxisScale(ImAxis_Y1, ImPlotScale_SymLog);
+			auto vars = Math::VarMap{ { "x", 0.0 } };
             for (size_t i = 0; i < GenPlots.size(); i++) {
-                RenderGeneratorGraph(GenPlots[i], i);
+                RenderGeneratorGraph(GenPlots[i], i, vars);
             }
 
             ImPlot::EndPlot();
         }
     }
 
-    bool RenderCurveControls(const char* label, Curve& curve, CurveEditState& editState) {
+    bool RenderCurveControls(const char* label, const Generator& gen, Curve& curve, CurveEditState& editState) {
         ImGui::PushID(label);
 
         std::array<char, 64> buf{};
@@ -243,18 +317,67 @@ namespace {
         bool changed = false;
         if(ImGui::InputText("##Curve", buf.data(), 64)) {
             editState.Draft = buf.data();
-			auto result = Math::TryEval(editState.Draft, DataSize);
-            if(result) {
+            auto vars = Math::VarMap{};
+            SetCount(vars, gen, 0);
+            
+            if(auto result = Math::TryEval(editState.Draft, vars); !result) {
+				editState.ErrorMessage = result.error();
+			} 
+			
+            SetCount(vars, gen, DataSize);
+            if( auto result = Math::TryEval(editState.Draft, vars); !result) {
+                editState.ErrorMessage = result.error();
+            } else {
 				editState.ErrorMessage.reset();
                 curve.SetExpression(editState.Draft);
                 changed = true;
-            } else {
-                editState.ErrorMessage = result.error();
             }
         }
+        if(editState.ErrorMessage != std::nullopt) {
+			ImGui::TextColored(ImVec4{ 1.f, 0.f, 0.f, 1.f }, "%s", editState.ErrorMessage->c_str());
+		}
 
         ImGui::PopID();
         return changed;
+    }
+
+    void RenderSimulationControls() {
+		auto mode = static_cast<SimulationMode>(SelectedMode);
+		if (ImGui::BeginTable("SimulationMode", 3, ImGuiTableFlags_SizingStretchSame)) {
+            ImGui::TableNextRow();
+            ImGui::TableNextColumn();
+		    if(ImGui::Selectable("Max Wealth", mode == SimulationMode::MaxWealth)) {
+			    SelectedMode = static_cast<int>(SimulationMode::MaxWealth);
+            }
+            ImGui::TableNextColumn();
+		    if (ImGui::Selectable("Max Income", mode == SimulationMode::MaxIncome)) {
+			    SelectedMode = static_cast<int>(SimulationMode::MaxIncome);
+            }
+            ImGui::TableNextColumn();
+		    if (ImGui::Selectable("Min Time", mode == SimulationMode::MinTime)) {
+			    SelectedMode = static_cast<int>(SimulationMode::MinTime);
+            }
+            ImGui::EndTable();
+        }
+		mode = static_cast<SimulationMode>(SelectedMode);
+
+        if(mode == SimulationMode::MinTime) {
+            ImGui::InputDouble("Target Amount", &TargetAmount, 0.0, 0.0, "%.2f");
+        } else {
+            ImGui::InputInt("Duration (seconds)", &SimulationDurationSeconds, 0);
+        }
+        ImGui::InputInt("Random Players", &RandomPlayers, 0);
+        ImGui::BeginDisabled(CurrentRun.has_value());
+        if (ImGui::Button("Run Simulation")) {
+            CurrentRun = ComparisonRun{ static_cast<size_t>(RandomPlayers) };
+        }
+        ImGui::EndDisabled();
+        ImGui::BeginDisabled(!CurrentRun.has_value());
+        if (ImGui::Button("Reset Simulation")) {
+            CurrentRun = std::nullopt;
+        }
+        ImGui::EndDisabled();
+
     }
 
     void RenderControls() {
@@ -277,9 +400,12 @@ namespace {
 				}
 
                 ImGui::TableSetColumnIndex(1);
-				plot.Dirty |= RenderCurveControls("Income", plot.Gen.Income, plot.IncomeState);
+				plot.Dirty |= RenderCurveControls("Income", plot.Gen, plot.Gen.Income, plot.IncomeState);
                 ImGui::TableSetColumnIndex(2);
-				plot.Dirty |= RenderCurveControls("Cost", plot.Gen.Cost, plot.CostState);
+				for (auto& [costName, costCurve] : plot.Gen.Costs) {
+					auto& costState = plot.CostStates[&costCurve - &plot.Gen.Costs.begin()->second];
+					plot.Dirty |= RenderCurveControls(costName.c_str(), plot.Gen, costCurve, costState);
+				}
 
                 ImGui::PopID();
             }
@@ -287,30 +413,20 @@ namespace {
             ImGui::EndTable();
         }
 
+		auto vars = Math::VarMap{ { "x", 0.0 } };
         for(auto& plot : GenPlots) {
-            plot.Generate();
+            plot.Generate(vars);
         }
 
         if (ImGui::Button("Add Generator")) {
             auto z = GenPlots.size();
             GenPlots.push_back({});
 			GenPlots.back().Gen.Name = "Gen" + std::to_string(z + 1);
-            GenPlots.back().Generate();
+            GenPlots.back().Generate(vars);
         }
 
         ImGui::SeparatorText("Simulation");
-		ImGui::InputDouble("Target Amount", &TargetAmount, 0.0, 0.0, "%.2f");
-		ImGui::InputInt("Random Players", &RandomPlayers, 0);
-		ImGui::BeginDisabled(CurrentRun.has_value());
-        if(ImGui::Button("Run Simulation")) {
-			CurrentRun = ComparisonRun{ static_cast<size_t>(RandomPlayers) };
-		}
-        ImGui::EndDisabled();
-		ImGui::BeginDisabled(!CurrentRun.has_value());
-        if(ImGui::Button("Reset Simulation")) {
-            CurrentRun = std::nullopt;
-        }
-        ImGui::EndDisabled();
+        RenderSimulationControls();
     }
 
     void TickComparison(BaseTime elapsed) {
@@ -420,10 +536,10 @@ namespace {
                     auto file = ReadSavedEconomy(id);
                     std::vector<GeneratorPlot> plots;
                     plots.reserve(file.Generators.size());
-
+					auto vars = Math::VarMap{ { "x", 0.0 } };
                     for(auto& gen : file.Generators) {
                         GeneratorPlot plot{.Gen = std::move(gen)};
-                        plot.Generate();
+                        plot.Generate(vars);
                         plots.push_back(std::move(plot));
                     }
 
@@ -452,14 +568,15 @@ namespace Iduel::IduelUi::Screens::Editor {
         GenPlots.push_back({});
 		auto& gen = GenPlots.back().Gen;
         gen.Income.SetExpression("2x^2");
-		gen.Cost.SetExpression("1.1 ^ x");
+		gen.Costs.emplace("Gumballs", Curve{ "1.1 ^ x" });
         gen.Name = "Gen1";
         auto& plot = GenPlots.back();
         plot.IncomeState.Draft = plot.Gen.Income.GetExpression();
-		plot.CostState.Draft = plot.Gen.Cost.GetExpression();
+        plot.CostStates.push_back({plot.Gen.Costs.at("Gumballs").GetExpression(), std::nullopt});
 	
+		auto vars = Math::VarMap{ { "x", 0.0 } };
         for (auto& generator : GenPlots) {
-            generator.Generate();
+            generator.Generate(vars);
         }
 
 		TickManager::Get().Register(TickHandles, TickComparison);

@@ -8,13 +8,14 @@
 namespace {
 	using namespace Iduel;
 
-	size_t GetAffordable(const Generator& gen, size_t owned, f64 wallet) {
+	size_t GetAffordable(const Generator& gen, Math::VarMap vars, Wallet wallet) {
 		size_t count = 0;
-		auto cost = gen.GetCost(owned + count);
-		while(wallet >= cost) {
-			wallet -= cost;
+		auto costs = gen.GetCosts(vars);
+		while(wallet.CanAfford(costs)) {
+			wallet.SubtractBalance(costs);
 			count++;
-			cost = gen.GetCost(owned + count);
+			SetCount(vars, gen, count);
+			costs = gen.GetCosts(vars);
 		}
 
 		return count;
@@ -23,11 +24,14 @@ namespace {
 
 namespace Iduel {
 	std::optional<Purchase> GreedyStrategy::ChoosePurchase(const EconomyState& economy, const ParticipantState& participant, const StrategyContext& context) {
+		auto vars = economy.BuildVars();
 		for(size_t i = economy.Generators.size(); i-- > 0;) {
 			auto& gen = economy.Generators[i];
 			auto count = economy.GenCounts[i];
 			auto wallet = participant.Wallet;
-			auto buyCount = GetAffordable(gen, count, wallet);
+
+			vars["x"] = static_cast<f64>(count);
+			auto buyCount = GetAffordable(gen, vars, wallet);
 			if (buyCount > 0) {
 				return Purchase{ .GeneratorIndex = i, .Count = buyCount};
 			}
@@ -46,7 +50,10 @@ namespace Iduel {
 
 		auto& gen = economy.Generators[m_NextGenIndex];
 		auto count = economy.GenCounts[m_NextGenIndex];
-		if(gen.GetCost(count) <= participant.Wallet) {
+		auto vars = economy.BuildVars();
+		SetCount(vars, gen, count);
+		auto costs = gen.GetCosts(vars);
+		if(participant.Wallet.CanAfford(costs)) {
 			auto result = Purchase{ .GeneratorIndex = m_NextGenIndex, .Count = 1 };
 			m_NextGenIndex = random.GetNextU(0, economy.Generators.size());
 			return result;

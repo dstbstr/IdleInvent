@@ -18,8 +18,11 @@ namespace {
 	void SerializeGenerator(const Generator& generator, std::ostream& os) {
 		os << "g:" << std::quoted(generator.Name) << ' '
 			<< std::quoted(generator.Income.GetExpression()) << ' '
-			<< std::quoted(generator.Cost.GetExpression()) << ' '
 			<< generator.TimePerIncome.count() << '\n';
+
+		for(const auto& [name, curve]: generator.Costs) {
+			os << "c:" << std::quoted(name) << ' ' << std::quoted(curve.GetExpression()) << '\n';
+		}
 	}
 	void SerializeHeader(const GeneratorFile& file, std::ostream& os) {
 		os << "h:" << std::quoted(file.Name) << '\n';
@@ -42,6 +45,15 @@ namespace {
 		return threshold;
 	}
 
+	std::pair<std::string, Curve> ParseCurve(const std::string& line) {
+		std::string name, expr;
+		std::istringstream iss(line.substr(2));
+		if (!(iss >> std::quoted(name) >> std::quoted(expr))) {
+			throw std::invalid_argument("Failed to parse curve line: " + line);
+		}
+		return {name, Curve(expr)};
+	}
+
 	Generator ParseGenerator(const std::string& line) {
 		std::string name, income, cost;
 		BaseTime::rep duration{};
@@ -49,7 +61,6 @@ namespace {
 
 		if(!(iss >> std::quoted(name)
 			>> std::quoted(income)
-			>> std::quoted(cost)
 			>> duration)) {
 			throw std::invalid_argument("Failed to parse generator line: " + line);
 		}
@@ -58,7 +69,6 @@ namespace {
 		Generator result{};
 		result.Name = name;
 		result.Income.SetExpression(income);
-		result.Cost.SetExpression(cost);
 		result.TimePerIncome = BaseTime(duration);
 
 		return result;
@@ -98,6 +108,9 @@ namespace Iduel {
 			} else if(line.starts_with("t:")) {
 				if (result.Generators.empty()) throw std::invalid_argument("Threshold found before any generator");
 				result.Generators.back().Thresholds.push_back(ParseThreshold(line));
+			} else if(line.starts_with("c:")) {
+				if (result.Generators.empty()) throw std::invalid_argument("Cost curve found before any generator");
+				result.Generators.back().Costs.emplace(ParseCurve(line));
 			} else {
 				throw std::invalid_argument("Unknown record type: " + line);
 			}

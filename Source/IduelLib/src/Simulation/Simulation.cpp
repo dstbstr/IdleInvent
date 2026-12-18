@@ -3,12 +3,16 @@
 #include "Iduel/Economy/Generator.h"
 
 namespace Iduel {
-    Simulation::Simulation(std::vector<EconomyState> economies, std::vector<ParticipantState> participants, std::vector<ParticipantBinding> bindings, f64 target)
+    Simulation::Simulation(std::vector<EconomyState> economies, std::vector<ParticipantState> participants, std::vector<ParticipantBinding> bindings, Objective objective)
         : m_Economies(economies)
         , m_Participants(participants)
         , m_Bindings(bindings)
-        , m_Target(target) {
-        if(target <= 0.0) throw std::invalid_argument("Target must be positive");
+        , m_Context({objective, ZeroTime}) {
+
+		if (!objective.IsValid()) {
+			throw std::invalid_argument("Objective must have a stop condition");
+		}
+
         if(m_Bindings.size() != m_Participants.size()) {
             throw std::invalid_argument("Each participant needs a binding");
         }
@@ -24,57 +28,63 @@ namespace Iduel {
     }
 
     void Simulation::Tick(BaseTime elapsed) {
-        if (elapsed <= ZeroTime || !m_FinishedParticipants.empty()) return;
+        if (elapsed <= ZeroTime || m_Finished) return;
+        m_Context.Elapsed += elapsed;
 
-        std::vector<f64> payouts(m_Economies.size(), 0.0);
+		std::vector<Wallet> payouts(m_Economies.size(), {});
         for(size_t eIndex = 0; eIndex < m_Economies.size(); ++eIndex) {
 			auto& econ = m_Economies[eIndex];
+			auto vars = econ.BuildVars();
+
             for(size_t i = 0; i < econ.GenCounts.size(); i++) {
                 auto owned = econ.GenCounts[i];
                 if(owned == 0) continue;
 
                 auto& gen = econ.Generators[i];
-				auto requiredTime = gen.GetTimePerPayout(owned);
-                auto payout = gen.GetIncomePerPayout(owned);
+				vars["x"] = static_cast<f64>(owned);
+				auto requiredTime = gen.GetTimePerPayout(vars);
+                auto payout = gen.GetIncomePerPayout(vars);
 				econ.PayoutElapsed[i] += elapsed;
 
 				while (econ.PayoutElapsed[i] >= requiredTime) {
 					econ.PayoutElapsed[i] -= requiredTime;
-					payouts[eIndex] += payout;
+					payouts[eIndex].AddBalance(gen.Name, payout);
 				}
             }
         }
 
         for(auto [pIndex, eIndex] : m_Bindings) {
 			auto& wallet = m_Participants[pIndex].Wallet;
-			wallet += payouts[eIndex];
-            if(wallet >= m_Target) {
-                m_FinishedParticipants.push_back(pIndex);
-            }
+			wallet.AddBalance(payouts[eIndex]);
         }
 
-        if(!m_FinishedParticipants.empty()) {
-            return;
-        }
+		if(m_Context.Goal.IsFinished(m_Participants, m_Economies, m_Context.Elapsed)) {
+			m_Finished = true;
+			return;
+		}
 
         for(auto [pIndex, eIndex] : m_Bindings) {
 			auto& participant = m_Participants[pIndex];
 			auto& econ = m_Economies[eIndex];
+			auto vars = econ.BuildVars();
 
-			if(auto result = participant.Strategy->ChoosePurchase(econ, participant)) {
+			if(auto result = participant.Strategy->ChoosePurchase(econ, participant, m_Context)) {
 				auto genIdx = result->GeneratorIndex;
                 auto& gen = econ.Generators[genIdx];
-                f64 cost = 0.0;
+				auto& genCount = econ.GenCounts[genIdx];
+				vars["x"] = static_cast<f64>(genCount);
+				PurchaseCost cost{};
 				for (size_t i = 0; i < result->Count; ++i) {
-					cost += gen.GetCost(econ.GenCounts[genIdx] + i);
+					SetCount(vars, gen, genCount + i);
+					cost.AddBalance(gen.GetCosts(vars));
 				}
-				if (participant.Wallet >= cost) {
-					participant.Wallet -= cost;
+				if(participant.Wallet.CanAfford(cost)) {
+					participant.Wallet.SubtractBalance(cost);
 
-					auto& genCount = econ.GenCounts[genIdx];
-					auto oldTime = gen.GetTimePerPayout(genCount);
+					auto oldTime = gen.GetTimePerPayout(vars);
 					econ.GenCounts[genIdx] += result->Count;
-					auto newTime = gen.GetTimePerPayout(genCount);
+					SetCount(vars, gen, econ.GenCounts[genIdx]);
+					auto newTime = gen.GetTimePerPayout(vars);
 
                     if(newTime < oldTime) {
                         econ.PayoutElapsed[genIdx] = std::min(econ.PayoutElapsed[genIdx], newTime);
@@ -83,4 +93,12 @@ namespace Iduel {
             }
 		}
     }
+
+	const std::vector<size_t>& Simulation::GetWinners() const {
+		if(m_Finished && m_Winners.empty()) {
+			m_Winners = m_Context.Goal.GetWinners(m_Participants, m_Economies, m_Bindings);
+		}
+
+		return m_Winners;
+	}
 }

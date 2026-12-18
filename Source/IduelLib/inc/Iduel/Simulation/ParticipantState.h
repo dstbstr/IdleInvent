@@ -1,11 +1,12 @@
 #pragma once
 
 #include "Iduel/IduelTypes.h"
-#include "Iduel/Simulation/IStrategy.h"
+#include "Iduel/Economy/Wallet.h"
 
 namespace Iduel {
+	struct IStrategy;
 	struct ParticipantState {
 		IStrategy* Strategy{};
-		f64 Wallet{};
+		Wallet Wallet{};
 	};
 }

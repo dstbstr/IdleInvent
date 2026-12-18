@@ -21,8 +21,8 @@ namespace Iduel {
 		}
 
         const std::string& GetExpression() const { return m_Expression; }
-        f64 Evaluate(f64 x) const {
-            return Math::Eval(m_Postfix, x);
+        f64 Evaluate(const Math::VarMap& vars) const {
+            return Math::Eval(m_Postfix, vars);
         }
 
     private:

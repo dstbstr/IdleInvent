@@ -13,12 +13,16 @@ namespace {
 
 	void AssertEqual(const Generator& lhs, const Generator& rhs) {
 		ASSERT_EQ(lhs.Income.GetExpression(), rhs.Income.GetExpression());
-		ASSERT_EQ(lhs.Cost.GetExpression(), rhs.Cost.GetExpression());
 		ASSERT_EQ(lhs.Name, rhs.Name);
 		ASSERT_EQ(lhs.TimePerIncome, rhs.TimePerIncome);
 		ASSERT_EQ(lhs.Thresholds.size(), rhs.Thresholds.size());
 		for (size_t i = 0; i < lhs.Thresholds.size(); i++) {
 			AssertEqual(lhs.Thresholds[i], rhs.Thresholds[i]);
+		}
+		ASSERT_EQ(lhs.Costs.size(), rhs.Costs.size());
+		for(const auto [name, curve] : lhs.Costs) {
+			ASSERT_TRUE(rhs.Costs.contains(name));
+			ASSERT_EQ(curve.GetExpression(), rhs.Costs.at(name).GetExpression());
 		}
 	}
 }
@@ -30,9 +34,11 @@ namespace Iduel {
 
 	TEST_F(MarshallerTest, GeneratorMarshaller_SimpleGenerator_RoundTrips) {
 		Generator original{
+			.Name = "Test Generator",
 			.Income = Curve{"2x"},
-			.Cost = Curve{"3x"},
-			.Name = "Test Generator"
+			.Costs = {
+				{"Gumballs", Curve{"3x"}}
+			}
 		};
 		auto file = GeneratorFile{
 			.Name = "TestFile",
@@ -71,12 +77,12 @@ namespace Iduel {
 
 	TEST_F(MarshallerTest, GeneratorMarshaller_MultipleGenerators_RoundTrips) {
 		Generator gen1{
-			.Income = Curve{ "2x" },
-			.Name = "Gen1"
+			.Name = "Gen1",
+			.Income = Curve{ "2x" }
 		};
 		Generator gen2{
-			.Cost = Curve{ "3x" },
-			.Name = "Gen2"
+			.Name = "Gen2",
+			.Costs = {{"Gumballs", Curve{ "3x" }}}
 		};
 		auto file = GeneratorFile{
 			.Name = "TestFile",
@@ -99,9 +105,29 @@ namespace Iduel {
 
 	TEST_F(MarshallerTest, GeneratorMarshaller_WithSpaces_RoundTrips) {
 		Generator original{
+			.Name = "Test Generator",
 			.Income = Curve{ "2x + 3" },
-			.Cost = Curve{ "4x - 5" },
-			.Name = "Test Generator"
+			.Costs = {{"Gumballs", Curve{ "4x - 5" }}}
+		};
+		auto file = GeneratorFile{
+			.Name = "TestFile",
+			.Generators = { original }
+		};
+		SerializeGenerators(file, stream);
+		auto result = DeserializeGenerators(stream);
+		ASSERT_EQ(result.Generators.size(), 1);
+		const auto& actual = result.Generators[0];
+		AssertEqual(actual, original);
+	}
+
+	TEST_F(MarshallerTest, GeneratorMarshaller_WithMultipleCosts_RoundTrips) {
+		Generator original{
+			.Name = "Test Generator",
+			.Income = Curve{ "2x" },
+			.Costs = {
+				{ "Gumballs", Curve{ "3x" } },
+				{ "Candies", Curve{ "4x" } }
+			}
 		};
 		auto file = GeneratorFile{
 			.Name = "TestFile",

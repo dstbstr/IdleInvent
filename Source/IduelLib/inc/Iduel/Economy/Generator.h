@@ -1,7 +1,9 @@
 #pragma once
 
 #include "Iduel/Curve.h"
+#include "Iduel/Economy/Wallet.h"
 #include "GameState/GameTime.h"
+#include "Math/MathEval.h"
 
 namespace Iduel {
 	struct Threshold {
@@ -11,15 +13,17 @@ namespace Iduel {
 	};
 
 	struct Generator {
+		std::string Name{};
 		Curve Income{};
-		Curve Cost{};
+		std::map<std::string, Curve> Costs{};
 		BaseTime TimePerIncome{OneSecond};
 		std::vector<Threshold> Thresholds{};
 
-		std::string Name{};
-
-		f64 GetIncomePerPayout(s32 owned) const;
-		BaseTime GetTimePerPayout(s32 owned) const;
-		f64 GetCost(s32 owned) const;
+		f64 GetIncomePerPayout(const Math::VarMap& vars) const;
+		BaseTime GetTimePerPayout(const Math::VarMap& vars) const;
+		f64 GetIncomePerSecond(const Math::VarMap& vars) const;
+		PurchaseCost GetCosts(const Math::VarMap& vars) const;
 	};
+
+	void SetCount(Math::VarMap& vars, const Generator& gen, size_t count);
 }

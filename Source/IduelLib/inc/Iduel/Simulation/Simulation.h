@@ -2,6 +2,8 @@
 
 #include "Iduel/Economy/EconomyState.h"
 #include "Iduel/Simulation/ParticipantState.h"
+#include "Iduel/Simulation/Objective.h"
+#include "Iduel/Simulation/IStrategy.h"
 
 namespace Iduel {
     struct ParticipantBinding {
@@ -11,19 +13,21 @@ namespace Iduel {
 
     class Simulation {
     public:
-        Simulation(std::vector<EconomyState> economies, std::vector<ParticipantState> participants, std::vector<ParticipantBinding> bindings, f64 target);
+        Simulation(std::vector<EconomyState> economies, std::vector<ParticipantState> participants, std::vector<ParticipantBinding> bindings, Objective objective);
 
         void Tick(BaseTime elapsed);
 
 		const std::vector<ParticipantState>& GetParticipants() const { return m_Participants; }
-		f64 GetTarget() const { return m_Target; }
-		std::vector<size_t> GetFinished() const { return m_FinishedParticipants; }
+		Objective GetObjective() const { return m_Context.Goal; }
+        bool IsFinished() const { return m_Finished; }
+		const std::vector<size_t>& GetWinners() const;
 
     private:
+        bool m_Finished{false};
         std::vector<EconomyState> m_Economies{};
 		std::vector<ParticipantState> m_Participants{};
 		std::vector<ParticipantBinding> m_Bindings{};
-        std::vector<size_t> m_FinishedParticipants{};
-        f64 m_Target{0.0};
+        mutable std::vector<size_t> m_Winners{};
+        StrategyContext m_Context;
     };
 }

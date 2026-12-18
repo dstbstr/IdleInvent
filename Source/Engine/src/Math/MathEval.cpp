@@ -8,7 +8,7 @@ namespace {
 }
 
 namespace Math {
-	f64 Eval(std::span<const ExpressionToken> postfix, f64 x) {
+	f64 Eval(std::span<const ExpressionToken> postfix, const std::map<std::string, f64>& variables) {
 		std::vector<f64> stack;
 		stack.reserve(postfix.size());
 
@@ -26,8 +26,11 @@ namespace Math {
 				stack.push_back(std::stod(std::string(token.Text)));
 				break;
 			case Variable:
-				if (token.Text != "x") throw std::invalid_argument("Unknown variable: " + std::string(token.Text));
-				stack.push_back(x);
+				if(variables.contains(token.Text)) {
+					stack.push_back(variables.at(token.Text));
+				} else {
+					throw std::invalid_argument("Unknown variable: " + std::string(token.Text));
+				}
 				break;
 
 			case UnaryOperator: {
@@ -77,14 +80,14 @@ namespace Math {
 		return stack.back();
 	}
 
-	f64 Eval(std::string_view expr, f64 x) {
+	f64 Eval(std::string_view expr, const std::map<std::string, f64>& variables) {
 		auto postfix = ToPostfix(Normalize(Tokenize(expr)));
-		return Eval(postfix, x);
+		return Eval(postfix, variables);
 	}
 
-	std::expected<f64, std::string> TryEval(std::string_view expr, f64 x) {
+	std::expected<f64, std::string> TryEval(std::string_view expr, const std::map<std::string, f64>& variables) {
 		try {
-			return Eval(expr, x);
+			return Eval(expr, variables);
 		} catch (const std::logic_error& err) {
 			return std::unexpected(std::string(err.what()));
 		}
