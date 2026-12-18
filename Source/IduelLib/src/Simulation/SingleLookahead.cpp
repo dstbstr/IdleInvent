@@ -83,6 +83,8 @@ namespace Iduel {
 		} else {
 			throw std::logic_error("SingleLookaheadStrategy::ChoosePurchase called with invalid Objective");
 		}
+
+		return std::nullopt;
 	}
 
 }

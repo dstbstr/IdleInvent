@@ -43,6 +43,7 @@ namespace {
     int RandomPlayers = 3;
     f64 TargetAmount = 10'000.0;
     int SimulationDurationSeconds = 10;
+	std::string ResourceTarget{ "Gumballs" };
 
     enum struct SimulationMode { MaxWealth, MaxIncome, MinTime };
 	int SelectedMode = static_cast<int>(SimulationMode::MaxWealth);
@@ -66,8 +67,7 @@ namespace {
         };
 		bool Dirty{true};
         CurveEditState IncomeState{Gen.Income.GetExpression(), std::nullopt};
-		std::vector<CurveEditState> CostStates{ Gen.Costs.size(), CurveEditState{ "", std::nullopt } };
-		//CurveEditState CostState{ Gen.Cost.GetExpression(), std::nullopt };
+		std::map<std::string, CurveEditState> CostStates{};
 		std::array<f64, DataSize> IncomeData{};
 		std::map<std::string, std::array<f64, DataSize>> CostData{};
 
@@ -111,6 +111,7 @@ namespace {
 				    Target = { .WinMetric{ ObjectiveMetric::Wealth }, .MetricLimit{ TargetAmount } };
 				    break;
             }
+			Target.ResourceName = ResourceTarget;
 
             for (const auto& genPlot : GenPlots) {
                 Generators.push_back(genPlot.Gen);
@@ -343,6 +344,12 @@ namespace {
 
     void RenderSimulationControls() {
 		auto mode = static_cast<SimulationMode>(SelectedMode);
+        std::array<char, 64> buf{};
+		ResourceTarget.copy(buf.data(), buf.size() - 1);
+        if(ImGui::InputText("Resource", buf.data(), buf.size())) {
+			ResourceTarget = buf.data();
+        }
+
 		if (ImGui::BeginTable("SimulationMode", 3, ImGuiTableFlags_SizingStretchSame)) {
             ImGui::TableNextRow();
             ImGui::TableNextColumn();
@@ -403,7 +410,7 @@ namespace {
 				plot.Dirty |= RenderCurveControls("Income", plot.Gen, plot.Gen.Income, plot.IncomeState);
                 ImGui::TableSetColumnIndex(2);
 				for (auto& [costName, costCurve] : plot.Gen.Costs) {
-					auto& costState = plot.CostStates[&costCurve - &plot.Gen.Costs.begin()->second];
+					auto& costState = plot.CostStates[costName];
 					plot.Dirty |= RenderCurveControls(costName.c_str(), plot.Gen, costCurve, costState);
 				}
 
@@ -544,6 +551,7 @@ namespace {
                     }
 
                     CurrentRun.reset();
+                    ResourceTarget = file.Generators[0].Name;
                     GenPlots = std::move(plots);
                     EconomyName = std::move(file.Name);
                     CurrentEconomyId = id;
@@ -568,11 +576,14 @@ namespace Iduel::IduelUi::Screens::Editor {
         GenPlots.push_back({});
 		auto& gen = GenPlots.back().Gen;
         gen.Income.SetExpression("2x^2");
-		gen.Costs.emplace("Gumballs", Curve{ "1.1 ^ x" });
         gen.Name = "Gen1";
+		gen.Costs.emplace(gen.Name, Curve{ "1.1 ^ x" });
+        ResourceTarget = gen.Name;
         auto& plot = GenPlots.back();
         plot.IncomeState.Draft = plot.Gen.Income.GetExpression();
-        plot.CostStates.push_back({plot.Gen.Costs.at("Gumballs").GetExpression(), std::nullopt});
+		for (const auto& [name, curve] : plot.Gen.Costs) {
+			plot.CostStates[name].Draft = curve.GetExpression();
+		}
 	
 		auto vars = Math::VarMap{ { "x", 0.0 } };
         for (auto& generator : GenPlots) {

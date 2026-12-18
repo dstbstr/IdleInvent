@@ -11,10 +11,11 @@ namespace {
 	size_t GetAffordable(const Generator& gen, Math::VarMap vars, Wallet wallet) {
 		size_t count = 0;
 		auto costs = gen.GetCosts(vars);
+		auto owned = vars.at("x");
 		while(wallet.CanAfford(costs)) {
 			wallet.SubtractBalance(costs);
 			count++;
-			SetCount(vars, gen, count);
+			SetCount(vars, gen, owned + count);
 			costs = gen.GetCosts(vars);
 		}
 
@@ -29,8 +30,7 @@ namespace Iduel {
 			auto& gen = economy.Generators[i];
 			auto count = economy.GenCounts[i];
 			auto wallet = participant.Wallet;
-
-			vars["x"] = static_cast<f64>(count);
+			SetCount(vars, gen, count);
 			auto buyCount = GetAffordable(gen, vars, wallet);
 			if (buyCount > 0) {
 				return Purchase{ .GeneratorIndex = i, .Count = buyCount};

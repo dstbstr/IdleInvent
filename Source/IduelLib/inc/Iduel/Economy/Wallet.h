@@ -12,11 +12,14 @@ namespace Iduel {
 
 	public:
 		bool CanAfford(const Wallet& costs) const {
+			bool hasCost = false;
 			for (const auto& [name, cost] : costs.m_Balances) {
+				hasCost |= cost > 0.0;
 				if (!m_Balances.contains(name) || m_Balances.at(name) < cost) {
 					return false;
 				}
 			}
+			if(!hasCost) throw std::invalid_argument("Empty cost provided");
 			return true;
 		}
 

@@ -72,7 +72,9 @@ namespace Iduel {
 				auto genIdx = result->GeneratorIndex;
                 auto& gen = econ.Generators[genIdx];
 				auto& genCount = econ.GenCounts[genIdx];
-				vars["x"] = static_cast<f64>(genCount);
+				SetCount(vars, gen, genCount);
+				
+				auto oldTime = gen.GetTimePerPayout(vars);
 				PurchaseCost cost{};
 				for (size_t i = 0; i < result->Count; ++i) {
 					SetCount(vars, gen, genCount + i);
@@ -81,7 +83,6 @@ namespace Iduel {
 				if(participant.Wallet.CanAfford(cost)) {
 					participant.Wallet.SubtractBalance(cost);
 
-					auto oldTime = gen.GetTimePerPayout(vars);
 					econ.GenCounts[genIdx] += result->Count;
 					SetCount(vars, gen, econ.GenCounts[genIdx]);
 					auto newTime = gen.GetTimePerPayout(vars);
