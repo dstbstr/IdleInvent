@@ -4,8 +4,13 @@
 #include <optional>
 #include <filesystem>
 
+struct WindowSize {
+    int Width;
+    int Height;
+};
+
 struct Platform {
-    Platform(void* app);
+    Platform(void* app, std::optional<WindowSize> windowSize = std::nullopt);
     ~Platform() noexcept;
     Platform(const Platform&) = default;
     Platform& operator=(const Platform&) = default;

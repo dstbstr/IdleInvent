@@ -41,10 +41,7 @@ void CheckMemory() {
 }
 
 namespace {
-    static constexpr size_t ReferenceWidth = 1080;
-    static constexpr size_t ReferenceHeight = 2220;
-    //static constexpr size_t WindowWidth = 540;
-    //static constexpr size_t WindowHeight = 1110;
+    static constexpr WindowSize DefaultWindowSize{1080, 2220};
     static constexpr int WindowMargin = 32;
 
     struct WindowPlacement {
@@ -54,7 +51,7 @@ namespace {
         int Height{};
     };
 
-    WindowPlacement GetInitialWindowPlacement(DWORD style, DWORD extendedStyle = 0) { 
+    WindowPlacement GetInitialWindowPlacement(WindowSize size, DWORD style, DWORD extendedStyle = 0) {
         POINT cursor{};
         GetCursorPos(&cursor);
         auto monitor = MonitorFromPoint(cursor, MONITOR_DEFAULTTONEAREST);
@@ -74,12 +71,12 @@ namespace {
 
         auto availClientWidth = std::max(1L, workWidth - WindowMargin * 2 - frameWidth);
         auto availClientHeight = std::max(1L, workHeight - WindowMargin * 2 - frameHeight);
-        auto widthScale = static_cast<double>(availClientWidth) / ReferenceWidth;
-        auto heightScale = static_cast<double>(availClientHeight) / ReferenceHeight;
+        auto widthScale = static_cast<double>(availClientWidth) / size.Width;
+        auto heightScale = static_cast<double>(availClientHeight) / size.Height;
 
         auto scale = std::min({1.0, widthScale, heightScale});
-        auto clientWidth = static_cast<int>(std::lround(ReferenceWidth * scale));
-        auto clientHeight = static_cast<int>(std::lround(ReferenceHeight * scale));
+        auto clientWidth = std::max(1, static_cast<int>(std::lround(size.Width * scale)));
+        auto clientHeight = std::max(1, static_cast<int>(std::lround(size.Height * scale)));
         
         RECT windowRect{0, 0, clientWidth, clientHeight};
         AdjustWindowRectEx(&windowRect, style, FALSE, extendedStyle);
@@ -135,7 +132,10 @@ namespace {
     }
 
 } // namespace
-Platform::Platform(void*) { 
+Platform::Platform(void*, std::optional<WindowSize> windowSize) {
+    auto size = windowSize.value_or(DefaultWindowSize);
+    if(size.Width <= 0 || size.Height <= 0) abort();
+
     windowClass = {
         sizeof(windowClass),
         CS_CLASSDC,
@@ -153,7 +153,7 @@ Platform::Platform(void*) {
     ::RegisterClassExW(&windowClass);
 
     auto style = WS_OVERLAPPEDWINDOW;
-    auto placement = GetInitialWindowPlacement(style);
+    auto placement = GetInitialWindowPlacement(size, style);
 
     hWnd = ::CreateWindowW(
         windowClass.lpszClassName,

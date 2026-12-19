@@ -1,0 +1,3 @@
+#include "resource.h"
+
+IDI_ECONOMY_TOOL ICON "EconomyTool.ico"

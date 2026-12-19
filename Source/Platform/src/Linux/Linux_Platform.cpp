@@ -39,7 +39,10 @@ namespace {
     }
 } // namespace
 
-Platform::Platform(void*) {
+Platform::Platform(void*, std::optional<WindowSize> windowSize) {
+    auto size = windowSize.value_or(WindowSize{WindowWidth, WindowHeight});
+    if(size.Width <= 0 || size.Height <= 0) abort();
+
     glfwSetErrorCallback(OnGlfwError);
     if(!glfwInit()) {
         abort();
@@ -49,7 +52,7 @@ Platform::Platform(void*) {
     glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
     glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
 
-    g_Window = glfwCreateWindow(WindowWidth, WindowHeight, "DRandall Game", nullptr, nullptr);
+    g_Window = glfwCreateWindow(size.Width, size.Height, "DRandall Game", nullptr, nullptr);
     if(!g_Window) {
         glfwTerminate();
         abort();

@@ -1,6 +1,7 @@
 #pragma once
-#include "Iduel/Economy/GeneratorMarshaller.h"
+#include "GE/Economy/Economy.h"
 
+#include <filesystem>
 #include <map>
 #include <optional>
 #include <string>
@@ -13,7 +14,7 @@ namespace Iduel::IduelUi::Components {
 		std::optional<std::string> GetError() const { return m_Error; }
 		void Refresh() { m_RefreshEconomies = true; }
 
-		bool RenderControls(const char* label, GeneratorFile& economy, bool readOnly);
+		bool RenderControls(const char* label, GE::Economy& economy, bool readOnly);
 
 	private:
 		std::map<size_t, std::string> m_SavedEconomies;

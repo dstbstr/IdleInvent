@@ -1,11 +1,11 @@
 #include "Iduel/Ui/Screens/IduelScreens.h"
-#include "Iduel/Economy/Generator.h"
-#include "Iduel/Economy/GeneratorMarshaller.h"
-#include "Iduel/Economy/EconomyState.h"
-#include "Iduel/Simulation/Simulation.h"
-#include "Iduel/Simulation/ParticipantState.h"
-#include "Iduel/Simulation/IStrategy.h"
-#include "Iduel/Curve.h"
+#include "GE/Economy/Generator.h"
+#include "GE/Economy/GeneratorMarshaller.h"
+#include "GE/Economy/EconomyState.h"
+#include "GE/Simulation/Simulation.h"
+#include "GE/Simulation/ParticipantState.h"
+#include "GE/Simulation/IStrategy.h"
+#include "GE/Curve.h"
 
 #include "DesignPatterns/ServiceLocator.h"
 #include "Manage/TickManager.h"
@@ -27,6 +27,7 @@
 
 namespace {
 	using namespace Iduel;
+	using namespace GE;
 
 	constexpr int DataSize = 1000;
     std::vector<ScopedHandle> TickHandles;
@@ -460,7 +461,7 @@ namespace {
         return result;
     }
 
-    void WriteSavedEconomy(const GeneratorFile& file, size_t econIndex) {
+    void WriteSavedEconomy(const Economy& file, size_t econIndex) {
 		auto dir = g_Platform->GetRootPath() / "economies";
         std::filesystem::create_directories(dir);
         auto path = dir / ("economy_" + std::to_string(econIndex) + ".txt");
@@ -472,7 +473,7 @@ namespace {
 		if (!stream) throw std::runtime_error("Failed to write to file: " + path.string());
 	}
 
-	GeneratorFile ReadSavedEconomy(size_t econIndex) {
+	Economy ReadSavedEconomy(size_t econIndex) {
         auto dir = g_Platform->GetRootPath() / "economies";
         auto path = dir / ("economy_" + std::to_string(econIndex) + ".txt");
         auto file = std::ifstream(path);
@@ -518,7 +519,7 @@ namespace {
             ImGui::SameLine();
 
             if(ImGui::Button("Save")) {
-                GeneratorFile file{.Name = EconomyName};
+                Economy file{.Name = EconomyName};
 				file.Generators.reserve(GenPlots.size());
                 for(const auto& plot : GenPlots) {
 					file.Generators.push_back(plot.Gen);

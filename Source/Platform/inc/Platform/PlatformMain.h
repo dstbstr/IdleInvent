@@ -23,7 +23,11 @@ std::unique_ptr<IGameState> GetGameState(Platform& platform);
 int main(int, char**) {
     InitMemoryCheck();
 
+#ifdef PLATFORM_MAIN_WINDOW_SIZE
+    auto platform = Platform{nullptr, PLATFORM_MAIN_WINDOW_SIZE};
+#else
     auto platform = Platform{nullptr};
+#endif
     if(!Graphics::Initialize(platform)) return -1;
     if(!Audio::Initialize(platform)) {
         Graphics::Shutdown();

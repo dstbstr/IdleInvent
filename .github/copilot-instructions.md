@@ -15,7 +15,8 @@
 - Raise substantive disagreements and discuss tradeoffs openly; defer when the user makes clear they understand and accept them.
 - Read files before editing. Improve related code as needed for the task; agent-written code is also open to improvement. For unrelated code the user wrote, flag a suggestion and invite context before changing it; if authorship is uncertain, ask rather than assume.
 - Flag nonblocking, out-of-scope bugs at the end of the current chunk; clarify unclear intended behavior before deciding on a fix or regression test.
-- Create branches, commits, and pushes only when explicitly requested. Record newly discovered work preferences in appropriate persistent instruction files as they emerge.
+- Work in the existing workspace, normally on `main`; avoid worktrees and unnecessary branches, and prefer merges over rebases. Create branches, commits, and pushes only when explicitly requested.
+- Record newly discovered work preferences in appropriate persistent instruction files as they emerge.
 - When stuck, say so and avoid repeating failed approaches. Read CLI errors before retrying, and ask when necessary context is missing.
 
 ## Testing

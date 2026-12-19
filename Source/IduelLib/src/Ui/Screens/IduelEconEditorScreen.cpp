@@ -1,9 +1,9 @@
 #include "Iduel/Ui/Screens/IduelScreens.h"
 #include "Iduel/Ui/Components/EconomyFiles.h"
 
-#include "Iduel/Economy/Generator.h"
-#include "Iduel/Economy/EconomyState.h"
-#include "Iduel/Curve.h"
+#include "GE/Economy/Generator.h"
+#include "GE/Economy/EconomyState.h"
+#include "GE/Curve.h"
 #include "Ui/UiUtil.h"
 
 #include <imgui.h>
@@ -18,10 +18,11 @@
 
 namespace {
     using namespace Iduel;
+    using namespace GE;
 
     constexpr int DataSize = 1000;
     Platform* g_Platform = nullptr;
-    GeneratorFile Economy;
+    Economy CurrentEconomy;
     std::optional<IduelUi::Components::EconomyFiles> EconFiles;
     std::optional<size_t> SelectedGenerator;
 
@@ -71,7 +72,7 @@ namespace {
         return changed;
     }
 
-    void RenderGeneratorInspector(GeneratorFile& economy, size_t selected, bool economyChanged) {
+    void RenderGeneratorInspector(Economy& economy, size_t selected, bool economyChanged) {
         static bool dirty = true;
         static std::array<f64, DataSize> income{};
         static std::map<std::string, std::array<f64, DataSize>> costs{};
@@ -183,8 +184,8 @@ namespace {
     bool RenderControls(bool changed) {
         std::optional<std::pair<size_t, std::string>> renameGen;
 
-        for(size_t i = 0; i < Economy.Generators.size(); i++) {
-            auto& gen = Economy.Generators[i];
+        for(size_t i = 0; i < CurrentEconomy.Generators.size(); i++) {
+            auto& gen = CurrentEconomy.Generators[i];
 			auto& editState = EditStates.at(i);
 
             ImGui::PushID(static_cast<int>(i));
@@ -297,13 +298,13 @@ namespace {
 
             if(renameGen) {
 				auto [index, newName] = *renameGen;
-				auto oldName = Economy.Generators[index].Name;
-				auto duplicate = std::find_if(Economy.Generators.begin(), Economy.Generators.end(), [&](const Generator& g) {
+				auto oldName = CurrentEconomy.Generators[index].Name;
+				auto duplicate = std::find_if(CurrentEconomy.Generators.begin(), CurrentEconomy.Generators.end(), [&](const Generator& g) {
 					return g.Name == newName;
 				});
-				if (duplicate == Economy.Generators.end()) {
-					Economy.Generators[index].Name = newName;
-					//for (auto& gen : Economy.Generators) {
+				if (duplicate == CurrentEconomy.Generators.end()) {
+					CurrentEconomy.Generators[index].Name = newName;
+					//for (auto& gen : CurrentEconomy.Generators) {
 					//	if (gen.Costs.contains(oldName)) {
 					//		auto costNode = gen.Costs.extract(oldName);
 					//		costNode.key() = newName;
@@ -325,9 +326,9 @@ namespace {
 
         if(ImGui::Button("Add Generator")) {
 			Generator newGen{};
-			newGen.Name = "Gen" + std::to_string(Economy.Generators.size() + 1);
-			Economy.Generators.push_back(std::move(newGen));
-			auto& gen = Economy.Generators.back();
+			newGen.Name = "Gen" + std::to_string(CurrentEconomy.Generators.size() + 1);
+			CurrentEconomy.Generators.push_back(std::move(newGen));
+			auto& gen = CurrentEconomy.Generators.back();
             GeneratorEditState edits{};
 			edits.Income = CurveEditState{ gen.Income.GetExpression(), std::nullopt };
 			for (const auto& [costName, costCurve] : gen.Costs) {
@@ -361,9 +362,9 @@ namespace Iduel::IduelUi::Screens::EconEditor {
         }
 
         bool changed = false;
-        if(EconFiles->RenderControls("Economies", Economy, false)) {
+        if(EconFiles->RenderControls("Economies", CurrentEconomy, false)) {
             EditStates.clear();
-			for (const auto& gen : Economy.Generators) {
+			for (const auto& gen : CurrentEconomy.Generators) {
 				GeneratorEditState edits{};
 				edits.Income = CurveEditState{ gen.Income.GetExpression(), std::nullopt };
 				for (const auto& [costName, costCurve] : gen.Costs) {
@@ -378,8 +379,8 @@ namespace Iduel::IduelUi::Screens::EconEditor {
         }
 
         changed |= RenderControls(changed);
-        if(SelectedGenerator && *SelectedGenerator < Economy.Generators.size()) {
-            RenderGeneratorInspector(Economy, *SelectedGenerator, changed);
+        if(SelectedGenerator && *SelectedGenerator < CurrentEconomy.Generators.size()) {
+            RenderGeneratorInspector(CurrentEconomy, *SelectedGenerator, changed);
         }
     }
 }

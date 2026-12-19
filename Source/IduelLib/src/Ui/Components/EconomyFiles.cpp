@@ -1,5 +1,6 @@
 #include "Iduel/Ui/Components/EconomyFiles.h"
 
+#include "GE/Economy/GeneratorMarshaller.h"
 #include "DesignPatterns/ServiceLocator.h"
 #include "Platform/Platform.h"
 
@@ -8,7 +9,7 @@
 
 namespace fs = std::filesystem;
 namespace {
-    using namespace Iduel;
+    using namespace GE;
 
     std::vector<size_t> FindSavedEconomies(fs::path dir) {
         using namespace std::string_view_literals;
@@ -28,7 +29,7 @@ namespace {
         return result;
     }
 
-    void WriteSavedEconomy(const GeneratorFile& file, size_t econIndex, fs::path dir) {
+    void WriteSavedEconomy(const Economy& file, size_t econIndex, fs::path dir) {
         auto path = dir / ("economy_" + std::to_string(econIndex) + ".txt");
         auto stream = std::ofstream(path);
         if (!stream) throw std::runtime_error("Failed to open file for writing: " + path.string());
@@ -45,7 +46,7 @@ namespace {
 		}
 	}
 
-    GeneratorFile ReadSavedEconomy(size_t econIndex, fs::path dir) {
+    Economy ReadSavedEconomy(size_t econIndex, fs::path dir) {
         auto path = dir / ("economy_" + std::to_string(econIndex) + ".txt");
         auto file = std::ifstream(path);
 
@@ -58,13 +59,15 @@ namespace {
 }
 
 namespace Iduel::IduelUi::Components {
+    using namespace GE;
+
     EconomyFiles::EconomyFiles() {
 		auto& platform = ServiceLocator::Get().GetRequired<Platform>();
         m_EconPath = platform.GetRootPath() / "economies";
         fs::create_directories(m_EconPath);
     }
 
-	bool EconomyFiles::RenderControls(const char* label, GeneratorFile& economy, bool readOnly) {
+	bool EconomyFiles::RenderControls(const char* label, Economy& economy, bool readOnly) {
         ImGui::PushID(label);
         bool changed = false;
 
@@ -92,7 +95,7 @@ namespace Iduel::IduelUi::Components {
                 }
 
                 if (ImGui::Button("New")) {
-					economy = GeneratorFile{.Name = "Untitled"};
+					economy = Economy{.Name = "Untitled"};
 					m_CurrentEconomyId.reset();
                     //GenPlots.clear();
                     m_Error.reset();

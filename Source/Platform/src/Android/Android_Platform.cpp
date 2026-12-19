@@ -84,7 +84,7 @@ namespace {
     android_app* App;
 }
 
-Platform::Platform(void* app) {
+Platform::Platform(void* app, std::optional<WindowSize>) {
     App = static_cast<android_app*>(app);
     App->onAppCmd = handleAppCmd;
     App->onInputEvent = [](android_app*, AInputEvent* e) -> int {
