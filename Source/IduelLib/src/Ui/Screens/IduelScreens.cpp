@@ -3,32 +3,22 @@
 
 namespace {
     using namespace Iduel::IduelUi;
+#define IDUEL_SCREEN(_Name) Ui::ScreenDefinition<Screen>{ \
+	.Id = Screen::_Name, \
+	.Initialize = Screens::_Name::Initialize, \
+	.ShutDown = Screens::_Name::ShutDown, \
+	.Render = Screens::_Name::Render \
+}
+
     constexpr std::array Definitions {
-        Ui::ScreenDefinition<Screen>{
-            .Id = Screen::Start,
-			.Initialize = Screens::Start::Initialize,
-			.ShutDown = Screens::Start::ShutDown,
-			.Render = Screens::Start::Render
-        },
-        Ui::ScreenDefinition<Screen>{
-			.Id = Screen::Match,
-			.Initialize = Screens::Match::Initialize,
-			.ShutDown = Screens::Match::ShutDown,
-			.Render = Screens::Match::Render
-        },
-        Ui::ScreenDefinition<Screen>{
-			.Id = Screen::Review,
-			.Initialize = Screens::Review::Initialize,
-			.ShutDown = Screens::Review::ShutDown,
-			.Render = Screens::Review::Render
-        },
-		Ui::ScreenDefinition<Screen>{
-			.Id = Screen::Editor,
-			.Initialize = Screens::Editor::Initialize,
-			.ShutDown = Screens::Editor::ShutDown,
-			.Render = Screens::Editor::Render
-		}
+		IDUEL_SCREEN(Start),
+		IDUEL_SCREEN(Match),
+		IDUEL_SCREEN(Review),
+		IDUEL_SCREEN(Editor),
+		IDUEL_SCREEN(EconEditor),
+		IDUEL_SCREEN(SimEditor)
     };
+#undef IDUEL_SCREEN
 
     Ui::ScreenManager<Screen> Manager{Definitions};
 } // namespace
@@ -36,5 +26,9 @@ namespace {
 namespace Iduel::IduelUi {
 	Ui::ScreenManager<Screen>& GetScreenManager() {
 		return Manager;
+	}
+
+	void ChangeScreen(Screen screen) {
+		GetScreenManager().SetActiveScreen(screen);
 	}
 } // namespace Iduel::IduelUi

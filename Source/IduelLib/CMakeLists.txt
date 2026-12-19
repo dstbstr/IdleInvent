@@ -32,4 +32,4 @@ target_sources(${PROJECT_NAME} PRIVATE
 	src/Ui/Screens/IduelStartScreen.cpp
 	src/Ui/Screens/IduelReviewScreen.cpp
 	src/Ui/Screens/IduelEditorScreen.cpp
- "inc/Iduel/Economy/Wallet.h")
+ "inc/Iduel/Economy/Wallet.h" "src/Ui/Screens/IduelEconEditorScreen.cpp" "src/Ui/Screens/IduelSimEditorScreen.cpp" "inc/Iduel/Ui/Components/EconomyFiles.h" "src/Ui/Components/EconomyFiles.cpp")

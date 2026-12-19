@@ -17,6 +17,7 @@ namespace {
 	}
 	void SerializeGenerator(const Generator& generator, std::ostream& os) {
 		os << "g:" << std::quoted(generator.Name) << ' '
+			<< std::quoted(generator.OutputResource) << ' '
 			<< std::quoted(generator.Income.GetExpression()) << ' '
 			<< generator.TimePerIncome.count() << '\n';
 
@@ -55,23 +56,24 @@ namespace {
 	}
 
 	Generator ParseGenerator(const std::string& line) {
-		std::string name, income, cost;
+		std::string name, outputResource, income, cost;
 		BaseTime::rep duration{};
 		std::istringstream iss(line.substr(2));
 
 		if(!(iss >> std::quoted(name)
+			>> std::quoted(outputResource)
 			>> std::quoted(income)
 			>> duration)) {
 			throw std::invalid_argument("Failed to parse generator line: " + line);
 		}
 		if (duration <= 0) throw std::invalid_argument("Duration must be positive");
 
-		Generator result{};
-		result.Name = name;
-		result.Income.SetExpression(income);
-		result.TimePerIncome = BaseTime(duration);
-
-		return result;
+		return Generator{
+			.Name = name,
+			.OutputResource = outputResource,
+			.Income = Curve{ income },
+			.TimePerIncome = BaseTime(duration)
+		};
 	}
 
 	GeneratorFile ParseFileHeader(const std::string& line) {

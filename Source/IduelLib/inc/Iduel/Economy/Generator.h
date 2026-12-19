@@ -14,6 +14,7 @@ namespace Iduel {
 
 	struct Generator {
 		std::string Name{};
+		std::string OutputResource{};
 		Curve Income{};
 		std::map<std::string, Curve> Costs{};
 		BaseTime TimePerIncome{OneSecond};

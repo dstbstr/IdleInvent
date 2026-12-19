@@ -48,7 +48,7 @@ namespace Iduel {
 
 				while (econ.PayoutElapsed[i] >= requiredTime) {
 					econ.PayoutElapsed[i] -= requiredTime;
-					payouts[eIndex].AddBalance(gen.Name, payout);
+					payouts[eIndex].AddBalance(gen.OutputResource, payout);
 				}
             }
         }
