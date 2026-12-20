@@ -17,6 +17,5 @@ namespace EconomyTool::Ui::Screens::Landing {
 			SetActive(Screen::Simulation);
 		}
 		ImGui::Spacing();
-		ImGui::TextDisabled("Simulation is coming later.");
 	}
 }

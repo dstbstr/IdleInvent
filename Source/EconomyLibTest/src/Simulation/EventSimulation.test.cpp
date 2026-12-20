@@ -1,0 +1,191 @@
+#include <GE/Simulation/EventSimulation.h>
+#include <gtest/gtest.h>
+
+namespace {
+	using namespace GE;
+
+	Economy Example() {
+		return {.Name = "Example", .Generators = {
+			{.Name = "Farm", .OutputResource = "food", .Income = Curve{"x"}, .Costs = {{"food", Curve{"100"}}}, .TimePerIncome = OneSecond},
+			{.Name = "Forest", .OutputResource = "wood", .Income = Curve{"x"}, .Costs = {{"food", Curve{"2"}}, {"wood", Curve{"1"}}}, .TimePerIncome = OneSecond * 2},
+			{.Name = "Blocked", .OutputResource = "gold", .Costs = {{"crystal", Curve{"1"}}}}
+		}};
+	}
+
+	TEST(EventSimulationTest, GreedyWaitsForMultipleResourcesAndSkipsUnreachable) {
+		auto economy = Example();
+		SimulationState state{.Generators = {{1, ZeroTime}, {1, ZeroTime}, {0, ZeroTime}}};
+		SimulationOptions options{.Goal = SimulationGoal::TimeLimit, .Resource = "food", .TimeLimit = OneSecond * 3};
+		auto result = RunEventSimulation(economy, state, options, StrategyKind::Greedy, 5);
+		ASSERT_TRUE(result) << result.error();
+		ASSERT_EQ(result->Actions.size(), 1);
+		EXPECT_EQ(result->Actions[0].GeneratorIndex, 1);
+		EXPECT_EQ(result->Actions[0].Elapsed, OneSecond * 2);
+		EXPECT_EQ(result->FinalState.Generators[1].Count, 2);
+		EXPECT_EQ(result->FinalState.Resources.GetBalance("food"), 1);
+		EXPECT_EQ(result->FinalState.Generators[2].Count, 0);
+		EXPECT_EQ(state.Generators[1].Count, 1);
+	}
+
+	TEST(EventSimulationTest, SimultaneousPayoutsCountBeforeObjectiveAndPurchase) {
+		auto economy = Example();
+		economy.Generators[0].TimePerIncome = OneSecond * 2;
+		SimulationState state{.Generators = {{1, ZeroTime}, {1, ZeroTime}, {0, ZeroTime}}};
+		SimulationOptions options{.Goal = SimulationGoal::ResourceBalance, .Resource = "wood", .Target = 1, .TimeLimit = OneSecond * 2};
+		auto result = RunEventSimulation(economy, state, options, StrategyKind::Greedy, 0);
+		ASSERT_TRUE(result) << result.error();
+		EXPECT_EQ(result->Stop, SimulationStop::ObjectiveReached);
+		EXPECT_TRUE(result->Actions.empty());
+		EXPECT_EQ(result->FinalState.Resources.GetBalance("food"), 1);
+		EXPECT_EQ(result->FinalState.Resources.GetBalance("wood"), 1);
+	}
+
+	TEST(EventSimulationTest, SeededRandomIsRepeatableAndNeverSelectsUnreachable) {
+		auto economy = Example();
+		economy.Generators[0].Costs["food"] = Curve{"2"};
+		SimulationState state{.Generators = {{1, ZeroTime}, {1, ZeroTime}, {0, ZeroTime}}};
+		SimulationOptions options{.Goal = SimulationGoal::TimeLimit, .Resource = "food", .TimeLimit = OneSecond * 20};
+		for(auto kind : {StrategyKind::Random, StrategyKind::Greedy}) {
+			auto first = RunEventSimulation(economy, state, options, kind, 42);
+			auto second = RunEventSimulation(economy, state, options, kind, 42);
+			ASSERT_TRUE(first) << first.error();
+			ASSERT_TRUE(second) << second.error();
+			ASSERT_FALSE(first->Actions.empty());
+			ASSERT_EQ(first->Actions.size(), second->Actions.size());
+			for(size_t i = 0; i < first->Actions.size(); ++i) {
+				EXPECT_EQ(first->Actions[i].GeneratorIndex, second->Actions[i].GeneratorIndex);
+				EXPECT_EQ(first->Actions[i].Elapsed, second->Actions[i].Elapsed);
+				EXPECT_NE(first->Actions[i].GeneratorIndex, 2);
+			}
+		}
+	}
+
+	TEST(EventSimulationTest, RandomSeedChangesTheSelectedPurchase) {
+		auto economy = Example();
+		economy.Generators[0].Costs["food"] = Curve{"3"};
+		economy.Generators[1].Costs = {{"food", Curve{"1"}}};
+		SimulationState state{.Generators = {{1, ZeroTime}, {0, ZeroTime}, {0, ZeroTime}}};
+		SimulationOptions options{.Goal = SimulationGoal::TimeLimit, .Resource = "food", .TimeLimit = BaseTime{3500}};
+		bool farm = false, forest = false;
+		for(std::uint64_t seed = 0; seed < 16; ++seed) {
+			auto result = RunEventSimulation(economy, state, options, StrategyKind::Random, seed);
+			ASSERT_TRUE(result) << result.error();
+			ASSERT_FALSE(result->Actions.empty());
+			auto action = result->Actions[0];
+			if(action.GeneratorIndex == 0) { farm = true; EXPECT_EQ(action.Elapsed, OneSecond * 3); }
+			if(action.GeneratorIndex == 1) { forest = true; EXPECT_EQ(action.Elapsed, OneSecond); }
+		}
+		EXPECT_TRUE(farm);
+		EXPECT_TRUE(forest);
+	}
+
+	TEST(EventSimulationTest, GreedyChoosesShortestWaitAndHonorsProgress) {
+		auto economy = Example();
+		economy.Generators[0].Costs["food"] = Curve{"3"};
+		economy.Generators[1].Costs = {{"wood", Curve{"1"}}};
+		SimulationState state{.Generators = {{1, BaseTime{500}}, {1, BaseTime{1500}}, {0, ZeroTime}}};
+		SimulationOptions options{.Goal = SimulationGoal::TimeLimit, .Resource = "food", .TimeLimit = OneSecond * 2};
+		auto result = RunEventSimulation(economy, state, options, StrategyKind::Greedy, 0);
+		ASSERT_TRUE(result) << result.error();
+		ASSERT_FALSE(result->Actions.empty());
+		EXPECT_EQ(result->Actions[0].GeneratorIndex, 1);
+		EXPECT_EQ(result->Actions[0].Elapsed, BaseTime{500});
+	}
+
+	TEST(EventSimulationTest, StrategyKeepsItsChoiceUntilAffordable) {
+		struct ChooseFarm : SimulationStrategy {
+			size_t Calls = 0;
+			std::optional<size_t> Choose(std::span<const PurchaseCandidate> candidates) override {
+				++Calls;
+				for(const auto& candidate : candidates) if(candidate.GeneratorIndex == 0) return 0;
+				return std::nullopt;
+			}
+		} strategy;
+		auto economy = Example();
+		economy.Generators[0].Costs["food"] = Curve{"3"};
+		economy.Generators[1].Costs = {{"food", Curve{"1"}}};
+		SimulationState state{.Generators = {{1, ZeroTime}, {0, ZeroTime}, {0, ZeroTime}}};
+		SimulationOptions options{.Goal = SimulationGoal::TimeLimit, .Resource = "food", .TimeLimit = BaseTime{3500}};
+		auto result = RunEventSimulation(economy, state, options, strategy);
+		ASSERT_TRUE(result) << result.error();
+		ASSERT_EQ(result->Actions.size(), 1);
+		EXPECT_EQ(result->Actions[0].GeneratorIndex, 0);
+		EXPECT_EQ(result->Actions[0].Elapsed, OneSecond * 3);
+		EXPECT_EQ(strategy.Calls, 2);
+	}
+
+	TEST(EventSimulationTest, ShorterIntervalTriggersImmediatePayout) {
+		auto economy = Example();
+		economy.Generators.resize(1);
+		economy.Generators[0].Costs["food"] = Curve{"1"};
+		economy.Generators[0].Thresholds = {{.Index = 2, .SpeedMultiplier = 2}};
+		SimulationState state{.Generators = {{1, BaseTime{750}}}};
+		state.Resources.AddBalance("food", 1);
+		SimulationOptions options{.Goal = SimulationGoal::ResourceBalance, .Resource = "food", .Target = 2, .TimeLimit = OneSecond};
+		auto result = RunEventSimulation(economy, state, options, StrategyKind::Greedy, 0);
+		ASSERT_TRUE(result) << result.error();
+		EXPECT_EQ(result->Elapsed, ZeroTime);
+		EXPECT_EQ(result->FinalState.Resources.GetBalance("food"), 2);
+		EXPECT_EQ(result->Stop, SimulationStop::ObjectiveReached);
+	}
+
+	TEST(EventSimulationTest, IncomeObjectiveOnlyCountsSelectedResource) {
+		auto economy = Example();
+		SimulationState state{.Generators = {{2, ZeroTime}, {1, ZeroTime}, {0, ZeroTime}}};
+		SimulationOptions options{.Goal = SimulationGoal::ResourceIncome, .Resource = "wood", .Target = 0.5, .TimeLimit = OneSecond};
+		auto result = RunEventSimulation(economy, state, options, StrategyKind::Greedy, 0);
+		ASSERT_TRUE(result) << result.error();
+		EXPECT_EQ(result->Elapsed, ZeroTime);
+		EXPECT_DOUBLE_EQ(result->Samples.back().ResourceIncome, 0.5);
+	}
+
+	TEST(EventSimulationTest, BalanceTargetsMustBeMetTogether) {
+		auto economy = Example();
+		economy.Generators[0].Costs["food"] = Curve{"2 * x"};
+		economy.Generators[1].Costs = {{"food", Curve{"100"}}};
+		SimulationState state{.Generators = {{1, ZeroTime}, {1, ZeroTime}, {0, ZeroTime}}};
+		SimulationOptions options{.Goal = SimulationGoal::ResourceBalance, .TimeLimit = OneSecond * 4,
+			.Targets = {{"food", 2}, {"wood", 2}}};
+		auto result = RunEventSimulation(economy, state, options, StrategyKind::Greedy, 0);
+		ASSERT_TRUE(result) << result.error();
+		EXPECT_EQ(result->Stop, SimulationStop::ObjectiveReached);
+		EXPECT_EQ(result->Elapsed, OneSecond * 4);
+		ASSERT_FALSE(result->Actions.empty());
+		EXPECT_EQ(result->Actions.front().Elapsed, OneSecond * 2);
+		EXPECT_EQ(result->Samples.back().Resources.at("food").Balance, 4);
+		EXPECT_EQ(result->Samples.back().Resources.at("wood").Balance, 2);
+	}
+
+	TEST(EventSimulationTest, IncomeTargetsCanBeReachedAfterPurchasing) {
+		auto economy = Example();
+		economy.Generators[1].Costs = {{"food", Curve{"1"}}};
+		SimulationState state{.Generators = {{1, ZeroTime}, {0, ZeroTime}, {0, ZeroTime}}};
+		SimulationOptions options{.Goal = SimulationGoal::ResourceIncome, .TimeLimit = OneSecond * 3,
+			.Targets = {{"food", 1}, {"wood", 0.5}}};
+		auto result = RunEventSimulation(economy, state, options, StrategyKind::Greedy, 0);
+		ASSERT_TRUE(result) << result.error();
+		EXPECT_EQ(result->Stop, SimulationStop::ObjectiveReached);
+		EXPECT_EQ(result->Elapsed, OneSecond);
+		EXPECT_DOUBLE_EQ(result->Samples.back().Resources.at("wood").Income, 0.5);
+	}
+
+	TEST(EventSimulationTest, IncomeTargetsAndUnreachableTargets) {
+		auto economy = Example();
+		SimulationState state{.Generators = {{2, ZeroTime}, {1, ZeroTime}, {0, ZeroTime}}};
+		SimulationOptions options{.Goal = SimulationGoal::ResourceIncome, .TimeLimit = OneSecond,
+			.Targets = {{"food", 2}, {"wood", 0.5}}};
+		auto result = RunEventSimulation(economy, state, options, StrategyKind::Greedy, 0);
+		ASSERT_TRUE(result) << result.error();
+		EXPECT_EQ(result->Elapsed, ZeroTime);
+		EXPECT_EQ(result->Stop, SimulationStop::ObjectiveReached);
+		EXPECT_DOUBLE_EQ(result->Samples.back().Resources.at("food").Income, 2);
+		EXPECT_DOUBLE_EQ(result->Samples.back().Resources.at("wood").Income, 0.5);
+		options.Targets["crystal"] = 1;
+		result = RunEventSimulation(economy, state, options, StrategyKind::Greedy, 0);
+		ASSERT_TRUE(result) << result.error();
+		EXPECT_EQ(result->Stop, SimulationStop::TimeLimit);
+		EXPECT_DOUBLE_EQ(result->Samples.back().Resources.at("crystal").Income, 0);
+		options.Targets["wood"] = -1;
+		EXPECT_FALSE(RunEventSimulation(economy, state, options, StrategyKind::Greedy, 0));
+	}
+}

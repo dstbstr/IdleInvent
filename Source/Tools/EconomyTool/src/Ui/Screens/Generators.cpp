@@ -1,6 +1,7 @@
 #include <EconomyTool/Ui/Screens/Screens.h>
 #include <EconomyTool/Ui/EconomyFiles.h>
 #include <EconomyTool/Ui/ThresholdPlot.h>
+#include <EconomyTool/Ui/ResourcePicker.h>
 #include <EconomyEditor/Editor.h>
 
 #include <DesignPatterns/ServiceLocator.h>
@@ -270,8 +271,9 @@ namespace {
 			auto result = state.Editor.RenameGenerator(index, edit.Name);
 			if(result) state.Error.clear(); else state.Error = result.error();
 		}
+		auto resources = EconomyResources(state.Editor.GetEconomy());
 		auto output = gen.OutputResource;
-		if(InputString("Output resource", output)) Apply(state, state.Editor.SetOutput(index, std::move(output)));
+		if(ResourcePicker("Output resource", output, resources, true)) Apply(state, state.Editor.SetOutput(index, std::move(output)));
 		EditCurve("Income per payout", edit.Income, [&](const std::string& value) { return state.Editor.SetIncomeCurve(index, value); });
 		auto duration = static_cast<int>(gen.TimePerIncome.count());
 		if(ImGui::InputInt("Payout interval (ms)", &duration)) Apply(state, state.Editor.SetPayoutInterval(index, BaseTime(duration)));
@@ -282,7 +284,7 @@ namespace {
 		for(auto& [name, curve] : gen.Costs) {
 			ImGui::PushID(&curve);
 			auto& costEdit = edit.Costs.at(name);
-			if(InputString("Resource", costEdit.Name)) {
+			if(ResourcePicker("Resource", costEdit.Name, resources)) {
 				if(costEdit.Name != name) renameCost = std::pair{name, costEdit.Name};
 			}
 			EditCurve("Cost curve", costEdit.Curve, [&](const std::string& value) { return state.Editor.SetCostCurve(index, name, value); });

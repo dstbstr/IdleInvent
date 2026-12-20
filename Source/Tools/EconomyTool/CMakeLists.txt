@@ -24,6 +24,8 @@ target_sources(${PROJECT_NAME} PRIVATE
 	src/Ui/Ui.cpp
 	src/Ui/EconomyFiles.cpp
 	src/Ui/ThresholdPlot.cpp
+	src/Ui/SimulationRun.cpp
+	src/Ui/ResourcePicker.cpp
 	src/Ui/Screens/Screens.cpp
 	src/Ui/Screens/Landing.cpp
 	src/Ui/Screens/Generators.cpp

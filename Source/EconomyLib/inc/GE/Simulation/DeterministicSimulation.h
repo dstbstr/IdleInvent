@@ -1,0 +1,60 @@
+#pragma once
+
+#include <GE/Economy/Economy.h>
+#include <GE/Economy/Wallet.h>
+
+#include <expected>
+#include <map>
+#include <string>
+#include <vector>
+
+namespace GE {
+	// The initial slice supports exactly one generator and a single purchase at a time.
+	struct SimulationStart {
+		Wallet Resources;
+		size_t GeneratorCount{};
+		BaseTime PayoutElapsed{};
+	};
+
+	enum class SimulationGoal { TimeLimit, ResourceBalance, ResourceIncome };
+	enum class SimulationStop { ObjectiveReached, TimeLimit, ActionLimit, EventLimit };
+
+	struct SimulationOptions {
+		SimulationGoal Goal{SimulationGoal::TimeLimit};
+		std::string Resource;
+		f64 Target{};
+		BaseTime TimeLimit{ZeroTime};
+		size_t MaxActions{10000};
+		// Bounds purchases and payouts, including runs where no purchases occur.
+		size_t MaxEvents{1000000};
+		// Event simulations track all targets; time-limit runs do not stop at target values.
+		// With no targets, resource goals use Resource and Target instead.
+		std::map<std::string, f64> Targets;
+	};
+
+	struct SimulationAction {
+		size_t GeneratorIndex{};
+		BaseTime Elapsed{};
+	};
+
+	// Samples capture the selected resource at the start and after each event.
+	struct SimulationSample {
+		BaseTime Elapsed{};
+		f64 ResourceBalance{};
+		f64 ResourceIncome{};
+	};
+
+	struct SimulationResult {
+		SimulationStop Stop{};
+		SimulationStart FinalState;
+		BaseTime Elapsed{};
+		std::vector<SimulationAction> Actions;
+		std::vector<SimulationSample> Samples;
+	};
+
+	// Purchases the only generator whenever affordable. Payouts at the time limit
+	// count toward the objective; purchases at that boundary are not made.
+	// The input state is not modified. A time-limit goal ends as ObjectiveReached;
+	// an unmet resource goal ends as TimeLimit.
+	std::expected<SimulationResult, std::string> RunDeterministicSimulation(const Economy& economy, SimulationStart start, const SimulationOptions& options);
+}
