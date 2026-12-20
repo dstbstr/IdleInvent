@@ -1,5 +1,6 @@
 #include <EconomyTool/Ui/Screens/Screens.h>
 #include <EconomyTool/Ui/EconomyFiles.h>
+#include <EconomyTool/Ui/ThresholdPlot.h>
 #include <EconomyEditor/Editor.h>
 
 #include <DesignPatterns/ServiceLocator.h>
@@ -36,6 +37,14 @@ namespace {
 		std::string Name;
 		CurveEdit Income;
 		std::map<std::string, CostEdit> Costs;
+		std::optional<size_t> SelectedThreshold;
+	};
+	struct AnchorDrag {
+		size_t Index;
+		double X;
+		double Y;
+		bool ZeroIncome{false};
+		bool Moved{false};
 	};
 	struct Workspace {
 		EconomyFiles Files{ServiceLocator::Get().GetRequired<Platform>().GetRootPath() / "EconomyTool" / "economies"};
@@ -45,7 +54,10 @@ namespace {
 		std::optional<size_t> CurrentId;
 		std::optional<size_t> Selected;
 		std::optional<size_t> PendingLoad;
+		std::optional<AnchorDrag> Drag;
 		std::string Error;
+		bool PlotPressed{false};
+		bool PlotDragged{false};
 		bool PendingNew{false};
 		bool PendingRemove{false};
 	};
@@ -70,6 +82,8 @@ namespace {
 		state.Edits.clear();
 		for(const auto& gen : state.Editor.GetEconomy().Generators) state.Edits.push_back(MakeEdit(gen));
 		state.Selected = state.Editor.GetEconomy().Generators.empty() ? std::nullopt : std::optional<size_t>{0};
+		state.Drag.reset();
+		state.PlotPressed = false;
 		state.Editor.MarkSaved();
 	}
 
@@ -154,42 +168,93 @@ namespace {
 		std::array<double, PlotSize> x{}, income{};
 		std::map<std::string, std::array<double, PlotSize>> costs;
 		auto vars = Variables(state.Editor.GetEconomy());
-		try {
-			for(size_t i = 0; i < PlotSize; ++i) {
-				x[i] = static_cast<double>(i);
-				SetCount(vars, gen, i);
-				income[i] = gen.GetIncomePerSecond(vars);
-				for(const auto& [name, curve] : gen.Costs) costs[name][i] = curve.Evaluate(vars);
-			}
-		} catch(const std::logic_error& e) {
-			ImGui::TextWrapped("Cannot plot: %s", e.what());
-			return;
-		}
 		std::string anchorError;
-		if(ImPlot::BeginPlot("Production and costs", ImVec2{-1, 350})) {
+		auto& selected = state.Edits[index].SelectedThreshold;
+		if(ImPlot::BeginPlot("Production and costs", ImVec2{-1, 350}, ImPlotFlags_NoMenus)) {
 			ImPlot::SetupAxes("Count owned", "Amount");
 			ImPlot::SetupAxisScale(ImAxis_Y1, ImPlotScale_SymLog);
-			ImPlot::PlotLine((gen.OutputResource + "/s").c_str(), x.data(), income.data(), static_cast<int>(PlotSize));
+			auto hoveredPlot = ImPlot::IsPlotHovered();
+			auto plotPos = ImPlot::GetPlotPos();
+			auto plotSize = ImPlot::GetPlotSize();
+			auto mousePos = ImGui::GetMousePos();
+			bool insidePlot = ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem)
+				&& mousePos.x >= plotPos.x && mousePos.x <= plotPos.x + plotSize.x
+				&& mousePos.y >= plotPos.y && mousePos.y <= plotPos.y + plotSize.y;
+			if(state.Drag && !ImGui::IsMouseDown(ImGuiMouseButton_Left) && !ImGui::IsMouseReleased(ImGuiMouseButton_Left)) state.Drag.reset();
+			auto mouse = ImPlot::GetPlotMousePos();
+			auto count = SnapThresholdCount(mouse.x);
+			auto dragIncome = mouse.y;
+			if(state.Drag && state.Drag->ZeroIncome && std::abs(mousePos.y - ImPlot::PlotToPixels(mouse.x, 0).y) <= 1) dragIncome = 0;
+			std::optional<EconomyEditor::Editor> preview;
+			if(state.Drag && (state.Drag->Moved || ImGui::IsMouseDragging(ImGuiMouseButton_Left)) && insidePlot && count) {
+				preview.emplace(state.Editor.GetEconomy());
+				if(!MoveThresholdAnchor(*preview, index, state.Drag->Index, *count, dragIncome)) preview.reset();
+			}
+			auto& plotted = preview ? preview->GetEconomy().Generators[index] : gen;
+			try {
+				for(size_t i = 0; i < PlotSize; ++i) {
+					x[i] = static_cast<double>(i);
+					SetCount(vars, plotted, i);
+					income[i] = plotted.GetIncomePerSecond(vars);
+					for(const auto& [name, curve] : plotted.Costs) costs[name][i] = curve.Evaluate(vars);
+				}
+			} catch(const std::logic_error& e) {
+				ImPlot::EndPlot();
+				ImGui::TextWrapped("Cannot plot: %s", e.what());
+				return;
+			}
+			ImPlot::PlotLine((plotted.OutputResource + "/s").c_str(), x.data(), income.data(), static_cast<int>(PlotSize));
 			for(const auto& [name, data] : costs) {
 				ImPlot::PlotLine((name + " cost").c_str(), x.data(), data.data(), static_cast<int>(PlotSize));
 			}
+			if(ImGui::IsMouseClicked(ImGuiMouseButton_Left)) { state.PlotPressed = hoveredPlot; state.PlotDragged = false; }
+			if(state.PlotPressed && ImGui::IsMouseDragging(ImGuiMouseButton_Left)) state.PlotDragged = true;
+			std::optional<size_t> remove;
+			bool overAnchor = false;
 			for(size_t i = 0; i < gen.Thresholds.size(); ++i) {
-				auto threshold = gen.Thresholds[i];
+				auto threshold = plotted.Thresholds[i];
 				auto anchorX = static_cast<double>(threshold.Index);
-				SetCount(vars, gen, threshold.Index);
+				SetCount(vars, plotted, threshold.Index);
 				double anchorY{};
 				try {
-					anchorY = gen.GetIncomePerSecond(vars);
+					anchorY = plotted.GetIncomePerSecond(vars);
 				} catch(const std::logic_error& e) {
 					anchorError = e.what();
 					continue;
 				}
-				if(!std::isfinite(anchorY) || anchorY <= 0) continue;
-				auto oldY = anchorY;
-				if(ImPlot::DragPoint(static_cast<int>(i), &anchorX, &anchorY, ImVec4{0.3f, 0.9f, 0.5f, 1.0f}, 5.0f, ImPlotDragToolFlags_Delayed)) {
-					auto multiplier = threshold.IncomeMultiplier * anchorY / oldY;
-					if(std::isfinite(multiplier) && multiplier > 0) { threshold.IncomeMultiplier = multiplier; Apply(state, state.Editor.SetThreshold(index, i, threshold)); }
+				if(!std::isfinite(anchorY)) continue;
+				if(state.Drag && state.Drag->Index == i && (state.Drag->Moved || ImGui::IsMouseDragging(ImGuiMouseButton_Left))) {
+					anchorX = count ? static_cast<double>(*count) : state.Drag->X;
+					anchorY = dragIncome;
 				}
+				auto pixel = ImPlot::PlotToPixels(anchorX, anchorY);
+				bool hit = insidePlot && std::abs(mousePos.x - pixel.x) <= 6 && std::abs(mousePos.y - pixel.y) <= 6;
+				bool clicked = false, hovered = false, held = false;
+				auto color = selected == i ? ImVec4{1.0f, 0.85f, 0.2f, 1.0f} : ImVec4{0.3f, 0.9f, 0.5f, 1.0f};
+				auto moved = ImPlot::DragPoint(static_cast<int>(i), &anchorX, &anchorY, color, 6.0f, ImPlotDragToolFlags_Delayed, &clicked, &hovered, &held);
+				overAnchor |= hit || hovered || held;
+				if(held && !state.Drag) { state.Drag = AnchorDrag{i, anchorX, anchorY, anchorY == 0}; selected = i; state.PlotPressed = false; }
+				if(held && state.Drag && state.Drag->Index == i && moved) { state.Drag->X = anchorX; state.Drag->Y = anchorY; state.Drag->Moved = true; }
+				if(clicked) selected = i;
+				if(!state.Drag && hit && ImGui::IsMouseClicked(ImGuiMouseButton_Right)) remove = i;
+			}
+			if(state.Drag && ImGui::IsMouseReleased(ImGuiMouseButton_Left)) {
+				auto drag = *state.Drag;
+				if(drag.Moved && insidePlot && count && ThresholdCountAvailable(gen, *count, drag.Index))
+					Apply(state, MoveThresholdAnchor(state.Editor, index, drag.Index, *count, dragIncome));
+				state.Drag.reset();
+				state.PlotPressed = false;
+			}
+			if(remove) {
+				Apply(state, state.Editor.RemoveThreshold(index, *remove));
+				if(selected == *remove) selected.reset();
+				else if(selected && *selected > *remove) --*selected;
+			} else if(state.PlotPressed && ImGui::IsMouseReleased(ImGuiMouseButton_Left)) {
+				if(insidePlot && !overAnchor && !state.PlotDragged && count && ThresholdCountAvailable(gen, *count)) {
+					auto result = state.Editor.AddThreshold(index, Threshold{.Index = *count});
+					if(result) selected = gen.Thresholds.size() - 1; else state.Error = result.error();
+				}
+				state.PlotPressed = false;
 			}
 			ImPlot::EndPlot();
 		}
@@ -245,23 +310,34 @@ namespace {
 		}
 
 		ImGui::SeparatorText("Thresholds");
-		std::optional<size_t> removeThreshold;
-		for(size_t i = 0; i < gen.Thresholds.size(); ++i) {
-			ImGui::PushID(static_cast<int>(i));
-			auto threshold = gen.Thresholds[i];
-			auto count = threshold.Index;
-			if(ImGui::InputInt("Count", &count)) { threshold.Index = count; Apply(state, state.Editor.SetThreshold(index, i, threshold)); threshold = gen.Thresholds[i]; }
-			auto income = threshold.IncomeMultiplier;
-			if(ImGui::InputDouble("Income multiplier", &income)) { threshold.IncomeMultiplier = income; Apply(state, state.Editor.SetThreshold(index, i, threshold)); threshold = gen.Thresholds[i]; }
-			auto speed = threshold.SpeedMultiplier;
-			if(ImGui::InputDouble("Speed multiplier", &speed)) { threshold.SpeedMultiplier = speed; Apply(state, state.Editor.SetThreshold(index, i, threshold)); }
-
-			if(ImGui::Button("Remove threshold")) removeThreshold = i;
-			ImGui::PopID();
-		}
-		if(removeThreshold) Apply(state, state.Editor.RemoveThreshold(index, *removeThreshold));
-		if(ImGui::Button("Add threshold")) Apply(state, state.Editor.AddThreshold(index));
+		ImGui::TextWrapped("Click the plot to add a threshold. Drag an anchor to move it; right-click it to remove it. Graph counts snap to multiples of 5.");
 		RenderPlot(state, index, gen);
+		auto& selected = edit.SelectedThreshold;
+		if(selected && *selected >= gen.Thresholds.size()) selected.reset();
+		auto label = selected ? std::to_string(gen.Thresholds[*selected].Index) : std::string("Select a threshold");
+		if(ImGui::BeginCombo("Threshold", label.c_str())) {
+			for(size_t i = 0; i < gen.Thresholds.size(); ++i) {
+				ImGui::PushID(static_cast<int>(i));
+				auto count = std::to_string(gen.Thresholds[i].Index);
+				if(ImGui::Selectable(count.c_str(), selected == i)) selected = i;
+				ImGui::PopID();
+			}
+			ImGui::EndCombo();
+		}
+		if(selected) {
+			auto threshold = gen.Thresholds[*selected];
+			auto count = threshold.Index;
+			if(ImGui::InputInt("Count", &count)) {
+				if(ThresholdCountAvailable(gen, count, *selected)) { threshold.Index = count; Apply(state, state.Editor.SetThreshold(index, *selected, threshold)); }
+				else state.Error = "Threshold count is already in use or invalid.";
+				threshold = gen.Thresholds[*selected];
+			}
+			auto income = threshold.IncomeMultiplier;
+			if(ImGui::InputDouble("Income multiplier", &income)) { threshold.IncomeMultiplier = income; Apply(state, state.Editor.SetThreshold(index, *selected, threshold)); threshold = gen.Thresholds[*selected]; }
+			auto speed = threshold.SpeedMultiplier;
+			if(ImGui::InputDouble("Speed multiplier", &speed)) { threshold.SpeedMultiplier = speed; Apply(state, state.Editor.SetThreshold(index, *selected, threshold)); }
+			if(ImGui::Button("Remove threshold")) { Apply(state, state.Editor.RemoveThreshold(index, *selected)); selected.reset(); }
+		}
 	}
 
 	void RenderWorkspace(Workspace& state) {
@@ -311,11 +387,16 @@ namespace {
 					if(result) {
 						state.Edits.push_back(MakeEdit(state.Editor.GetEconomy().Generators[*result]));
 						state.Selected = *result;
+						state.Drag.reset();
+						state.PlotPressed = false;
 					} else state.Error = result.error();
 				}
 				for(size_t i = 0; i < state.Editor.GetEconomy().Generators.size(); ++i) {
 					ImGui::PushID(static_cast<int>(i));
-					if(ImGui::Selectable(state.Editor.GetEconomy().Generators[i].Name.c_str(), state.Selected == i)) state.Selected = i;
+					if(ImGui::Selectable(state.Editor.GetEconomy().Generators[i].Name.c_str(), state.Selected == i)) {
+						if(state.Selected != i) { state.Drag.reset(); state.PlotPressed = false; }
+						state.Selected = i;
+					}
 					ImGui::PopID();
 				}
 			}
