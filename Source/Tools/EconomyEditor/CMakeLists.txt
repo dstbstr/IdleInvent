@@ -1,0 +1,4 @@
+add_library(EconomyEditor src/Editor.cpp)
+target_include_directories(EconomyEditor PUBLIC inc)
+target_link_libraries(EconomyEditor PUBLIC EconomyLib)
+enable_project_clang_tidy(EconomyEditor)

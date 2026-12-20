@@ -1,5 +1,6 @@
 #include <EconomyTool/Ui/Screens/Screens.h>
 #include <EconomyTool/Ui/EconomyFiles.h>
+#include <EconomyEditor/Editor.h>
 
 #include <DesignPatterns/ServiceLocator.h>
 #include <Platform/Platform.h>
@@ -38,7 +39,7 @@ namespace {
 	};
 	struct Workspace {
 		EconomyFiles Files{ServiceLocator::Get().GetRequired<Platform>().GetRootPath() / "EconomyTool" / "economies"};
-		Economy Current{.Name = "Untitled"};
+		EconomyEditor::Editor Editor{Economy{.Name = "Untitled"}};
 		std::map<size_t, EconomyEntry> Saved;
 		std::vector<GeneratorEdit> Edits;
 		std::optional<size_t> CurrentId;
@@ -47,7 +48,6 @@ namespace {
 		std::string Error;
 		bool PendingNew{false};
 		bool PendingRemove{false};
-		bool Dirty{false};
 	};
 
 	bool InputString(const char* label, std::string& value, ImGuiInputTextFlags flags = 0) {
@@ -68,9 +68,9 @@ namespace {
 
 	void ResetEdits(Workspace& state) {
 		state.Edits.clear();
-		for(const auto& gen : state.Current.Generators) state.Edits.push_back(MakeEdit(gen));
-		state.Selected = state.Current.Generators.empty() ? std::nullopt : std::optional<size_t>{0};
-		state.Dirty = false;
+		for(const auto& gen : state.Editor.GetEconomy().Generators) state.Edits.push_back(MakeEdit(gen));
+		state.Selected = state.Editor.GetEconomy().Generators.empty() ? std::nullopt : std::optional<size_t>{0};
+		state.Editor.MarkSaved();
 	}
 
 	void Refresh(Workspace& state) {
@@ -85,7 +85,7 @@ namespace {
 	void Load(Workspace& state, size_t id) {
 		try {
 			auto economy = state.Files.Load(id);
-			state.Current = std::move(economy);
+			state.Editor.Reset(std::move(economy));
 			state.CurrentId = id;
 			ResetEdits(state);
 			state.Error.clear();
@@ -105,14 +105,14 @@ namespace {
 	bool HasPendingNames(const Workspace& state) {
 		for(size_t i = 0; i < state.Edits.size(); ++i) {
 			const auto& edit = state.Edits[i];
-			if(edit.Name != state.Current.Generators[i].Name) return true;
+			if(edit.Name != state.Editor.GetEconomy().Generators[i].Name) return true;
 			for(const auto& [name, cost] : edit.Costs) if(cost.Name != name) return true;
 		}
 		return false;
 	}
 
 	bool HasChanges(const Workspace& state) {
-		return state.Dirty || HasInvalidCurves(state) || HasPendingNames(state);
+		return state.Editor.IsDirty() || HasInvalidCurves(state) || HasPendingNames(state);
 	}
 
 	void Save(Workspace& state) {
@@ -121,10 +121,10 @@ namespace {
 				throw std::runtime_error("No economy IDs are available.");
 			}
 			auto id = state.CurrentId.value_or(state.Saved.empty() ? 1 : state.Saved.rbegin()->first + 1);
-			state.Files.Save(id, state.Current, state.CurrentId.has_value());
+			state.Files.Save(id, state.Editor.GetEconomy(), state.CurrentId.has_value());
 			state.CurrentId = id;
-			state.Saved[id] = EconomyEntry{.Name = state.Current.Name};
-			state.Dirty = false;
+			state.Saved[id] = EconomyEntry{.Name = state.Editor.GetEconomy().Name};
+			state.Editor.MarkSaved();
 			state.Error.clear();
 		} catch(const std::exception& e) {
 			state.Error = e.what();
@@ -137,34 +137,23 @@ namespace {
 		return vars;
 	}
 
-	bool EditCurve(const char* label, const Economy& economy, const Generator& gen, Curve& curve, CurveEdit& edit) {
-		bool changed = false;
+	template<typename TApply>
+	void EditCurve(const char* label, CurveEdit& edit, TApply apply) {
 		if(InputString(label, edit.Draft)) {
-			auto vars = Variables(economy);
-			SetCount(vars, gen, 0);
-			auto first = Math::TryEval(edit.Draft, vars);
-			SetCount(vars, gen, PlotSize);
-			auto last = Math::TryEval(edit.Draft, vars);
-			if(!first) edit.Error = first.error();
-			else if(!last) edit.Error = last.error();
-			else {
-				try {
-					curve.SetExpression(edit.Draft);
-					edit.Error.clear();
-					changed = true;
-				} catch(const std::logic_error& e) {
-					edit.Error = e.what();
-				}
-			}
+			auto result = apply(edit.Draft);
+			edit.Error = result ? "" : result.error();
 		}
 		if(!edit.Error.empty()) ImGui::TextWrapped("Invalid curve: %s", edit.Error.c_str());
-		return changed;
 	}
 
-	void RenderPlot(Workspace& state, Generator& gen) {
+	void Apply(Workspace& state, EconomyEditor::Result result) {
+		if(!result) state.Error = result.error();
+	}
+
+	void RenderPlot(Workspace& state, size_t index, const Generator& gen) {
 		std::array<double, PlotSize> x{}, income{};
 		std::map<std::string, std::array<double, PlotSize>> costs;
-		auto vars = Variables(state.Current);
+		auto vars = Variables(state.Editor.GetEconomy());
 		try {
 			for(size_t i = 0; i < PlotSize; ++i) {
 				x[i] = static_cast<double>(i);
@@ -185,7 +174,7 @@ namespace {
 				ImPlot::PlotLine((name + " cost").c_str(), x.data(), data.data(), static_cast<int>(PlotSize));
 			}
 			for(size_t i = 0; i < gen.Thresholds.size(); ++i) {
-				auto& threshold = gen.Thresholds[i];
+				auto threshold = gen.Thresholds[i];
 				auto anchorX = static_cast<double>(threshold.Index);
 				SetCount(vars, gen, threshold.Index);
 				double anchorY{};
@@ -199,7 +188,7 @@ namespace {
 				auto oldY = anchorY;
 				if(ImPlot::DragPoint(static_cast<int>(i), &anchorX, &anchorY, ImVec4{0.3f, 0.9f, 0.5f, 1.0f}, 5.0f, ImPlotDragToolFlags_Delayed)) {
 					auto multiplier = threshold.IncomeMultiplier * anchorY / oldY;
-					if(std::isfinite(multiplier) && multiplier > 0) { threshold.IncomeMultiplier = multiplier; state.Dirty = true; }
+					if(std::isfinite(multiplier) && multiplier > 0) { threshold.IncomeMultiplier = multiplier; Apply(state, state.Editor.SetThreshold(index, i, threshold)); }
 				}
 			}
 			ImPlot::EndPlot();
@@ -208,31 +197,19 @@ namespace {
 	}
 
 	void RenderGenerator(Workspace& state, size_t index) {
-		auto& gen = state.Current.Generators[index];
+		auto& gen = state.Editor.GetEconomy().Generators[index];
 		auto& edit = state.Edits[index];
 		ImGui::SeparatorText("Generator details");
 		if(ImGui::Button("Remove generator")) state.PendingRemove = true;
 		if(InputString("Name", edit.Name)) {
-			auto duplicate = std::any_of(state.Current.Generators.begin(), state.Current.Generators.end(), [&](const Generator& other) {
-				return &other != &gen && other.Name == edit.Name;
-			});
-			if(edit.Name.empty() || duplicate) {
-				state.Error = "Generator names must be nonempty and unique.";
-			} else {
-				gen.Name = edit.Name;
-				state.Dirty = true;
-				state.Error.clear();
-			}
+			auto result = state.Editor.RenameGenerator(index, edit.Name);
+			if(result) state.Error.clear(); else state.Error = result.error();
 		}
-		state.Dirty |= InputString("Output resource", gen.OutputResource);
-		state.Dirty |= EditCurve("Income per payout", state.Current, gen, gen.Income, edit.Income);
+		auto output = gen.OutputResource;
+		if(InputString("Output resource", output)) Apply(state, state.Editor.SetOutput(index, std::move(output)));
+		EditCurve("Income per payout", edit.Income, [&](const std::string& value) { return state.Editor.SetIncomeCurve(index, value); });
 		auto duration = static_cast<int>(gen.TimePerIncome.count());
-		if(ImGui::InputInt("Payout interval (ms)", &duration)) {
-			if(duration > 0) {
-				gen.TimePerIncome = BaseTime(duration);
-				state.Dirty = true;
-			} else state.Error = "Payout interval must be positive.";
-		}
+		if(ImGui::InputInt("Payout interval (ms)", &duration)) Apply(state, state.Editor.SetPayoutInterval(index, BaseTime(duration)));
 
 		ImGui::SeparatorText("Costs");
 		std::optional<std::string> removeCost;
@@ -241,77 +218,63 @@ namespace {
 			ImGui::PushID(&curve);
 			auto& costEdit = edit.Costs.at(name);
 			if(InputString("Resource", costEdit.Name)) {
-				if(costEdit.Name.empty() || (costEdit.Name != name && gen.Costs.contains(costEdit.Name))) {
-					state.Error = "Cost resource names must be nonempty and unique.";
-				} else if(costEdit.Name != name) {
-					renameCost = std::pair{name, costEdit.Name};
-					state.Error.clear();
-				}
+				if(costEdit.Name != name) renameCost = std::pair{name, costEdit.Name};
 			}
-			state.Dirty |= EditCurve("Cost curve", state.Current, gen, curve, costEdit.Curve);
+			EditCurve("Cost curve", costEdit.Curve, [&](const std::string& value) { return state.Editor.SetCostCurve(index, name, value); });
 			if(ImGui::Button("Remove cost")) removeCost = name;
 			ImGui::PopID();
 		}
 		if(removeCost) {
-			gen.Costs.erase(*removeCost);
+			Apply(state, state.Editor.RemoveCost(index, *removeCost));
 			edit.Costs.erase(*removeCost);
-			state.Dirty = true;
 		} else if(renameCost) {
-			auto node = gen.Costs.extract(renameCost->first);
-			auto editNode = edit.Costs.extract(renameCost->first);
-			node.key() = renameCost->second;
-			editNode.key() = renameCost->second;
-			gen.Costs.insert(std::move(node));
-			edit.Costs.insert(std::move(editNode));
-			state.Dirty = true;
+			auto result = state.Editor.RenameCost(index, renameCost->first, renameCost->second);
+			if(result) {
+				auto editNode = edit.Costs.extract(renameCost->first);
+				editNode.key() = renameCost->second;
+				edit.Costs.insert(std::move(editNode));
+				state.Error.clear();
+			} else state.Error = result.error();
 		}
 		if(ImGui::Button("Add cost")) {
 			size_t suffix = 1;
 			auto name = std::string("Resource");
 			while(gen.Costs.contains(name)) name = "Resource" + std::to_string(suffix++);
-			gen.Costs.emplace(name, Curve{});
-			edit.Costs.emplace(name, CostEdit{.Name = name, .Curve = {.Draft = "1"}});
-			state.Dirty = true;
+			if(auto result = state.Editor.AddCost(index, name); result) edit.Costs.emplace(name, CostEdit{.Name = name, .Curve = {.Draft = "1"}});
+			else state.Error = result.error();
 		}
 
 		ImGui::SeparatorText("Thresholds");
 		std::optional<size_t> removeThreshold;
 		for(size_t i = 0; i < gen.Thresholds.size(); ++i) {
 			ImGui::PushID(static_cast<int>(i));
-			auto& threshold = gen.Thresholds[i];
+			auto threshold = gen.Thresholds[i];
 			auto count = threshold.Index;
-			if(ImGui::InputInt("Count", &count)) {
-				if(count >= 0) { threshold.Index = count; state.Dirty = true; }
-				else state.Error = "Threshold count must be nonnegative.";
-			}
+			if(ImGui::InputInt("Count", &count)) { threshold.Index = count; Apply(state, state.Editor.SetThreshold(index, i, threshold)); threshold = gen.Thresholds[i]; }
 			auto income = threshold.IncomeMultiplier;
-			if(ImGui::InputDouble("Income multiplier", &income)) {
-				if(std::isfinite(income) && income > 0) { threshold.IncomeMultiplier = income; state.Dirty = true; }
-				else state.Error = "Income multiplier must be finite and positive.";
-			}
+			if(ImGui::InputDouble("Income multiplier", &income)) { threshold.IncomeMultiplier = income; Apply(state, state.Editor.SetThreshold(index, i, threshold)); threshold = gen.Thresholds[i]; }
 			auto speed = threshold.SpeedMultiplier;
-			if(ImGui::InputDouble("Speed multiplier", &speed)) {
-				if(std::isfinite(speed) && speed > 0) { threshold.SpeedMultiplier = speed; state.Dirty = true; }
-				else state.Error = "Speed multiplier must be finite and positive.";
-			}
+			if(ImGui::InputDouble("Speed multiplier", &speed)) { threshold.SpeedMultiplier = speed; Apply(state, state.Editor.SetThreshold(index, i, threshold)); }
+
 			if(ImGui::Button("Remove threshold")) removeThreshold = i;
 			ImGui::PopID();
 		}
-		if(removeThreshold) { gen.Thresholds.erase(gen.Thresholds.begin() + *removeThreshold); state.Dirty = true; }
-		if(ImGui::Button("Add threshold")) { gen.Thresholds.emplace_back(); state.Dirty = true; }
-		RenderPlot(state, gen);
+		if(removeThreshold) Apply(state, state.Editor.RemoveThreshold(index, *removeThreshold));
+		if(ImGui::Button("Add threshold")) Apply(state, state.Editor.AddThreshold(index));
+		RenderPlot(state, index, gen);
 	}
 
 	void RenderWorkspace(Workspace& state) {
 		ImGui::TextUnformatted("Generators");
 		ImGui::Separator();
-		if(InputString("Economy name", state.Current.Name)) state.Dirty = true;
+		auto economyName = state.Editor.GetEconomy().Name;
+		if(InputString("Economy name", economyName)) Apply(state, state.Editor.SetEconomyName(std::move(economyName)));
 		if(HasChanges(state)) { ImGui::SameLine(); ImGui::TextUnformatted("(unsaved)"); }
 		if(ImGui::Button("New")) {
 			state.PendingNew = true;
 			state.PendingLoad.reset();
 			if(HasChanges(state)) ImGui::OpenPopup("Discard changes?");
-			else { state.Current = Economy{.Name = "Untitled"}; state.CurrentId.reset(); ResetEdits(state); state.PendingNew = false; }
+			else { state.Editor.Reset(Economy{.Name = "Untitled"}); state.CurrentId.reset(); ResetEdits(state); state.PendingNew = false; }
 		}
 		ImGui::SameLine();
 		ImGui::BeginDisabled(HasInvalidCurves(state) || HasPendingNames(state));
@@ -343,22 +306,23 @@ namespace {
 				if(ImGui::Button("Add generator")) {
 					size_t suffix = 1;
 					std::string name;
-					do { name = "Gen" + std::to_string(suffix++); } while(std::any_of(state.Current.Generators.begin(), state.Current.Generators.end(), [&](const Generator& gen) { return gen.Name == name; }));
-					state.Current.Generators.push_back(Generator{.Name = name});
-					state.Edits.push_back(MakeEdit(state.Current.Generators.back()));
-					state.Selected = state.Current.Generators.size() - 1;
-					state.Dirty = true;
+					do { name = "Gen" + std::to_string(suffix++); } while(std::any_of(state.Editor.GetEconomy().Generators.begin(), state.Editor.GetEconomy().Generators.end(), [&](const Generator& gen) { return gen.Name == name; }));
+					auto result = state.Editor.AddGenerator(name);
+					if(result) {
+						state.Edits.push_back(MakeEdit(state.Editor.GetEconomy().Generators[*result]));
+						state.Selected = *result;
+					} else state.Error = result.error();
 				}
-				for(size_t i = 0; i < state.Current.Generators.size(); ++i) {
+				for(size_t i = 0; i < state.Editor.GetEconomy().Generators.size(); ++i) {
 					ImGui::PushID(static_cast<int>(i));
-					if(ImGui::Selectable(state.Current.Generators[i].Name.c_str(), state.Selected == i)) state.Selected = i;
+					if(ImGui::Selectable(state.Editor.GetEconomy().Generators[i].Name.c_str(), state.Selected == i)) state.Selected = i;
 					ImGui::PopID();
 				}
 			}
 			ImGui::EndChild();
 			ImGui::TableNextColumn();
 			if(ImGui::BeginChild("Inspector")) {
-				if(state.Selected && *state.Selected < state.Current.Generators.size()) RenderGenerator(state, *state.Selected);
+				if(state.Selected && *state.Selected < state.Editor.GetEconomy().Generators.size()) RenderGenerator(state, *state.Selected);
 				else ImGui::TextDisabled("Select a generator to inspect it.");
 			}
 			ImGui::EndChild();
@@ -370,10 +334,9 @@ namespace {
 			ImGui::TextUnformatted("Remove the selected generator?");
 			if(ImGui::Button("Remove")) {
 				auto index = *state.Selected;
-				state.Current.Generators.erase(state.Current.Generators.begin() + index);
+				Apply(state, state.Editor.RemoveGenerator(index));
 				state.Edits.erase(state.Edits.begin() + index);
 				state.Selected.reset();
-				state.Dirty = true;
 				ImGui::CloseCurrentPopup();
 			}
 			ImGui::SameLine();
@@ -383,7 +346,7 @@ namespace {
 		if(ImGui::BeginPopupModal("Discard changes?", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
 			ImGui::TextUnformatted("Discard unsaved changes?");
 			if(ImGui::Button("Discard")) {
-				if(state.PendingNew) { state.Current = Economy{.Name = "Untitled"}; state.CurrentId.reset(); ResetEdits(state); }
+				if(state.PendingNew) { state.Editor.Reset(Economy{.Name = "Untitled"}); state.CurrentId.reset(); ResetEdits(state); }
 				else if(state.PendingLoad) Load(state, *state.PendingLoad);
 				state.PendingNew = false;
 				state.PendingLoad.reset();

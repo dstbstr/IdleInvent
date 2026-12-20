@@ -1,8 +1,13 @@
 project(EconomyTool LANGUAGES CXX)
 
+if(NOT TARGET EconomyEditor)
+	add_subdirectory(../EconomyEditor EconomyEditor)
+endif()
+
 add_executable(${PROJECT_NAME})
 
 target_link_libraries(${PROJECT_NAME} PRIVATE
+	EconomyEditor
 	EconomyLib
 	Engine
 	IdlePlatform
