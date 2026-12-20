@@ -37,8 +37,11 @@ namespace {
 	struct GeneratorEdit {
 		std::string Name;
 		CurveEdit Income;
+		CurveEdit Interval;
 		std::map<std::string, CostEdit> Costs;
 		std::optional<size_t> SelectedThreshold;
+		EconomyEditor::CurveId SelectedCurve;
+		std::optional<size_t> SelectedCurveThreshold;
 	};
 	struct AnchorDrag {
 		size_t Index;
@@ -56,9 +59,13 @@ namespace {
 		std::optional<size_t> Selected;
 		std::optional<size_t> PendingLoad;
 		std::optional<AnchorDrag> Drag;
+		std::optional<AnchorDrag> CurveDrag;
 		std::string Error;
 		bool PlotPressed{false};
 		bool PlotDragged{false};
+		bool CurvePlotPressed{false};
+		bool CurvePlotDragged{false};
+		bool ShowLists{true};
 		bool PendingNew{false};
 		bool PendingRemove{false};
 	};
@@ -72,7 +79,7 @@ namespace {
 	}
 
 	GeneratorEdit MakeEdit(const Generator& gen) {
-		GeneratorEdit result{.Name = gen.Name, .Income = {.Draft = gen.Income.GetExpression()}};
+		GeneratorEdit result{.Name = gen.Name, .Income = {.Draft = gen.Income.GetExpression()}, .Interval = {.Draft = gen.PayoutIntervalMultiplier.GetExpression()}};
 		for(const auto& [name, curve] : gen.Costs) {
 			result.Costs[name] = CostEdit{.Name = name, .Curve = {.Draft = curve.GetExpression()}};
 		}
@@ -84,7 +91,9 @@ namespace {
 		for(const auto& gen : state.Editor.GetEconomy().Generators) state.Edits.push_back(MakeEdit(gen));
 		state.Selected = state.Editor.GetEconomy().Generators.empty() ? std::nullopt : std::optional<size_t>{0};
 		state.Drag.reset();
+		state.CurveDrag.reset();
 		state.PlotPressed = false;
+		state.CurvePlotPressed = false;
 		state.Editor.MarkSaved();
 	}
 
@@ -111,7 +120,7 @@ namespace {
 
 	bool HasInvalidCurves(const Workspace& state) {
 		for(const auto& edit : state.Edits) {
-			if(!edit.Income.Error.empty()) return true;
+			if(!edit.Income.Error.empty() || !edit.Interval.Error.empty()) return true;
 			for(const auto& [name, cost] : edit.Costs) if(!cost.Curve.Error.empty()) return true;
 		}
 		return false;
@@ -211,7 +220,6 @@ namespace {
 			if(ImGui::IsMouseClicked(ImGuiMouseButton_Left)) { state.PlotPressed = hoveredPlot; state.PlotDragged = false; }
 			if(state.PlotPressed && ImGui::IsMouseDragging(ImGuiMouseButton_Left)) state.PlotDragged = true;
 			std::optional<size_t> remove;
-			bool overAnchor = false;
 			for(size_t i = 0; i < gen.Thresholds.size(); ++i) {
 				auto threshold = plotted.Thresholds[i];
 				auto anchorX = static_cast<double>(threshold.Index);
@@ -230,10 +238,9 @@ namespace {
 				}
 				auto pixel = ImPlot::PlotToPixels(anchorX, anchorY);
 				bool hit = insidePlot && std::abs(mousePos.x - pixel.x) <= 6 && std::abs(mousePos.y - pixel.y) <= 6;
-				bool clicked = false, hovered = false, held = false;
+				bool clicked = false, held = false;
 				auto color = selected == i ? ImVec4{1.0f, 0.85f, 0.2f, 1.0f} : ImVec4{0.3f, 0.9f, 0.5f, 1.0f};
-				auto moved = ImPlot::DragPoint(static_cast<int>(i), &anchorX, &anchorY, color, 6.0f, ImPlotDragToolFlags_Delayed, &clicked, &hovered, &held);
-				overAnchor |= hit || hovered || held;
+				auto moved = ImPlot::DragPoint(static_cast<int>(i), &anchorX, &anchorY, color, 6.0f, ImPlotDragToolFlags_Delayed, &clicked, nullptr, &held);
 				if(held && !state.Drag) { state.Drag = AnchorDrag{i, anchorX, anchorY, anchorY == 0}; selected = i; state.PlotPressed = false; }
 				if(held && state.Drag && state.Drag->Index == i && moved) { state.Drag->X = anchorX; state.Drag->Y = anchorY; state.Drag->Moved = true; }
 				if(clicked) selected = i;
@@ -251,11 +258,120 @@ namespace {
 				if(selected == *remove) selected.reset();
 				else if(selected && *selected > *remove) --*selected;
 			} else if(state.PlotPressed && ImGui::IsMouseReleased(ImGuiMouseButton_Left)) {
-				if(insidePlot && !overAnchor && !state.PlotDragged && count && ThresholdCountAvailable(gen, *count)) {
-					auto result = state.Editor.AddThreshold(index, Threshold{.Index = *count});
-					if(result) selected = gen.Thresholds.size() - 1; else state.Error = result.error();
-				}
 				state.PlotPressed = false;
+			}
+			ImPlot::EndPlot();
+		}
+		if(!anchorError.empty()) ImGui::TextWrapped("Cannot plot a threshold: %s", anchorError.c_str());
+	}
+
+	double SegmentDistanceSquared(ImVec2 point, ImVec2 a, ImVec2 b) {
+		auto dx = static_cast<double>(b.x - a.x), dy = static_cast<double>(b.y - a.y);
+		auto length = dx * dx + dy * dy;
+		auto t = length == 0 ? 0.0 : std::clamp(((point.x - a.x) * dx + (point.y - a.y) * dy) / length, 0.0, 1.0);
+		auto x = a.x + t * dx - point.x, y = a.y + t * dy - point.y;
+		return x * x + y * y;
+	}
+
+	std::string CurveLabel(const EconomyEditor::CurveId& id) {
+		return id.Kind == EconomyEditor::CurveKind::Income ? std::string("Income per payout") :
+			id.Kind == EconomyEditor::CurveKind::Interval ? std::string("Interval multiplier") : id.Resource + " cost";
+	}
+
+	void SelectCurve(Workspace& state, size_t index, const Generator& gen) {
+		auto& edit = state.Edits[index];
+		auto& id = edit.SelectedCurve;
+		if(!EconomyEditor::FindCurve(gen, id)) { id = {}; edit.SelectedCurveThreshold.reset(); state.CurveDrag.reset(); }
+		auto label = CurveLabel(id);
+		if(ImGui::BeginCombo("Curve", label.c_str())) {
+			auto choose = [&](const char* name, EconomyEditor::CurveId value) {
+				if(ImGui::Selectable(name, id == value)) { id = std::move(value); edit.SelectedCurveThreshold.reset(); state.CurveDrag.reset(); }
+			};
+			choose("Income per payout", {EconomyEditor::CurveKind::Income});
+			choose("Interval multiplier", {EconomyEditor::CurveKind::Interval});
+			for(const auto& [name, cost] : gen.Costs) choose((name + " cost").c_str(), {EconomyEditor::CurveKind::Cost, name});
+			ImGui::EndCombo();
+		}
+	}
+
+	void RenderCurvePlot(Workspace& state, size_t index, const Generator& gen, std::optional<EconomyEditor::Editor>& preview) {
+		auto& edit = state.Edits[index];
+		auto& id = edit.SelectedCurve;
+		auto curve = EconomyEditor::FindCurve(gen, id);
+		auto label = CurveLabel(id);
+		std::array<double, PlotSize> x{}, y{};
+		auto vars = Variables(state.Editor.GetEconomy());
+		std::string anchorError;
+		if(ImPlot::BeginPlot("Curve thresholds", ImVec2{-1, 350}, ImPlotFlags_NoMenus)) {
+			ImPlot::SetupAxes("Count owned", "Curve value");
+			ImPlot::SetupAxisScale(ImAxis_Y1, ImPlotScale_SymLog);
+			auto mouse = ImPlot::GetPlotMousePos();
+			auto mousePixel = ImGui::GetMousePos();
+			auto hovered = ImPlot::IsPlotHovered();
+			auto pos = ImPlot::GetPlotPos(), size = ImPlot::GetPlotSize();
+			bool inside = ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem) &&
+				mousePixel.x >= pos.x && mousePixel.x <= pos.x + size.x && mousePixel.y >= pos.y && mousePixel.y <= pos.y + size.y;
+			auto count = SnapThresholdCount(mouse.x);
+			if(state.CurveDrag && !ImGui::IsMouseDown(ImGuiMouseButton_Left) && !ImGui::IsMouseReleased(ImGuiMouseButton_Left)) state.CurveDrag.reset();
+			if(state.CurveDrag && (state.CurveDrag->Moved || ImGui::IsMouseDragging(ImGuiMouseButton_Left)) && inside && count) {
+				preview.emplace(state.Editor.GetEconomy());
+				if(!MoveCurveThresholdAnchor(*preview, index, id, state.CurveDrag->Index, *count, mouse.y)) preview.reset();
+			}
+			auto& plotted = preview ? preview->GetEconomy().Generators[index] : gen;
+			auto plottedCurve = EconomyEditor::FindCurve(plotted, id);
+			try {
+				for(size_t i = 0; i < PlotSize; ++i) {
+					x[i] = static_cast<double>(i);
+					SetCount(vars, plotted, i);
+					y[i] = plottedCurve->Evaluate(vars);
+				}
+			} catch(const std::logic_error& error) {
+				ImPlot::EndPlot();
+				ImGui::TextWrapped("Cannot plot: %s", error.what());
+				return;
+			}
+			ImPlot::PlotLine(label.c_str(), x.data(), y.data(), static_cast<int>(PlotSize));
+			bool nearLine = false;
+			if(hovered) for(size_t i = 1; i < PlotSize; ++i) {
+				if(!std::isfinite(y[i - 1]) || !std::isfinite(y[i])) continue;
+				if(SegmentDistanceSquared(mousePixel, ImPlot::PlotToPixels(x[i - 1], y[i - 1]), ImPlot::PlotToPixels(x[i], y[i])) <= 64) { nearLine = true; break; }
+			}
+			if(ImGui::IsMouseClicked(ImGuiMouseButton_Left)) { state.CurvePlotPressed = hovered && nearLine; state.CurvePlotDragged = false; }
+			if(state.CurvePlotPressed && ImGui::IsMouseDragging(ImGuiMouseButton_Left)) state.CurvePlotDragged = true;
+			std::optional<size_t> remove;
+			bool overAnchor = false;
+			for(size_t i = 0; i < curve->Thresholds.size(); ++i) {
+				auto threshold = plottedCurve->Thresholds[i];
+				auto anchorX = static_cast<double>(threshold.Index);
+				SetCount(vars, plotted, threshold.Index);
+				double anchorY;
+				try { anchorY = plottedCurve->Evaluate(vars); } catch(const std::logic_error& error) { anchorError = error.what(); continue; }
+				if(!std::isfinite(anchorY)) { anchorError = "Curve value is not finite."; continue; }
+				auto pixel = ImPlot::PlotToPixels(anchorX, anchorY);
+				bool hit = inside && std::abs(mousePixel.x - pixel.x) <= 6 && std::abs(mousePixel.y - pixel.y) <= 6;
+				bool clicked = false, anchorHovered = false, held = false;
+				auto color = edit.SelectedCurveThreshold == i ? ImVec4{1, 0.85f, 0.2f, 1} : ImVec4{0.3f, 0.9f, 0.5f, 1};
+				auto moved = ImPlot::DragPoint(static_cast<int>(i), &anchorX, &anchorY, color, 6, ImPlotDragToolFlags_Delayed, &clicked, &anchorHovered, &held);
+				overAnchor |= hit || anchorHovered || held;
+				if(held && !state.CurveDrag) { state.CurveDrag = AnchorDrag{i, anchorX, anchorY}; edit.SelectedCurveThreshold = i; state.CurvePlotPressed = false; }
+				if(held && state.CurveDrag && state.CurveDrag->Index == i && moved) state.CurveDrag->Moved = true;
+				if(clicked) edit.SelectedCurveThreshold = i;
+				if(!state.CurveDrag && hit && ImGui::IsMouseClicked(ImGuiMouseButton_Right)) remove = i;
+			}
+			if(state.CurveDrag && ImGui::IsMouseReleased(ImGuiMouseButton_Left)) {
+				auto drag = *state.CurveDrag;
+				if(drag.Moved && inside && count) Apply(state, MoveCurveThresholdAnchor(state.Editor, index, id, drag.Index, *count, mouse.y));
+				state.CurveDrag.reset(); state.CurvePlotPressed = false;
+			}
+			if(remove) {
+				Apply(state, state.Editor.RemoveCurveThreshold(index, id, *remove));
+				edit.SelectedCurveThreshold.reset();
+			} else if(state.CurvePlotPressed && ImGui::IsMouseReleased(ImGuiMouseButton_Left)) {
+				if(hovered && !overAnchor && !state.CurvePlotDragged && count && ThresholdCountAvailable(*curve, *count)) {
+					auto result = state.Editor.AddCurveThreshold(index, id, {.Index = *count});
+					if(result) edit.SelectedCurveThreshold = curve->Thresholds.size() - 1; else state.Error = result.error();
+				}
+				state.CurvePlotPressed = false;
 			}
 			ImPlot::EndPlot();
 		}
@@ -271,25 +387,49 @@ namespace {
 			auto result = state.Editor.RenameGenerator(index, edit.Name);
 			if(result) state.Error.clear(); else state.Error = result.error();
 		}
-		auto resources = EconomyResources(state.Editor.GetEconomy());
-		auto output = gen.OutputResource;
-		if(ResourcePicker("Output resource", output, resources, true)) Apply(state, state.Editor.SetOutput(index, std::move(output)));
-		EditCurve("Income per payout", edit.Income, [&](const std::string& value) { return state.Editor.SetIncomeCurve(index, value); });
 		auto duration = static_cast<int>(gen.TimePerIncome.count());
 		if(ImGui::InputInt("Payout interval (ms)", &duration)) Apply(state, state.Editor.SetPayoutInterval(index, BaseTime(duration)));
+		EditCurve("Interval multiplier", edit.Interval, [&](const std::string& value) { return state.Editor.SetIntervalCurve(index, value); });
 
-		ImGui::SeparatorText("Costs");
+		ImGui::SeparatorText("Resources");
+		auto resources = EconomyResources(state.Editor.GetEconomy());
 		std::optional<std::string> removeCost;
 		std::optional<std::pair<std::string, std::string>> renameCost;
-		for(auto& [name, curve] : gen.Costs) {
-			ImGui::PushID(&curve);
-			auto& costEdit = edit.Costs.at(name);
-			if(ResourcePicker("Resource", costEdit.Name, resources)) {
-				if(costEdit.Name != name) renameCost = std::pair{name, costEdit.Name};
-			}
-			EditCurve("Cost curve", costEdit.Curve, [&](const std::string& value) { return state.Editor.SetCostCurve(index, name, value); });
-			if(ImGui::Button("Remove cost")) removeCost = name;
+		auto tableFlags = ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_Resizable;
+		if(ImGui::BeginTable("Generator resources", 3, tableFlags)) {
+			ImGui::TableSetupColumn("Resource", ImGuiTableColumnFlags_WidthStretch);
+			ImGui::TableSetupColumn("Curve", ImGuiTableColumnFlags_WidthStretch);
+			ImGui::TableSetupColumn("Actions", ImGuiTableColumnFlags_WidthFixed);
+			ImGui::TableHeadersRow();
+			ImGui::PushID("Output");
+			ImGui::TableNextRow();
+			ImGui::TableNextColumn();
+			auto output = gen.OutputResource;
+			ImGui::SetNextItemWidth(-1);
+			if(ResourcePicker("##Resource", output, resources, true)) Apply(state, state.Editor.SetOutput(index, std::move(output)));
+			ImGui::TableNextColumn();
+			ImGui::SetNextItemWidth(-1);
+			EditCurve("##Income", edit.Income, [&](const std::string& value) { return state.Editor.SetIncomeCurve(index, value); });
+			ImGui::TableNextColumn();
+			ImGui::AlignTextToFramePadding();
+			ImGui::TextUnformatted("Output");
 			ImGui::PopID();
+			for(auto& [name, curve] : gen.Costs) {
+				ImGui::PushID(&curve);
+				auto& costEdit = edit.Costs.at(name);
+				ImGui::TableNextRow();
+				ImGui::TableNextColumn();
+				ImGui::SetNextItemWidth(-1);
+				if(ResourcePicker("##Resource", costEdit.Name, resources) && costEdit.Name != name)
+					renameCost = std::pair{name, costEdit.Name};
+				ImGui::TableNextColumn();
+				ImGui::SetNextItemWidth(-1);
+				EditCurve("##Cost", costEdit.Curve, [&](const std::string& value) { return state.Editor.SetCostCurve(index, name, value); });
+				ImGui::TableNextColumn();
+				if(ImGui::Button("Remove")) removeCost = name;
+				ImGui::PopID();
+			}
+			ImGui::EndTable();
 		}
 		if(removeCost) {
 			Apply(state, state.Editor.RemoveCost(index, *removeCost));
@@ -300,6 +440,8 @@ namespace {
 				auto editNode = edit.Costs.extract(renameCost->first);
 				editNode.key() = renameCost->second;
 				edit.Costs.insert(std::move(editNode));
+				if(edit.SelectedCurve.Kind == EconomyEditor::CurveKind::Cost && edit.SelectedCurve.Resource == renameCost->first)
+					edit.SelectedCurve.Resource = renameCost->second;
 				state.Error.clear();
 			} else state.Error = result.error();
 		}
@@ -311,39 +453,26 @@ namespace {
 			else state.Error = result.error();
 		}
 
-		ImGui::SeparatorText("Thresholds");
-		ImGui::TextWrapped("Click the plot to add a threshold. Drag an anchor to move it; right-click it to remove it. Graph counts snap to multiples of 5.");
-		RenderPlot(state, index, gen);
-		auto& selected = edit.SelectedThreshold;
-		if(selected && *selected >= gen.Thresholds.size()) selected.reset();
-		auto label = selected ? std::to_string(gen.Thresholds[*selected].Index) : std::string("Select a threshold");
-		if(ImGui::BeginCombo("Threshold", label.c_str())) {
-			for(size_t i = 0; i < gen.Thresholds.size(); ++i) {
-				ImGui::PushID(static_cast<int>(i));
-				auto count = std::to_string(gen.Thresholds[i].Index);
-				if(ImGui::Selectable(count.c_str(), selected == i)) selected = i;
-				ImGui::PopID();
-			}
-			ImGui::EndCombo();
+		ImGui::SeparatorText("Curves");
+		ImGui::TextWrapped("Click near the selected curve to add a threshold; drag an anchor to move it or right-click to remove it. Counts snap to multiples of 5.");
+		ImGui::TextDisabled("Income per second is income per payout divided by the payout interval.");
+		SelectCurve(state, index, gen);
+		std::optional<EconomyEditor::Editor> preview;
+		if(ImGui::GetContentRegionAvail().x >= ImGui::GetFontSize() * 40 && ImGui::BeginTable("Curve plots", 2, ImGuiTableFlags_SizingStretchSame)) {
+			ImGui::TableNextColumn();
+			RenderCurvePlot(state, index, gen, preview);
+			ImGui::TableNextColumn();
+			RenderPlot(state, index, preview ? preview->GetEconomy().Generators[index] : gen);
+			ImGui::EndTable();
+		} else {
+			RenderCurvePlot(state, index, gen, preview);
+			RenderPlot(state, index, preview ? preview->GetEconomy().Generators[index] : gen);
 		}
-		if(selected) {
-			auto threshold = gen.Thresholds[*selected];
-			auto count = threshold.Index;
-			if(ImGui::InputInt("Count", &count)) {
-				if(ThresholdCountAvailable(gen, count, *selected)) { threshold.Index = count; Apply(state, state.Editor.SetThreshold(index, *selected, threshold)); }
-				else state.Error = "Threshold count is already in use or invalid.";
-				threshold = gen.Thresholds[*selected];
-			}
-			auto income = threshold.IncomeMultiplier;
-			if(ImGui::InputDouble("Income multiplier", &income)) { threshold.IncomeMultiplier = income; Apply(state, state.Editor.SetThreshold(index, *selected, threshold)); threshold = gen.Thresholds[*selected]; }
-			auto speed = threshold.SpeedMultiplier;
-			if(ImGui::InputDouble("Speed multiplier", &speed)) { threshold.SpeedMultiplier = speed; Apply(state, state.Editor.SetThreshold(index, *selected, threshold)); }
-			if(ImGui::Button("Remove threshold")) { Apply(state, state.Editor.RemoveThreshold(index, *selected)); selected.reset(); }
-		}
+		if(!gen.Thresholds.empty()) ImGui::TextDisabled("Legacy generator thresholds are shown on the production graph.");
 	}
 
 	void RenderWorkspace(Workspace& state) {
-		ImGui::TextUnformatted("Generators");
+		ImGui::TextUnformatted("Economies");
 		ImGui::Separator();
 		auto economyName = state.Editor.GetEconomy().Name;
 		if(InputString("Economy name", economyName)) Apply(state, state.Editor.SetEconomyName(std::move(economyName)));
@@ -361,48 +490,53 @@ namespace {
 		if(HasInvalidCurves(state)) ImGui::TextWrapped("Fix invalid curves before saving.");
 		if(HasPendingNames(state)) ImGui::TextWrapped("Finish editing the name before saving.");
 		if(!state.Error.empty()) ImGui::TextWrapped("%s", state.Error.c_str());
+		if(ImGui::Button(state.ShowLists ? "Hide lists" : "Show lists")) state.ShowLists = !state.ShowLists;
 		bool confirmLoad = false;
 
-		if(ImGui::BeginTable("GeneratorWorkspace", 2, ImGuiTableFlags_Resizable | ImGuiTableFlags_BordersInnerV)) {
-			ImGui::TableSetupColumn("Lists", ImGuiTableColumnFlags_WidthFixed, 300.0f);
+		if(ImGui::BeginTable("GeneratorWorkspace", state.ShowLists ? 2 : 1, ImGuiTableFlags_Resizable | ImGuiTableFlags_BordersInnerV)) {
+			if(state.ShowLists) ImGui::TableSetupColumn("Lists", ImGuiTableColumnFlags_WidthFixed, 220.0f);
 			ImGui::TableSetupColumn("Inspector", ImGuiTableColumnFlags_WidthStretch);
-			ImGui::TableNextColumn();
-			if(ImGui::BeginChild("Lists")) {
-				ImGui::SeparatorText("Saved economies");
-				if(ImGui::Button("Refresh")) Refresh(state);
-				for(const auto& [id, entry] : state.Saved) {
-					ImGui::PushID(std::to_string(id).c_str());
-					auto name = entry.Error.empty() ? (entry.Name.empty() ? "(Unnamed)" : entry.Name) : "(Unreadable)";
-					if(ImGui::Selectable(name.c_str(), state.CurrentId == id)) {
-						if(HasChanges(state)) { state.PendingLoad = id; state.PendingNew = false; confirmLoad = true; }
-						else Load(state, id);
+			if(state.ShowLists) {
+				ImGui::TableNextColumn();
+				if(ImGui::BeginChild("Lists")) {
+					ImGui::SeparatorText("Saved economies");
+					if(ImGui::Button("Refresh")) Refresh(state);
+					for(const auto& [id, entry] : state.Saved) {
+						ImGui::PushID(std::to_string(id).c_str());
+						auto name = entry.Error.empty() ? (entry.Name.empty() ? "(Unnamed)" : entry.Name) : "(Unreadable)";
+						if(ImGui::Selectable(name.c_str(), state.CurrentId == id)) {
+							if(HasChanges(state)) { state.PendingLoad = id; state.PendingNew = false; confirmLoad = true; }
+							else Load(state, id);
+						}
+						if(!entry.Error.empty()) ImGui::TextWrapped("%s", entry.Error.c_str());
+						ImGui::PopID();
 					}
-					if(!entry.Error.empty()) ImGui::TextWrapped("%s", entry.Error.c_str());
-					ImGui::PopID();
-				}
-				ImGui::SeparatorText("Generators");
-				if(ImGui::Button("Add generator")) {
-					size_t suffix = 1;
-					std::string name;
-					do { name = "Gen" + std::to_string(suffix++); } while(std::any_of(state.Editor.GetEconomy().Generators.begin(), state.Editor.GetEconomy().Generators.end(), [&](const Generator& gen) { return gen.Name == name; }));
-					auto result = state.Editor.AddGenerator(name);
-					if(result) {
-						state.Edits.push_back(MakeEdit(state.Editor.GetEconomy().Generators[*result]));
-						state.Selected = *result;
-						state.Drag.reset();
-						state.PlotPressed = false;
-					} else state.Error = result.error();
-				}
-				for(size_t i = 0; i < state.Editor.GetEconomy().Generators.size(); ++i) {
-					ImGui::PushID(static_cast<int>(i));
-					if(ImGui::Selectable(state.Editor.GetEconomy().Generators[i].Name.c_str(), state.Selected == i)) {
-						if(state.Selected != i) { state.Drag.reset(); state.PlotPressed = false; }
-						state.Selected = i;
+					ImGui::SeparatorText("Generators");
+					if(ImGui::Button("Add generator")) {
+						size_t suffix = 1;
+						std::string name;
+						do { name = "Gen" + std::to_string(suffix++); } while(std::any_of(state.Editor.GetEconomy().Generators.begin(), state.Editor.GetEconomy().Generators.end(), [&](const Generator& gen) { return gen.Name == name; }));
+						auto result = state.Editor.AddGenerator(name);
+						if(result) {
+							state.Edits.push_back(MakeEdit(state.Editor.GetEconomy().Generators[*result]));
+							state.Selected = *result;
+							state.Drag.reset();
+							state.CurveDrag.reset();
+							state.PlotPressed = false;
+							state.CurvePlotPressed = false;
+						} else state.Error = result.error();
 					}
-					ImGui::PopID();
+					for(size_t i = 0; i < state.Editor.GetEconomy().Generators.size(); ++i) {
+						ImGui::PushID(static_cast<int>(i));
+						if(ImGui::Selectable(state.Editor.GetEconomy().Generators[i].Name.c_str(), state.Selected == i)) {
+							if(state.Selected != i) { state.Drag.reset(); state.CurveDrag.reset(); state.PlotPressed = false; state.CurvePlotPressed = false; }
+							state.Selected = i;
+						}
+						ImGui::PopID();
+					}
 				}
+				ImGui::EndChild();
 			}
-			ImGui::EndChild();
 			ImGui::TableNextColumn();
 			if(ImGui::BeginChild("Inspector")) {
 				if(state.Selected && *state.Selected < state.Editor.GetEconomy().Generators.size()) RenderGenerator(state, *state.Selected);

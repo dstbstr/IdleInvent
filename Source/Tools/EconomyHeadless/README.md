@@ -9,9 +9,12 @@ Paths are UTF-8 strings. Open an existing economy by path or create a new unsave
 All methods take named parameters. Optional parameters are marked `?`:
 
 - `economy.new(name, force?)`, `economy.open(path, force?)`, `economy.close(force?)`, `economy.inspect()`, `economy.set_name(name)`, `economy.save()`, `economy.save_as(path, overwrite?)`, `economy.duplicate(source, destination?)`
-- `generator.add(name)`, `generator.remove(generator)`, `generator.rename(generator, value)`, `generator.set_output(generator, value)`, `generator.set_income(generator, value)`, `generator.set_interval(generator, milliseconds)`
+- `generator.add(name)`, `generator.remove(generator)`, `generator.rename(generator, value)`, `generator.set_output(generator, value)`, `generator.set_income(generator, value)`, `generator.set_interval(generator, milliseconds)`, `generator.set_interval_curve(generator, value)`
 - `cost.add(generator, resource, curve?)`, `cost.remove(generator, resource)`, `cost.rename(generator, resource, value)`, `cost.set_curve(generator, resource, value)`
-- `threshold.add(generator, count, income_multiplier, speed_multiplier)`, `threshold.set(generator, index, count, income_multiplier, speed_multiplier)`, `threshold.remove(generator, index)`; threshold indices are zero-based.
+- `curve_threshold.add(generator, curve, resource?, count, multiplier)`, `curve_threshold.set(generator, curve, resource?, index, count, multiplier)`, `curve_threshold.remove(generator, curve, resource?, index)`.
+- Legacy operations: `threshold.add(generator, count, income_multiplier, speed_multiplier)`, `threshold.set(generator, index, count, income_multiplier, speed_multiplier)`, `threshold.remove(generator, index)`.
+
+`curve` is `income`, `interval`, or `cost`; cost curves require `resource`. Threshold indices are zero-based. The interval curve multiplies the base payout interval. `economy.inspect` includes `income_curve`, `interval_curve`, and `cost_curves`, each with an expression and thresholds. Existing fields and legacy threshold methods remain available.
 
 Example requests, each on one line:
 

@@ -50,6 +50,25 @@ TEST(EconomyEditorTest, CurvesAndCostsRejectInvalidChangesWithoutMutation) {
 	EXPECT_TRUE(editor.IsDirty());
 }
 
+TEST(EconomyEditorTest, CurveThresholdsAreIndependentAndValidated) {
+	using namespace EconomyEditor;
+	Editor editor(GE::Economy{.Generators = {{.Name = "Farm"}}});
+	ASSERT_TRUE(editor.AddCost(0, "Food"));
+	CurveId income{CurveKind::Income}, interval{CurveKind::Interval}, cost{CurveKind::Cost, "Food"};
+	ASSERT_TRUE(editor.SetIntervalCurve(0, "1.3"));
+	ASSERT_TRUE(editor.AddCurveThreshold(0, income, {.Index = 5, .Multiplier = 2}));
+	ASSERT_TRUE(editor.AddCurveThreshold(0, cost, {.Index = 5, .Multiplier = 300}));
+	ASSERT_TRUE(editor.AddCurveThreshold(0, interval, {.Index = 5, .Multiplier = 1.5}));
+	editor.MarkSaved();
+	EXPECT_FALSE(editor.SetCurveThreshold(0, cost, 0, {.Multiplier = 0}));
+	EXPECT_FALSE(editor.RemoveCurveThreshold(0, {CurveKind::Cost, "Missing"}, 0));
+	EXPECT_FALSE(editor.IsDirty());
+	ASSERT_TRUE(editor.SetCurveThreshold(0, cost, 0, {.Index = 10, .Multiplier = 3000}));
+	EXPECT_EQ(FindCurve(editor.GetEconomy().Generators[0], income)->Thresholds[0].Index, 5);
+	EXPECT_EQ(FindCurve(editor.GetEconomy().Generators[0], cost)->Thresholds[0].Index, 10);
+	ASSERT_TRUE(editor.RemoveCurveThreshold(0, interval, 0));
+}
+
 TEST(EconomyEditorTest, ThresholdAndIntervalValidationIsAtomic) {
 	Editor editor(GE::Economy{.Generators = {{.Name = "Farm"}}});
 	ASSERT_TRUE(editor.AddThreshold(0));

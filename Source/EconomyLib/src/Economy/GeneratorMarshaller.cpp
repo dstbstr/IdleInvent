@@ -15,6 +15,11 @@ namespace {
 			threshold.IncomeMultiplier,
 			threshold.SpeedMultiplier);
 	}
+	void SerializeCurveThresholds(const char* kind, const std::string& resource, const Curve& curve, std::ostream& os) {
+		for(const auto& threshold : curve.Thresholds)
+			os << "m:" << std::quoted(kind) << ' ' << std::quoted(resource) << ' '
+				<< threshold.Index << ' ' << std::format("{}", threshold.Multiplier) << '\n';
+	}
 	void SerializeGenerator(const Generator& generator, std::ostream& os) {
 		os << "g:" << std::quoted(generator.Name) << ' '
 			<< std::quoted(generator.OutputResource) << ' '
@@ -24,6 +29,11 @@ namespace {
 		for(const auto& [name, curve]: generator.Costs) {
 			os << "c:" << std::quoted(name) << ' ' << std::quoted(curve.GetExpression()) << '\n';
 		}
+		if(generator.PayoutIntervalMultiplier.GetExpression() != "1")
+			os << "s:" << std::quoted(generator.PayoutIntervalMultiplier.GetExpression()) << '\n';
+		SerializeCurveThresholds("income", "", generator.Income, os);
+		SerializeCurveThresholds("interval", "", generator.PayoutIntervalMultiplier, os);
+		for(const auto& [name, curve] : generator.Costs) SerializeCurveThresholds("cost", name, curve, os);
 	}
 	void SerializeHeader(const Economy& economy, std::ostream& os) {
 		os << "h:" << std::quoted(economy.Name) << '\n';
@@ -53,6 +63,26 @@ namespace {
 			throw std::invalid_argument("Failed to parse curve line: " + line);
 		}
 		return {name, Curve(expr)};
+	}
+
+	void ParseCurveThreshold(Generator& generator, const std::string& line) {
+		std::string kind, resource;
+		CurveThreshold threshold;
+		std::istringstream iss(line.substr(2));
+		if(!(iss >> std::quoted(kind) >> std::quoted(resource) >> threshold.Index >> threshold.Multiplier) ||
+			threshold.Index < 0 || !std::isfinite(threshold.Multiplier) || threshold.Multiplier <= 0)
+			throw std::invalid_argument("Invalid curve threshold: " + line);
+		iss >> std::ws;
+		if(!iss.eof()) throw std::invalid_argument("Invalid curve threshold: " + line);
+		Curve* curve = nullptr;
+		if(kind == "income" && resource.empty()) curve = &generator.Income;
+		else if(kind == "interval" && resource.empty()) curve = &generator.PayoutIntervalMultiplier;
+		else if(kind == "cost") {
+			auto it = generator.Costs.find(resource);
+			if(it != generator.Costs.end()) curve = &it->second;
+		}
+		if(!curve) throw std::invalid_argument("Unknown curve in threshold: " + line);
+		curve->Thresholds.push_back(threshold);
 	}
 
 	Generator ParseGenerator(const std::string& line) {
@@ -113,6 +143,17 @@ namespace GE {
 			} else if(line.starts_with("c:")) {
 				if (result.Generators.empty()) throw std::invalid_argument("Cost curve found before any generator");
 				result.Generators.back().Costs.emplace(ParseCurve(line));
+			} else if(line.starts_with("s:")) {
+				if(result.Generators.empty()) throw std::invalid_argument("Interval curve found before any generator");
+				std::string expression;
+				std::istringstream iss(line.substr(2));
+				if(!(iss >> std::quoted(expression))) throw std::invalid_argument("Invalid interval curve: " + line);
+				iss >> std::ws;
+				if(!iss.eof()) throw std::invalid_argument("Invalid interval curve: " + line);
+				result.Generators.back().PayoutIntervalMultiplier.SetExpression(expression);
+			} else if(line.starts_with("m:")) {
+				if(result.Generators.empty()) throw std::invalid_argument("Curve threshold found before any generator");
+				ParseCurveThreshold(result.Generators.back(), line);
 			} else {
 				throw std::invalid_argument("Unknown record type: " + line);
 			}

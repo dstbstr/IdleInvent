@@ -17,6 +17,26 @@ namespace {
 }
 
 namespace EconomyEditor {
+	const GE::Curve* FindCurve(const GE::Generator& generator, const CurveId& id) {
+		if(id.Kind == CurveKind::Income && id.Resource.empty()) return &generator.Income;
+		if(id.Kind == CurveKind::Interval && id.Resource.empty()) return &generator.PayoutIntervalMultiplier;
+		if(id.Kind == CurveKind::Cost) {
+			auto it = generator.Costs.find(id.Resource);
+			if(it != generator.Costs.end()) return &it->second;
+		}
+		return nullptr;
+	}
+	GE::Curve* Editor::FindMutableCurve(size_t index, const CurveId& id) {
+		if(index >= m_Economy.Generators.size()) return nullptr;
+		auto& generator = m_Economy.Generators[index];
+		if(id.Kind == CurveKind::Income && id.Resource.empty()) return &generator.Income;
+		if(id.Kind == CurveKind::Interval && id.Resource.empty()) return &generator.PayoutIntervalMultiplier;
+		if(id.Kind == CurveKind::Cost) {
+			auto it = generator.Costs.find(id.Resource);
+			if(it != generator.Costs.end()) return &it->second;
+		}
+		return nullptr;
+	}
 	Editor::Editor(GE::Economy economy) : m_Economy(std::move(economy)) {}
 	const GE::Economy& Editor::GetEconomy() const { return m_Economy; }
 	bool Editor::IsDirty() const { return m_Dirty; }
@@ -74,6 +94,15 @@ namespace EconomyEditor {
 		}
 		return {};
 	}
+	Result Editor::SetIntervalCurve(size_t index, std::string expression) {
+		if(auto valid = ValidateCurve(index, expression); !valid) return valid;
+		auto& curve = m_Economy.Generators[index].PayoutIntervalMultiplier;
+		if(curve.GetExpression() != expression) {
+			try { curve.SetExpression(expression); } catch(const std::logic_error& e) { return std::unexpected(e.what()); }
+			m_Dirty = true;
+		}
+		return {};
+	}
 	Result Editor::SetPayoutInterval(size_t index, BaseTime interval) {
 		if(index >= m_Economy.Generators.size()) return std::unexpected("Generator index is out of range.");
 		if(interval.count() <= 0) return std::unexpected("Payout interval must be positive.");
@@ -114,6 +143,33 @@ namespace EconomyEditor {
 			try { it->second.SetExpression(expression); } catch(const std::logic_error& e) { return std::unexpected(e.what()); }
 			m_Dirty = true;
 		}
+		return {};
+	}
+	Result Editor::AddCurveThreshold(size_t index, const CurveId& id, GE::CurveThreshold threshold) {
+		auto curve = FindMutableCurve(index, id);
+		if(!curve) return std::unexpected("Curve does not exist.");
+		if(threshold.Index < 0 || !std::isfinite(threshold.Multiplier) || threshold.Multiplier <= 0)
+			return std::unexpected("Threshold requires a nonnegative count and positive finite multiplier.");
+		curve->Thresholds.push_back(threshold);
+		m_Dirty = true;
+		return {};
+	}
+	Result Editor::SetCurveThreshold(size_t index, const CurveId& id, size_t thresholdIndex, GE::CurveThreshold threshold) {
+		auto curve = FindMutableCurve(index, id);
+		if(!curve) return std::unexpected("Curve does not exist.");
+		if(thresholdIndex >= curve->Thresholds.size()) return std::unexpected("Threshold index is out of range.");
+		if(threshold.Index < 0 || !std::isfinite(threshold.Multiplier) || threshold.Multiplier <= 0)
+			return std::unexpected("Threshold requires a nonnegative count and positive finite multiplier.");
+		auto& old = curve->Thresholds[thresholdIndex];
+		if(old.Index != threshold.Index || old.Multiplier != threshold.Multiplier) { old = threshold; m_Dirty = true; }
+		return {};
+	}
+	Result Editor::RemoveCurveThreshold(size_t index, const CurveId& id, size_t thresholdIndex) {
+		auto curve = FindMutableCurve(index, id);
+		if(!curve) return std::unexpected("Curve does not exist.");
+		if(thresholdIndex >= curve->Thresholds.size()) return std::unexpected("Threshold index is out of range.");
+		curve->Thresholds.erase(curve->Thresholds.begin() + thresholdIndex);
+		m_Dirty = true;
 		return {};
 	}
 	Result Editor::AddThreshold(size_t index, GE::Threshold threshold) {

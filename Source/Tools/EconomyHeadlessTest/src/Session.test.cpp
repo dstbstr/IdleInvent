@@ -65,6 +65,27 @@ namespace {
 		EXPECT_EQ(economy["generators"][0]["thresholds"][0]["count"], 10);
 	}
 
+	TEST_F(SessionTest, CurveThresholdsRoundTripThroughRpc) {
+		ASSERT_TRUE(Call("economy.new", {{"name", "Example"}}).contains("result"));
+		ASSERT_TRUE(Call("generator.add", {{"name", "Farm"}}).contains("result"));
+		ASSERT_TRUE(Call("cost.add", {{"generator", "Farm"}, {"resource", "Gold"}}).contains("result"));
+		ASSERT_TRUE(Call("generator.set_interval_curve", {{"generator", "Farm"}, {"value", "1.3"}}).contains("result"));
+		for(auto curve : {"income", "interval", "cost"}) {
+			ASSERT_TRUE(Call("curve_threshold.add", {{"generator", "Farm"}, {"curve", curve}, {"resource", "Gold"}, {"count", 100}, {"multiplier", 2}}).contains("result"));
+		}
+		ASSERT_TRUE(Call("curve_threshold.set", {{"generator", "Farm"}, {"curve", "cost"}, {"resource", "Gold"}, {"index", 0}, {"count", 200}, {"multiplier", 3000}}).contains("result"));
+		EXPECT_TRUE(Call("curve_threshold.add", {{"generator", "Farm"}, {"curve", "cost"}, {"count", 1}, {"multiplier", 2}}).contains("error"));
+		ASSERT_TRUE(Call("economy.save_as", {{"path", Path("one.txt")}}).contains("result"));
+		auto before = Call("economy.inspect")["result"]["economy"];
+		ASSERT_TRUE(Call("economy.close").contains("result"));
+		ASSERT_TRUE(Call("economy.open", {{"path", Path("one.txt")}}).contains("result"));
+		auto after = Call("economy.inspect")["result"]["economy"];
+		EXPECT_EQ(after, before);
+		EXPECT_EQ(after["generators"][0]["interval_curve"]["expression"], "1.3");
+		EXPECT_EQ(after["generators"][0]["cost_curves"]["Gold"]["thresholds"][0]["multiplier"], 3000);
+		ASSERT_TRUE(Call("curve_threshold.remove", {{"generator", "Farm"}, {"curve", "income"}, {"index", 0}}).contains("result"));
+	}
+
 	TEST_F(SessionTest, DuplicateUsesActiveEditsWithoutChangingSession) {
 		ASSERT_TRUE(Call("economy.new", {{"name", "Saved"}}).contains("result"));
 		ASSERT_TRUE(Call("economy.save_as", {{"path", Path("one.txt")}}).contains("result"));

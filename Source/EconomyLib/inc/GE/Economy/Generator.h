@@ -18,6 +18,7 @@ namespace GE {
 		Curve Income{};
 		std::map<std::string, Curve> Costs{};
 		BaseTime TimePerIncome{OneSecond};
+		Curve PayoutIntervalMultiplier{};
 		std::vector<Threshold> Thresholds{};
 
 		f64 GetIncomePerPayout(const Math::VarMap& vars) const;

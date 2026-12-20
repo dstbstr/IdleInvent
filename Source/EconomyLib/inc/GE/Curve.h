@@ -3,11 +3,18 @@
 #include "Math/MathEval.h"
 #include "Math/MathParser.h"
 
+#include <cmath>
+#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
 
 namespace GE {
+    struct CurveThreshold {
+        s32 Index{0};
+        f64 Multiplier{1.0};
+    };
+
     class Curve {
     public:
         Curve() = default;
@@ -23,8 +30,16 @@ namespace GE {
 
         const std::string& GetExpression() const { return m_Expression; }
         f64 Evaluate(const Math::VarMap& vars) const {
-            return Math::Eval(m_Postfix, vars);
+            auto value = Math::Eval(m_Postfix, vars);
+            for(const auto& threshold : Thresholds) {
+                if(threshold.Index < 0 || !std::isfinite(threshold.Multiplier) || threshold.Multiplier <= 0)
+                    throw std::invalid_argument("Curve thresholds require nonnegative counts and positive finite multipliers.");
+                if(vars.at("x") >= threshold.Index) value *= threshold.Multiplier;
+            }
+            return value;
         }
+
+        std::vector<CurveThreshold> Thresholds{};
 
     private:
         std::string m_Expression{"1"};

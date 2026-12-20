@@ -159,6 +159,43 @@ namespace GE {
 		AssertEqual(actual, original);
 	}
 
+	TEST_F(MarshallerTest, CurveMilestonesAndIntervalRoundTrip) {
+		Generator generator{.Name = "Maker", .Costs = {{"coins", Curve{"10"}}}};
+		generator.Income.Thresholds = {{.Index = 100, .Multiplier = std::nextafter(1.0, 2.0)}};
+		generator.PayoutIntervalMultiplier.SetExpression("1.3");
+		generator.PayoutIntervalMultiplier.Thresholds = {{.Index = 200, .Multiplier = 2}};
+		generator.Costs.at("coins").Thresholds = {{.Index = 100, .Multiplier = 300}, {.Index = 200, .Multiplier = 3000}};
+		SerializeGenerators(Economy{.Generators = {generator}}, stream);
+		auto result = DeserializeGenerators(stream);
+		auto& actual = result.Generators.at(0);
+		EXPECT_EQ(actual.PayoutIntervalMultiplier.GetExpression(), "1.3");
+		ASSERT_EQ(actual.Income.Thresholds.size(), 1);
+		EXPECT_DOUBLE_EQ(actual.Income.Thresholds[0].Multiplier, generator.Income.Thresholds[0].Multiplier);
+		ASSERT_EQ(actual.PayoutIntervalMultiplier.Thresholds.size(), 1);
+		EXPECT_EQ(actual.PayoutIntervalMultiplier.Thresholds[0].Index, 200);
+		ASSERT_EQ(actual.Costs.at("coins").Thresholds.size(), 2);
+		Math::VarMap vars;
+		SetCount(vars, actual, 200);
+		EXPECT_DOUBLE_EQ(actual.Costs.at("coins").Evaluate(vars), 9000000);
+		EXPECT_EQ(actual.GetTimePerPayout(vars), BaseTime{2600});
+	}
+
+	TEST_F(MarshallerTest, InvalidCurveMilestonesAreRejected) {
+		for(auto record : {"m:\"income\" \"\" -1 2", "m:\"income\" \"\" 1 0", "m:\"cost\" \"missing\" 1 2", "m:\"interval\" \"\" 1 2 extra"}) {
+			std::stringstream input(std::string("g:\"Maker\" \"coins\" \"1\" 1000\n") + record + "\n");
+			EXPECT_THROW(DeserializeGenerators(input), std::invalid_argument);
+		}
+	}
+
+	TEST_F(MarshallerTest, LegacySpeedPreservesIntegerDivision) {
+		std::stringstream input("g:\"Maker\" \"coins\" \"1\" 1001\nt:1 1 2.5\nt:2 1 3\n");
+		auto economy = DeserializeGenerators(input);
+		auto& generator = economy.Generators.at(0);
+		Math::VarMap vars;
+		SetCount(vars, generator, 2);
+		EXPECT_EQ(generator.GetTimePerPayout(vars), BaseTime{166});
+	}
+
 	TEST_F(MarshallerTest, GeneratorMarshaller_WithFloatingPoint_RoundTrips) {
 		Generator original{
 			.Thresholds = {{

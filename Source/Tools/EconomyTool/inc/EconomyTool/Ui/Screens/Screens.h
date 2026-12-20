@@ -1,7 +1,7 @@
 #pragma once
 
 namespace EconomyTool::Ui {
-	enum class Screen { Landing, Generators, Simulation };
+	enum class Screen { Economies, Simulation };
 
 	namespace Screens {
 		bool Initialize();
@@ -10,7 +10,6 @@ namespace EconomyTool::Ui {
 		void SetActive(Screen screen);
 		Screen GetActive();
 
-		namespace Landing { void Render(); }
 		namespace Generators { void Render(); }
 		namespace Simulation { void Render(); }
 	}

@@ -18,6 +18,48 @@ TEST(ThresholdPlotTest, SnapsGraphCountsToNearestFive) {
 	EXPECT_FALSE(SnapThresholdCount(static_cast<double>(std::numeric_limits<s32>::max()) + 1));
 }
 
+TEST(ThresholdPlotTest, CurveAnchorMovesOnlySelectedCurve) {
+	using namespace EconomyEditor;
+	Editor editor(GE::Economy{.Generators = {{.Name = "Farm"}}});
+	ASSERT_TRUE(editor.AddCost(0, "Food", "x + 1"));
+	CurveId income{CurveKind::Income}, cost{CurveKind::Cost, "Food"};
+	ASSERT_TRUE(editor.AddCurveThreshold(0, income, {.Index = 5, .Multiplier = 2}));
+	ASSERT_TRUE(editor.AddCurveThreshold(0, cost, {.Index = 5, .Multiplier = 2}));
+	ASSERT_TRUE(editor.AddCurveThreshold(0, cost, {.Index = 10, .Multiplier = 3}));
+	editor.MarkSaved();
+	Editor preview(editor.GetEconomy());
+	ASSERT_TRUE(MoveCurveThresholdAnchor(preview, 0, cost, 0, 12, 312));
+	EXPECT_EQ(FindCurve(preview.GetEconomy().Generators[0], cost)->Thresholds[0].Index, 12);
+	EXPECT_DOUBLE_EQ(FindCurve(preview.GetEconomy().Generators[0], cost)->Thresholds[0].Multiplier, 8);
+	EXPECT_EQ(FindCurve(editor.GetEconomy().Generators[0], cost)->Thresholds[0].Index, 5);
+	EXPECT_EQ(FindCurve(preview.GetEconomy().Generators[0], income)->Thresholds[0].Index, 5);
+	EXPECT_FALSE(MoveCurveThresholdAnchor(editor, 0, cost, 0, 10, 4));
+	EXPECT_FALSE(editor.IsDirty());
+}
+
+TEST(ThresholdPlotTest, CurvePreviewUpdatesProductionAndCostValues) {
+	using namespace EconomyEditor;
+	Editor editor(GE::Economy{.Generators = {{.Name = "Farm", .Income = GE::Curve{"2"}}}});
+	ASSERT_TRUE(editor.AddCost(0, "Food", "10"));
+	CurveId interval{CurveKind::Interval}, cost{CurveKind::Cost, "Food"};
+	ASSERT_TRUE(editor.AddCurveThreshold(0, interval, {.Index = 5}));
+	ASSERT_TRUE(editor.AddCurveThreshold(0, cost, {.Index = 5}));
+	editor.MarkSaved();
+	Editor preview(editor.GetEconomy());
+	ASSERT_TRUE(MoveCurveThresholdAnchor(preview, 0, interval, 0, 5, 2));
+	ASSERT_TRUE(MoveCurveThresholdAnchor(preview, 0, cost, 0, 5, 30));
+	Math::VarMap vars;
+	auto& original = editor.GetEconomy().Generators[0];
+	auto& plotted = preview.GetEconomy().Generators[0];
+	GE::SetCount(vars, plotted, 5);
+	EXPECT_DOUBLE_EQ(plotted.PayoutIntervalMultiplier.Evaluate(vars), 2);
+	EXPECT_DOUBLE_EQ(plotted.GetIncomePerSecond(vars), 1);
+	EXPECT_DOUBLE_EQ(plotted.Costs.at("Food").Evaluate(vars), 30);
+	EXPECT_DOUBLE_EQ(original.GetIncomePerSecond(vars), 2);
+	EXPECT_DOUBLE_EQ(original.Costs.at("Food").Evaluate(vars), 10);
+	EXPECT_FALSE(editor.IsDirty());
+}
+
 TEST(ThresholdPlotTest, PreviewDoesNotChangeOriginalUntilCommitted) {
 	EconomyEditor::Editor editor(GE::Economy{.Generators = {{.Name = "Farm"}}});
 	ASSERT_TRUE(editor.SetIncomeCurve(0, "x + 1"));

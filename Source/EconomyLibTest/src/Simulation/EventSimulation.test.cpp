@@ -129,6 +129,50 @@ namespace {
 		EXPECT_EQ(result->Stop, SimulationStop::ObjectiveReached);
 	}
 
+	TEST(EventSimulationTest, CurveMilestonesAffectCostsAndInterval) {
+		auto economy = Example();
+		economy.Generators.resize(1);
+		auto& generator = economy.Generators[0];
+		generator.Costs["food"] = Curve{"1"};
+		generator.Costs["food"].Thresholds = {{.Index = 1, .Multiplier = 10}};
+		generator.PayoutIntervalMultiplier.SetExpression("1.3");
+		generator.Income.Thresholds = {{.Index = 1, .Multiplier = 2}};
+		SimulationState state{.Generators = {{1, ZeroTime}}};
+		SimulationOptions options{.Goal = SimulationGoal::TimeLimit, .Resource = "food", .TimeLimit = BaseTime{1300}};
+		auto result = RunEventSimulation(economy, state, options, StrategyKind::Greedy, 0);
+		ASSERT_TRUE(result) << result.error();
+		EXPECT_TRUE(result->Actions.empty());
+		EXPECT_EQ(result->FinalState.Resources.GetBalance("food"), 2);
+	}
+
+	TEST(EventSimulationTest, SlowerPayoutsCanReduceIncomeRateDespiteHigherPayout) {
+		Economy economy{.Generators = {{.Name = "House", .OutputResource = "people", .Income = Curve{"x"}, .Costs = {{"food", Curve{"1000000"}}}}}};
+		auto& generator = economy.Generators[0];
+		generator.Income.Thresholds = {{.Index = 50, .Multiplier = 2.3371134967839167}};
+		generator.PayoutIntervalMultiplier.Thresholds = {{.Index = 50, .Multiplier = 2.478437941645982}};
+		Math::VarMap vars;
+		SetCount(vars, generator, 49);
+		auto beforePayout = generator.GetIncomePerPayout(vars);
+		auto beforeRate = generator.GetIncomePerSecond(vars);
+		SetCount(vars, generator, 50);
+		EXPECT_GT(generator.GetIncomePerPayout(vars), beforePayout);
+		EXPECT_LT(generator.GetIncomePerSecond(vars), beforeRate);
+		SimulationState state{.Generators = {{50, ZeroTime}}};
+		SimulationOptions options{.Goal = SimulationGoal::TimeLimit, .Resource = "people", .TimeLimit = OneSecond};
+		auto result = RunEventSimulation(economy, state, options, StrategyKind::Greedy, 0);
+		ASSERT_TRUE(result) << result.error();
+		EXPECT_DOUBLE_EQ(result->Samples.front().ResourceIncome, generator.GetIncomePerSecond(vars));
+	}
+
+	TEST(EventSimulationTest, RejectsInvalidIntervalCurve) {
+		auto economy = Example();
+		economy.Generators[0].PayoutIntervalMultiplier.SetExpression("0");
+		SimulationState state{.Generators = {{1, ZeroTime}, {0, ZeroTime}, {0, ZeroTime}}};
+		SimulationOptions options{.Goal = SimulationGoal::TimeLimit, .TimeLimit = OneSecond};
+		auto result = RunEventSimulation(economy, state, options, StrategyKind::Greedy, 0);
+		EXPECT_FALSE(result);
+	}
+
 	TEST(EventSimulationTest, IncomeObjectiveOnlyCountsSelectedResource) {
 		auto economy = Example();
 		SimulationState state{.Generators = {{2, ZeroTime}, {1, ZeroTime}, {0, ZeroTime}}};

@@ -7,8 +7,7 @@ namespace {
 	using namespace EconomyTool::Ui;
 
 	constexpr std::array Definitions{
-		::Ui::ScreenDefinition<Screen>{.Id = Screen::Landing, .Render = Screens::Landing::Render},
-		::Ui::ScreenDefinition<Screen>{.Id = Screen::Generators, .Render = Screens::Generators::Render},
+		::Ui::ScreenDefinition<Screen>{.Id = Screen::Economies, .Render = Screens::Generators::Render},
 		::Ui::ScreenDefinition<Screen>{.Id = Screen::Simulation, .Render = Screens::Simulation::Render}
 	};
 	::Ui::ScreenManager<Screen> Manager{Definitions};
@@ -16,7 +15,7 @@ namespace {
 
 namespace EconomyTool::Ui::Screens {
 	bool Initialize() {
-		Manager.SetActiveScreen(Screen::Landing);
+		Manager.SetActiveScreen(Screen::Economies);
 		return Manager.Initialize();
 	}
 

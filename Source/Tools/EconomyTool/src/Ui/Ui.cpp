@@ -7,7 +7,7 @@ namespace {
 	using namespace EconomyTool::Ui;
 
 	void NavigationItem(const char* label, Screen screen) {
-		if(ImGui::Selectable(label, Screens::GetActive() == screen, 0, ImVec2{0, 32})) {
+		if(ImGui::RadioButton(label, Screens::GetActive() == screen)) {
 			Screens::SetActive(screen);
 		}
 	}
@@ -36,23 +36,14 @@ namespace EconomyTool::Ui {
 		ImGui::SetNextWindowSize(viewport->WorkSize);
 		auto flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings;
 		if(ImGui::Begin("Economy Tool", nullptr, flags)) {
-			if(ImGui::BeginTable("Workspace", 2, ImGuiTableFlags_Resizable | ImGuiTableFlags_BordersInnerV)) {
-				ImGui::TableSetupColumn("Navigation", ImGuiTableColumnFlags_WidthFixed, 190.0f);
-				ImGui::TableSetupColumn("Content", ImGuiTableColumnFlags_WidthStretch);
-				ImGui::TableNextColumn();
-				ImGui::TextUnformatted("ECONOMY TOOL");
-				ImGui::Separator();
-				ImGui::Spacing();
-				NavigationItem("Overview", Screen::Landing);
-				NavigationItem("Generators", Screen::Generators);
-				NavigationItem("Simulation", Screen::Simulation);
-				ImGui::TableNextColumn();
-				if(ImGui::BeginChild("Screen")) {
-					Screens::Render();
-				}
-				ImGui::EndChild();
-				ImGui::EndTable();
+			NavigationItem("Economies", Screen::Economies);
+			ImGui::SameLine();
+			NavigationItem("Simulation", Screen::Simulation);
+			ImGui::Separator();
+			if(ImGui::BeginChild("Screen")) {
+				Screens::Render();
 			}
+			ImGui::EndChild();
 		}
 		ImGui::End();
 	}

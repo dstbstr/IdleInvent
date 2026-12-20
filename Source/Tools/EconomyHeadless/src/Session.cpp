@@ -62,15 +62,21 @@ namespace {
 		if(fs::equivalent(left, right, error)) return true;
 		return CompareStringOrdinal(left.c_str(), -1, right.c_str(), -1, TRUE) == CSTR_EQUAL;
 	}
+	Json DescribeCurve(const GE::Curve& curve) {
+		Json thresholds = Json::array();
+		for(const auto& item : curve.Thresholds) thresholds.push_back({{"count", item.Index}, {"multiplier", item.Multiplier}});
+		return {{"expression", curve.GetExpression()}, {"thresholds", std::move(thresholds)}};
+	}
 	Json Describe(const GE::Economy& economy) {
 		Json generators = Json::array();
 		for(const auto& gen : economy.Generators) {
-			Json costs = Json::object();
-			for(const auto& [name, curve] : gen.Costs) costs[name] = curve.GetExpression();
+			Json costs = Json::object(), costCurves = Json::object();
+			for(const auto& [name, curve] : gen.Costs) { costs[name] = curve.GetExpression(); costCurves[name] = DescribeCurve(curve); }
 			Json thresholds = Json::array();
 			for(const auto& item : gen.Thresholds) thresholds.push_back({{"count", item.Index}, {"income_multiplier", item.IncomeMultiplier}, {"speed_multiplier", item.SpeedMultiplier}});
 			generators.push_back({{"name", gen.Name}, {"output_resource", gen.OutputResource}, {"income", gen.Income.GetExpression()},
-				{"payout_interval_ms", gen.TimePerIncome.count()}, {"costs", std::move(costs)}, {"thresholds", std::move(thresholds)}});
+				{"payout_interval_ms", gen.TimePerIncome.count()}, {"costs", std::move(costs)}, {"thresholds", std::move(thresholds)},
+				{"income_curve", DescribeCurve(gen.Income)}, {"interval_curve", DescribeCurve(gen.PayoutIntervalMultiplier)}, {"cost_curves", std::move(costCurves)}});
 		}
 		return {{"name", economy.Name}, {"generators", std::move(generators)}};
 	}
@@ -87,8 +93,9 @@ namespace EconomyHeadless {
 	bool Session::Register(Rpc::Server& server) {
 		constexpr std::array methods{
 			"economy.new", "economy.open", "economy.close", "economy.inspect", "economy.set_name", "economy.save", "economy.save_as", "economy.duplicate",
-			"generator.add", "generator.remove", "generator.rename", "generator.set_output", "generator.set_income", "generator.set_interval",
-			"cost.add", "cost.remove", "cost.rename", "cost.set_curve", "threshold.add", "threshold.set", "threshold.remove"
+			"generator.add", "generator.remove", "generator.rename", "generator.set_output", "generator.set_income", "generator.set_interval", "generator.set_interval_curve",
+			"cost.add", "cost.remove", "cost.rename", "cost.set_curve", "threshold.add", "threshold.set", "threshold.remove",
+			"curve_threshold.add", "curve_threshold.set", "curve_threshold.remove"
 		};
 		for(auto method : methods) {
 			if(!server.Register(method, [this, method](const Json& params) { return Handle(method, params); })) return false;
@@ -170,11 +177,12 @@ namespace EconomyHeadless {
 		auto index = FindGenerator(editor, *name);
 		if(!index) return Failure(index.error());
 		if(method == "generator.remove") return Done(editor.RemoveGenerator(*index));
-		if(method == "generator.rename" || method == "generator.set_output" || method == "generator.set_income") {
+		if(method == "generator.rename" || method == "generator.set_output" || method == "generator.set_income" || method == "generator.set_interval_curve") {
 			auto value = Text(params, "value");
 			if(!value) return Invalid(value.error());
 			if(method == "generator.rename") return Done(editor.RenameGenerator(*index, *value));
 			if(method == "generator.set_output") return Done(editor.SetOutput(*index, *value));
+			if(method == "generator.set_interval_curve") return Done(editor.SetIntervalCurve(*index, *value));
 			return Done(editor.SetIncomeCurve(*index, *value));
 		}
 		if(method == "generator.set_interval") {
@@ -196,6 +204,32 @@ namespace EconomyHeadless {
 			if(!value) return Invalid(value.error());
 			if(method == "cost.rename") return Done(editor.RenameCost(*index, *resource, *value));
 			return Done(editor.SetCostCurve(*index, *resource, *value));
+		}
+		if(method.starts_with("curve_threshold.")) {
+			auto kind = Text(params, "curve");
+			if(!kind) return Invalid(kind.error());
+			EconomyEditor::CurveId curve;
+			if(*kind == "income") curve.Kind = EconomyEditor::CurveKind::Income;
+			else if(*kind == "interval") curve.Kind = EconomyEditor::CurveKind::Interval;
+			else if(*kind == "cost") {
+				curve.Kind = EconomyEditor::CurveKind::Cost;
+				auto resource = Text(params, "resource");
+				if(!resource) return Invalid(resource.error());
+				curve.Resource = *resource;
+			} else return Invalid("Curve must be income, interval, or cost");
+			size_t thresholdIndex = 0;
+			if(method != "curve_threshold.add") {
+				auto value = Index(params, "index");
+				if(!value) return Invalid(value.error());
+				thresholdIndex = *value;
+			}
+			if(method == "curve_threshold.remove") return Done(editor.RemoveCurveThreshold(*index, curve, thresholdIndex));
+			auto count = Index(params, "count");
+			if(!count || *count > static_cast<size_t>(std::numeric_limits<s32>::max())) return Invalid("Expected valid threshold count");
+			if(!params.contains("multiplier") || !params["multiplier"].is_number()) return Invalid("Expected numeric multiplier");
+			GE::CurveThreshold threshold{.Index = static_cast<s32>(*count), .Multiplier = params["multiplier"].get<double>()};
+			if(method == "curve_threshold.add") return Done(editor.AddCurveThreshold(*index, curve, threshold));
+			return Done(editor.SetCurveThreshold(*index, curve, thresholdIndex, threshold));
 		}
 		if(method.starts_with("threshold.")) {
 			size_t thresholdIndex = 0;
