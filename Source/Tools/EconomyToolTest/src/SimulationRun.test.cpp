@@ -31,6 +31,36 @@ namespace {
 		EXPECT_EQ(ObjectivePlotLabel(run, 2, 0, "Wood"), "Run 2: Random: Wood");
 	}
 
+	TEST(SimulationRunTest, ReplaysHumanOrderWithoutClickTiming) {
+		SimulationInputs inputs{.TimeLimitSeconds = 10, .MaxActions = 3,
+			.Balances = {{"food", 3}}, .Generators = {{.Count = 1}}, .Targets = {{"food", 100}}};
+		HumanRun human{.Purchases = {0, 0}, .Elapsed = BaseTime{8000}};
+		auto result = ReplayHuman(Farm(), inputs, human);
+		ASSERT_TRUE(result) << result.error();
+		ASSERT_TRUE(result->Human);
+		EXPECT_EQ(result->Human->Purchases, human.Purchases);
+		EXPECT_EQ(result->Human->Elapsed, BaseTime{8000});
+		ASSERT_EQ(result->Result.Actions.size(), 2);
+		EXPECT_EQ(result->Result.Actions[0].Elapsed, ZeroTime);
+		EXPECT_LT(result->Result.Actions[1].Elapsed, human.Elapsed);
+		EXPECT_EQ(RunLabel(*result, 2, 0), "Run 2: Human");
+		result->HillClimb = HillClimbStats{};
+		EXPECT_EQ(RunLabel(*result, 2, 0), "Run 2: Human + Hill climb");
+		human.Purchases = {1};
+		EXPECT_FALSE(ReplayHuman(Farm(), inputs, human));
+	}
+
+	TEST(SimulationRunTest, PreservesRecordedPurchasesWhenReplayEndsAtGoal) {
+		SimulationInputs inputs{.Goal = GE::SimulationGoal::ResourceBalance, .TimeLimitSeconds = 10,
+			.Balances = {{"food", 3}}, .Generators = {{.Count = 1}}, .Targets = {{"food", 3}}};
+		HumanRun human{.Purchases = {0, 0}, .Elapsed = BaseTime{1000}};
+		auto result = ReplayHuman(Farm(), inputs, human);
+		ASSERT_TRUE(result) << result.error();
+		EXPECT_TRUE(result->Result.Actions.empty());
+		ASSERT_TRUE(result->Human);
+		EXPECT_EQ(result->Human->Purchases, human.Purchases);
+	}
+
 	TEST(SimulationRunTest, ClearsRunsForChangedSettingsButNotStrategyOrSeed) {
 		SimulationInputs original{.Goal = GE::SimulationGoal::ResourceBalance, .TimeLimitSeconds = 5,
 			.Balances = {{"food", 2}}, .Generators = {{.Count = 1}}, .Targets = {{"food", 3}}};

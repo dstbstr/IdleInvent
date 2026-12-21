@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <optional>
+#include <string>
 
 namespace EconomyTool::Ui {
 	enum class Screen { Economies, Scenarios, Run, Results };
@@ -16,6 +17,7 @@ namespace EconomyTool::Ui {
 		namespace Generators {
 			void Render();
 			bool HasUnsavedChanges();
+			const std::string& Error();
 			bool SelectEconomy(size_t id);
 		}
 		namespace Simulation {

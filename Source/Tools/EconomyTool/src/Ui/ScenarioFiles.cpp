@@ -190,6 +190,22 @@ namespace EconomyTool::Ui {
 				{value.at("workers").get<size_t>(), value.at("batchSize").get<size_t>()}};
 		}
 
+		json SerializeHuman(const std::optional<HumanRun>& human) {
+			if(!human) return nullptr;
+			json stop = human->Stop ? json(StopName(*human->Stop)) : json(nullptr);
+			return {{"purchases", human->Purchases}, {"elapsedMilliseconds", human->Elapsed.count()}, {"stop", std::move(stop)}};
+		}
+
+		std::optional<HumanRun> DeserializeHuman(const json& value) {
+			if(value.is_null()) return std::nullopt;
+			RequireObject(value, "Human run");
+			RequireArray(value.at("purchases"), "Human purchases");
+			HumanRun human{.Purchases = value.at("purchases").get<std::vector<size_t>>(),
+				.Elapsed = BaseTime{value.at("elapsedMilliseconds").get<BaseTime::rep>()}};
+			if(!value.at("stop").is_null()) human.Stop = ParseStop(value.at("stop").get<std::string>());
+			return human;
+		}
+
 		json SerializeWallet(const GE::Wallet& wallet) {
 			json result = json::object();
 			for(auto it = wallet.cbegin(); it != wallet.cend(); ++it) result[it->first] = it->second;
@@ -224,7 +240,8 @@ namespace EconomyTool::Ui {
 				{"result", {{"stop", StopName(run.Result.Stop)}, {"finalResources", SerializeWallet(run.Result.FinalState.Resources)},
 					{"finalGenerators", std::move(generatorStates)}, {"elapsedMilliseconds", run.Result.Elapsed.count()},
 					{"events", run.Result.Events}, {"actions", std::move(actions)}, {"samples", std::move(samples)}}},
-				{"processingTimeTicks", run.ProcessingTime.count()}, {"hillClimb", SerializeHillClimb(run.HillClimb)}, {"selected", run.Selected}};
+				{"processingTimeTicks", run.ProcessingTime.count()}, {"hillClimb", SerializeHillClimb(run.HillClimb)},
+				{"human", SerializeHuman(run.Human)}, {"selected", run.Selected}};
 		}
 
 		SimulationRun DeserializeRun(const json& value) {
@@ -263,7 +280,9 @@ namespace EconomyTool::Ui {
 				.Economy = DeserializeEconomy(value.at("economy")), .Inputs = DeserializeInputs(value.at("inputs")),
 				.Options = std::move(decodedOptions), .Result = std::move(decodedResult),
 				.ProcessingTime = std::chrono::steady_clock::duration{value.at("processingTimeTicks").get<std::chrono::steady_clock::duration::rep>()},
-				.HillClimb = DeserializeHillClimb(value.at("hillClimb")), .Selected = value.at("selected").get<bool>()};
+				.HillClimb = DeserializeHillClimb(value.at("hillClimb")),
+				.Human = value.contains("human") ? DeserializeHuman(value.at("human")) : std::nullopt,
+				.Selected = value.at("selected").get<bool>()};
 		}
 
 		void ValidateScenario(const Scenario& scenario) {
@@ -373,6 +392,12 @@ namespace EconomyTool::Ui {
 				run.Options.TimeLimit.count() != static_cast<BaseTime::rep>(milliseconds))
 				throw std::invalid_argument("Saved run time limit does not match its inputs.");
 
+			if(run.Human) {
+				if(run.Human->Elapsed < ZeroTime || run.Human->Elapsed > run.Options.TimeLimit || run.Human->Purchases.size() > run.Options.MaxActions || run.Human->Stop == GE::SimulationStop::Cancelled)
+					throw std::invalid_argument("Invalid human run metadata.");
+				for(auto index : run.Human->Purchases)
+					if(index >= run.Economy.Generators.size()) throw std::invalid_argument("Human run references an unknown generator.");
+			}
 			std::vector<size_t> expectedCounts;
 			expectedCounts.reserve(run.Inputs.Generators.size());
 			for(const auto& generator : run.Inputs.Generators) {

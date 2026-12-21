@@ -6,11 +6,13 @@ add_executable(${PROJECT_NAME}
 	src/Editor.test.cpp
 	src/ThresholdPlot.test.cpp
 	src/SimulationRun.test.cpp
+	src/ManualSession.test.cpp
 	src/ResourcePicker.test.cpp
 	../EconomyTool/src/Ui/EconomyFiles.cpp
 	../EconomyTool/src/Ui/ScenarioFiles.cpp
 	../EconomyTool/src/Ui/ThresholdPlot.cpp
 	../EconomyTool/src/Ui/SimulationRun.cpp
+	../EconomyTool/src/Ui/ManualSession.cpp
 	../EconomyTool/src/Ui/ResourcePicker.cpp
 )
 target_include_directories(${PROJECT_NAME} PRIVATE ../EconomyTool/inc)

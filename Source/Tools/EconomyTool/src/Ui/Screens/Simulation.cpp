@@ -1,5 +1,6 @@
 #include <EconomyTool/Ui/Screens/Screens.h>
 #include <EconomyTool/Ui/EconomyFiles.h>
+#include <EconomyTool/Ui/ManualSession.h>
 #include <EconomyTool/Ui/ScenarioFiles.h>
 #include <EconomyTool/Ui/SimulationRun.h>
 
@@ -48,6 +49,13 @@ namespace {
 		std::string Status;
 		BackgroundSimulation Worker;
 		std::chrono::steady_clock::time_point Started;
+		std::optional<ManualSession> Manual;
+		std::optional<size_t> OpponentSelection;
+		std::optional<ReplaySession> Opponent;
+		std::string OpponentLabel;
+		std::chrono::steady_clock::time_point ManualStarted;
+		bool ManualFinished{false};
+		bool ManualReplaying{false};
 		int HillClimbBatchSize{static_cast<int>(GE::HillClimbExecution{}.BatchSize)};
 		bool ObjectiveLogScale{false};
 		bool PacingLogScale{false};
@@ -84,6 +92,8 @@ namespace {
 		state.Runs.clear();
 		state.RunIds.clear();
 		state.UnreadableRuns.clear();
+		state.OpponentSelection.reset();
+		state.Opponent.reset();
 		state.RunCompleted = false;
 	}
 
@@ -124,6 +134,8 @@ namespace {
 			state.Runs = std::move(runs);
 			state.RunIds = std::move(ids);
 			state.UnreadableRuns = std::move(errors);
+			state.OpponentSelection.reset();
+			state.Opponent.reset();
 			state.RunCompleted = false;
 			state.Error.clear();
 			return true;
@@ -161,6 +173,7 @@ namespace {
 				state.Runs.clear();
 				state.RunIds.clear();
 				state.UnreadableRuns.clear();
+				state.OpponentSelection.reset();
 			}
 			state.Error = std::move(warning);
 		} catch(const std::exception& error) { state.Error = error.what(); }
@@ -180,7 +193,21 @@ namespace {
 			state.RunIds.push_back(std::nullopt);
 			SaveRun(state, state.Runs.size() - 1);
 			state.RunCompleted = true;
-		} else state.Status = "Simulation cancelled; no completed result.";
+			if(state.ManualReplaying) { state.Manual.reset(); state.Opponent.reset(); }
+		} else state.Status = state.ManualReplaying ? "Replay cancelled; retry to save the human run." : "Simulation cancelled; no completed result.";
+		state.ManualReplaying = false;
+	}
+
+	void FinishManual(Workspace& state) {
+		state.ManualFinished = true;
+		try {
+			HumanRun human{.Purchases = state.Manual->Actions(), .Elapsed = state.Manual->Elapsed(), .Stop = state.Manual->Stop()};
+			state.Worker.StartHumanReplay(*state.Economy, state.Inputs, std::move(human));
+			state.ManualReplaying = true;
+			state.Started = std::chrono::steady_clock::now();
+			state.Error.clear();
+			state.Status.clear();
+		} catch(const std::exception& error) { state.Error = std::string("Cannot replay human run: ") + error.what(); }
 	}
 
 	const char* StopName(GE::SimulationStop stop) {
@@ -487,10 +514,105 @@ namespace {
 		}
 	}
 
+	bool RenderLiveStats(Workspace& state, const ManualSession& session) {
+		ImGui::Text("Elapsed: %.3f s", Seconds(session.Elapsed()));
+		ImGui::Text("Purchases: %zu", session.Actions().size());
+		if(session.Stop()) ImGui::Text("%s", StopName(*session.Stop()));
+		ImGui::SeparatorText("Resources");
+		auto rates = session.IncomeRates();
+		if(!rates) { state.Error = rates.error(); return false; }
+		for(const auto& [resource, rate] : *rates)
+			ImGui::Text("%s: %.6g (+%.6g/s)", resource.c_str(), session.State().Resources.GetBalance(resource), rate);
+		return true;
+	}
+
+	void RenderPlayer(Workspace& state) {
+		auto& manual = *state.Manual;
+		ImGui::SeparatorText("You");
+		if(!RenderLiveStats(state, manual)) { state.ManualFinished = true; return; }
+		if(manual.Stop() && state.Opponent) ImGui::TextWrapped("Your run is complete. Watch the opponent or finish and save.");
+		ImGui::SeparatorText("Generators");
+		for(size_t i = 0; i < state.Economy->Generators.size(); ++i) {
+			ImGui::PushID(static_cast<int>(i));
+			auto costs = manual.Costs(i);
+			if(!costs) { state.Error = costs.error(); state.ManualFinished = true; ImGui::PopID(); break; }
+			bool affordable = true;
+			for(const auto& [resource, cost] : *costs) if(manual.State().Resources.GetBalance(resource) < cost) affordable = false;
+			ImGui::BeginDisabled(!affordable || manual.Stop().has_value() || state.ManualFinished);
+			if(ImGui::Button(state.Economy->Generators[i].Name.c_str())) {
+				auto purchased = manual.Purchase(i);
+				if(!purchased) { state.Error = purchased.error(); state.ManualFinished = true; }
+			}
+			ImGui::EndDisabled();
+			ImGui::SameLine();
+			ImGui::Text("Owned: %zu", manual.State().Generators[i].Count);
+			for(const auto& [resource, cost] : *costs) { ImGui::SameLine(); ImGui::Text("%s: %.6g", resource.c_str(), cost); }
+			ImGui::PopID();
+		}
+		ImGui::BeginDisabled(state.ManualFinished);
+		if(ImGui::Button("Finish and save")) FinishManual(state);
+		ImGui::EndDisabled();
+	}
+
+	void RenderOpponent(Workspace& state) {
+		auto& opponent = *state.Opponent;
+		ImGui::SeparatorText(state.OpponentLabel.c_str());
+		if(!RenderLiveStats(state, opponent.Session())) return;
+		ImGui::SeparatorText("Generators");
+		for(size_t i = 0; i < state.Economy->Generators.size(); ++i)
+			ImGui::Text("%s: %zu", state.Economy->Generators[i].Name.c_str(), opponent.Session().State().Generators[i].Count);
+		ImGui::SeparatorText("Purchases");
+		if(ImGui::BeginChild("Opponent purchases", ImVec2{0, 180}, ImGuiChildFlags_Borders)) {
+			auto follow = ImGui::GetScrollY() >= ImGui::GetScrollMaxY();
+			for(size_t i = 0; i < opponent.CompletedPurchases(); ++i) {
+				auto& action = opponent.Actions()[i];
+				ImGui::Text("%zu. %s (%.3f s)", i + 1, state.Economy->Generators[action.GeneratorIndex].Name.c_str(), Seconds(action.Elapsed));
+			}
+			if(follow && opponent.CompletedPurchases()) ImGui::SetScrollHereY(1.0f);
+		}
+		ImGui::EndChild();
+	}
+
+	void RenderManual(Workspace& state) {
+		ImGui::SeparatorText("Objective");
+		if(state.Inputs.Goal == GE::SimulationGoal::TimeLimit) ImGui::Text("Run until %.3f s", state.Inputs.TimeLimitSeconds);
+		else {
+			ImGui::TextUnformatted(state.Inputs.Goal == GE::SimulationGoal::ResourceBalance ? "Reach all resource balances:" : "Reach all resource income rates:");
+			for(const auto& [resource, target] : state.Inputs.Targets)
+				ImGui::Text("%s: %.6g%s", resource.c_str(), target, state.Inputs.Goal == GE::SimulationGoal::ResourceIncome ? "/s" : "");
+			ImGui::Text("Time limit: %.3f s", state.Inputs.TimeLimitSeconds);
+		}
+		if(state.ManualFinished) {
+			ImGui::TextWrapped("The purchase sequence is finished. Replay uses the earliest affordable purchase times.");
+			if(!state.Worker.Running()) {
+				if(ImGui::Button("Retry replay and save")) FinishManual(state);
+				ImGui::SameLine();
+				if(ImGui::Button("Discard human run")) ImGui::OpenPopup("Discard human run?");
+				if(ImGui::BeginPopupModal("Discard human run?", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+					ImGui::TextUnformatted("Discard this purchase sequence? This cannot be undone.");
+					if(ImGui::Button("Discard")) { state.Manual.reset(); state.Opponent.reset(); state.Error.clear(); ImGui::CloseCurrentPopup(); }
+					ImGui::SameLine();
+					if(ImGui::Button("Cancel")) ImGui::CloseCurrentPopup();
+					ImGui::EndPopup();
+				}
+			}
+			return;
+		}
+		if(!state.Opponent) { RenderPlayer(state); return; }
+		if(ImGui::BeginTable("Versus", 2, ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_SizingStretchSame)) {
+			ImGui::TableNextColumn();
+			RenderPlayer(state);
+			ImGui::TableNextColumn();
+			RenderOpponent(state);
+			ImGui::EndTable();
+		}
+	}
+
 	void RenderRun(Workspace& state) {
 		ImGui::TextUnformatted("Run");
 		ImGui::Separator();
 		RenderProgress(state);
+		if(state.Manual) { RenderManual(state); return; }
 		ImGui::BeginDisabled(state.Worker.Running());
 		if(state.Economy && state.SelectedScenario) {
 			ImGui::Text("Economy: %s", state.Economy->Name.c_str());
@@ -508,6 +630,19 @@ namespace {
 			}
 			ImGui::InputScalar("Seed", ImGuiDataType_U64, &state.Inputs.Seed);
 			ImGui::TextDisabled("Greedy selects the shortest wait; random selects a reachable purchase and waits.");
+			ImGui::SeparatorText("Human play");
+			auto opponentLabel = state.OpponentSelection ? RunLabel(state, *state.OpponentSelection) : "None (solo)";
+			if(ImGui::BeginCombo("Opponent", opponentLabel.c_str())) {
+				if(ImGui::Selectable("None (solo)", !state.OpponentSelection)) state.OpponentSelection.reset();
+				for(size_t i = 0; i < state.Runs.size(); ++i) {
+					ImGui::PushID(static_cast<int>(i));
+					auto label = RunLabel(state, i);
+					if(ImGui::Selectable(label.c_str(), state.OpponentSelection == i)) state.OpponentSelection = i;
+					ImGui::PopID();
+				}
+				ImGui::EndCombo();
+			}
+			if(state.Runs.empty()) ImGui::TextDisabled("Save or run a strategy to choose an opponent.");
 			if(state.Economy->Generators.empty()) ImGui::TextWrapped("Add at least one generator to this economy and save it before running a simulation.");
 			if(state.Inputs.Targets.empty()) ImGui::TextDisabled("Select at least one target resource to run and plot.");
 			ImGui::BeginDisabled(state.Economy->Generators.empty() || state.Inputs.Targets.empty() || ScenarioDirty(state));
@@ -519,6 +654,34 @@ namespace {
 					state.Error.clear();
 					state.Status.clear();
 				} catch(const std::exception& error) { state.Error = std::string("Cannot start simulation: ") + error.what(); }
+			}
+			ImGui::SameLine();
+			if(ImGui::Button("Play manually")) {
+				auto prepared = PrepareSimulation(*state.Economy, state.Inputs);
+				if(!prepared) state.Error = prepared.error();
+				else {
+					auto session = ManualSession::Create(*state.Economy, prepared->first, prepared->second);
+					std::optional<ReplaySession> opponent;
+					std::string error;
+					if(!session) error = session.error();
+					else if(state.OpponentSelection) {
+						auto replay = ReplaySession::Create(*state.Economy, prepared->first, prepared->second, state.Runs[*state.OpponentSelection].Result);
+						if(!replay) error = replay.error();
+						else if(auto advanced = replay->Advance(ZeroTime); !advanced) error = advanced.error();
+						else opponent = std::move(*replay);
+					}
+					if(!error.empty()) state.Error = "Cannot start human play: " + error;
+					else {
+						state.OpponentLabel = state.OpponentSelection ? RunLabel(state, *state.OpponentSelection) : "";
+						state.Opponent = std::move(opponent);
+						state.Manual = std::move(*session);
+						state.ManualStarted = std::chrono::steady_clock::now();
+						state.ManualFinished = false;
+						state.RunCompleted = false;
+						state.Error.clear();
+						state.Status.clear();
+					}
+				}
 			}
 			ImGui::EndDisabled();
 			if(state.RunCompleted && ImGui::Button("View results")) Screens::SetActive(Screen::Results);
@@ -582,11 +745,21 @@ namespace {
 						else ImGui::Text("Target %s: %.6g", resource.c_str(), target);
 					}
 					ImGui::Text("Time limit: %.3f s; action limit: %zu; event limit: %zu", Seconds(run.Options.TimeLimit), run.Options.MaxActions, run.Options.MaxEvents);
-					ImGui::Text("%s: %s", run.HillClimb ? "Original strategy" : "Strategy", StrategyLabel(run.Inputs).c_str());
+					if(run.Human) {
+						ImGui::Text("Human play: %.3f s; %zu purchases; %s", Seconds(run.Human->Elapsed), run.Human->Purchases.size(), run.Human->Stop ? StopName(*run.Human->Stop) : "Finished early");
+						if(!run.HillClimb && run.Result.Actions.size() < run.Human->Purchases.size()) ImGui::TextWrapped("The replay ended before completing the recorded purchase sequence.");
+					} else ImGui::Text("%s: %s", run.HillClimb ? "Original strategy" : "Strategy", StrategyLabel(run.Inputs).c_str());
 					for(size_t g = 0; g < run.Economy.Generators.size(); ++g)
 						ImGui::Text("%s: start %d (%.3f s progress), final %zu", run.Economy.Generators[g].Name.c_str(), run.Inputs.Generators[g].Count, run.Inputs.Generators[g].PayoutElapsedSeconds, run.Result.FinalState.Generators[g].Count);
 					for(const auto& [name, balance] : run.Inputs.Balances) ImGui::Text("Starting %s: %.6g", name.c_str(), balance);
 					for(const auto& [name, balance] : run.Result.FinalState.Resources) ImGui::Text("Final %s: %.6g", name.c_str(), balance);
+					ImGui::TreePop();
+				}
+				if(run.Human && ImGui::TreeNode("Recorded human purchases")) {
+					ImGuiListClipper clipper;
+					clipper.Begin(static_cast<int>(run.Human->Purchases.size()));
+					while(clipper.Step()) for(int row = clipper.DisplayStart; row < clipper.DisplayEnd; ++row)
+						ImGui::Text("%d. %s", row + 1, run.Economy.Generators[run.Human->Purchases[row]].Name.c_str());
 					ImGui::TreePop();
 				}
 				if(ImGui::TreeNode("Purchase sequence")) {
@@ -619,6 +792,8 @@ namespace {
 						if(state.RunIds[index]) state.ScenarioStore.DeleteRun(*state.Selected, *state.SelectedScenario, *state.RunIds[index]);
 						state.Runs.erase(state.Runs.begin() + index);
 						state.RunIds.erase(state.RunIds.begin() + index);
+						if(state.OpponentSelection == index) state.OpponentSelection.reset();
+						else if(state.OpponentSelection && *state.OpponentSelection > index) --*state.OpponentSelection;
 					} else {
 						state.ScenarioStore.DeleteRun(*state.Selected, *state.SelectedScenario, *state.PendingDeleteUnreadableRun);
 						state.UnreadableRuns.erase(*state.PendingDeleteUnreadableRun);
@@ -643,7 +818,7 @@ namespace {
 }
 
 namespace EconomyTool::Ui::Screens::Simulation {
-	bool Running() { return GetWorkspace().Worker.Running(); }
+	bool Running() { return GetWorkspace().Worker.Running() || GetWorkspace().Manual.has_value(); }
 	bool CanEditEconomies() { return !ScenarioDirty(GetWorkspace()) && !HasUnsavedRuns(GetWorkspace()); }
 	std::optional<size_t> SelectedEconomy() { return GetWorkspace().Selected; }
 
@@ -673,6 +848,25 @@ namespace EconomyTool::Ui::Screens::Simulation {
 			if(!*completed) MessageBoxA(nullptr, completed->error().c_str(), "Simulation failed", MB_OK | MB_ICONERROR | MB_TASKMODAL);
 			else ReceiveResult(state, std::move(*completed));
 		}
+		if(state.Manual) {
+			if(!state.ManualFinished) {
+				auto elapsed = std::chrono::duration_cast<BaseTime>(std::chrono::steady_clock::now() - state.ManualStarted);
+				auto advanced = state.Manual->Advance(elapsed);
+				if(!advanced) MessageBoxA(nullptr, advanced.error().c_str(), "Human run failed", MB_OK | MB_ICONERROR | MB_TASKMODAL);
+			}
+			HumanRun human{.Purchases = state.Manual->Actions(), .Elapsed = state.Manual->Elapsed(), .Stop = state.Manual->Stop()};
+			while(true) {
+				auto replay = ReplayHuman(*state.Economy, state.Inputs, human);
+				if(replay) {
+					state.Runs.push_back(std::move(*replay));
+					state.RunIds.push_back(std::nullopt);
+					state.Manual.reset();
+					break;
+				}
+				auto message = replay.error() + "\n\nRetry replay, or cancel to discard this run and exit.";
+				if(MessageBoxA(nullptr, message.c_str(), "Unable to replay human run", MB_RETRYCANCEL | MB_ICONERROR | MB_TASKMODAL) != IDRETRY) break;
+			}
+		}
 		for(size_t i = 0; i < state.Runs.size(); ++i) {
 			while(!state.RunIds[i]) {
 				SaveRun(state, i);
@@ -690,6 +884,15 @@ namespace EconomyTool::Ui::Screens::Simulation {
 		static bool initialized = false;
 		if(!initialized) { Refresh(state); initialized = true; }
 		if(auto completed = state.Worker.Poll()) ReceiveResult(state, std::move(*completed));
+		if(state.Manual && !state.ManualFinished && !state.Worker.Running()) {
+			auto elapsed = std::chrono::duration_cast<BaseTime>(std::chrono::steady_clock::now() - state.ManualStarted);
+			auto advanced = state.Manual->Advance(elapsed);
+			if(!advanced) { state.Error = advanced.error(); state.ManualFinished = true; }
+			else if(state.Opponent) {
+				auto replayed = state.Opponent->Advance(elapsed);
+				if(!replayed) { state.Error = "Opponent replay failed: " + replayed.error(); state.ManualFinished = true; }
+			} else if(state.Manual->Stop()) FinishManual(state);
+		}
 		return state;
 	}
 
@@ -733,6 +936,10 @@ namespace EconomyTool::Ui::Screens::Simulation {
 		ImGui::EndDisabled();
 		ImGui::EndDisabled();
 		if(blocked && !Running()) ImGui::TextDisabled("Save or discard edits and save unsaved runs before switching.");
+		if(Screens::GetActive() != Screen::Economies) {
+			if(Generators::HasUnsavedChanges()) ImGui::TextWrapped("The economy has unsaved changes. Scenarios and runs use the last saved economy.");
+			if(!Generators::Error().empty()) ImGui::TextWrapped("%s", Generators::Error().c_str());
+		}
 		if(!state.Error.empty()) ImGui::TextWrapped("%s", state.Error.c_str());
 	}
 

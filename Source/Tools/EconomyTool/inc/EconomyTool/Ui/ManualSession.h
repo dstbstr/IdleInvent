@@ -1,0 +1,47 @@
+#pragma once
+
+#include <GE/Simulation/EventSimulation.h>
+
+namespace EconomyTool::Ui {
+	class ManualSession {
+	public:
+		static std::expected<ManualSession, std::string> Create(GE::Economy economy, GE::SimulationState start, GE::SimulationOptions options);
+		// Wall-play time must be monotonic; simulated time stops at the first limit or goal.
+		std::expected<void, std::string> Advance(BaseTime totalElapsed);
+		// Purchases occur at the current simulated time and fail after the session stops.
+		std::expected<bool, std::string> Purchase(size_t generatorIndex);
+		const GE::SimulationState& State() const { return m_State; }
+		BaseTime Elapsed() const { return m_Elapsed; }
+		std::optional<GE::SimulationStop> Stop() const { return m_Stop; }
+		const std::vector<size_t>& Actions() const { return m_Actions; }
+		std::expected<std::map<std::string, double>, std::string> Costs(size_t generatorIndex) const;
+		std::expected<std::map<std::string, double>, std::string> IncomeRates() const;
+
+	private:
+		ManualSession(GE::Economy economy, GE::SimulationState start, GE::SimulationOptions options);
+		GE::Economy m_Economy;
+		GE::SimulationState m_State;
+		GE::SimulationOptions m_Options;
+		BaseTime m_Elapsed{};
+		BaseTime m_LastWallElapsed{};
+		size_t m_Events{};
+		std::optional<GE::SimulationStop> m_Stop;
+		std::vector<size_t> m_Actions;
+	};
+
+	class ReplaySession {
+	public:
+		static std::expected<ReplaySession, std::string> Create(GE::Economy economy, GE::SimulationState start, GE::SimulationOptions options, GE::EventSimulationResult result);
+		std::expected<void, std::string> Advance(BaseTime elapsed);
+		const ManualSession& Session() const { return m_Session; }
+		const std::vector<GE::SimulationAction>& Actions() const { return m_Actions; }
+		size_t CompletedPurchases() const { return m_Next; }
+	private:
+		ReplaySession(ManualSession session, GE::EventSimulationResult result);
+		ManualSession m_Session;
+		std::vector<GE::SimulationAction> m_Actions;
+		BaseTime m_End{};
+		GE::SimulationStop m_Stop{};
+		size_t m_Next{};
+	};
+}

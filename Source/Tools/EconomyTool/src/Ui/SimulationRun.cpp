@@ -1,5 +1,6 @@
 #include <EconomyTool/Ui/SimulationRun.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <limits>
@@ -19,7 +20,8 @@ namespace EconomyTool::Ui {
 	std::string RunLabel(const SimulationRun& run, std::optional<size_t> id, size_t index) {
 		auto number = id ? std::to_string(*id) : "unsaved " + std::to_string(index + 1);
 		std::string strategy;
-		switch(run.Inputs.Strategy) {
+		if(run.Human) strategy = "Human";
+		else switch(run.Inputs.Strategy) {
 		case GE::StrategyKind::Greedy: strategy = "Greedy"; break;
 		case GE::StrategyKind::Random: strategy = "Random"; break;
 		case GE::StrategyKind::Lookahead: strategy = "Lookahead " + std::to_string(run.Inputs.LookaheadDepth); break;
@@ -34,12 +36,10 @@ namespace EconomyTool::Ui {
 		return label;
 	}
 
-	static std::expected<std::pair<GE::SimulationState, GE::SimulationOptions>, std::string> PrepareSimulation(const GE::Economy& economy, const SimulationInputs& inputs) {
+	std::expected<std::pair<GE::SimulationState, GE::SimulationOptions>, std::string> PrepareSimulation(const GE::Economy& economy, const SimulationInputs& inputs) {
 		if(inputs.Targets.empty()) return std::unexpected("Select at least one target resource.");
 		if(inputs.MaxActions <= 0 || inputs.MaxEvents <= 0)
 			return std::unexpected("Action and event limits must be positive.");
-		if(inputs.Strategy == GE::StrategyKind::Lookahead && (inputs.LookaheadDepth < 1 || inputs.LookaheadDepth > static_cast<int>(GE::MaxLookaheadDepth)))
-			return std::unexpected("Lookahead depth must be between 1 and 3.");
 		if(inputs.Generators.size() != economy.Generators.size()) return std::unexpected("Starting state must include every generator.");
 		if(inputs.MaxEvents > 1000000) return std::unexpected("The event limit cannot exceed 1,000,000 in the UI.");
 		auto toTime = [](double seconds) -> std::expected<BaseTime, std::string> {
@@ -64,6 +64,8 @@ namespace EconomyTool::Ui {
 	}
 
 	std::expected<SimulationRun, std::string> RunSimulation(GE::Economy economy, const SimulationInputs& inputs, std::stop_token stopToken) {
+		if(inputs.Strategy == GE::StrategyKind::Lookahead && (inputs.LookaheadDepth < 1 || inputs.LookaheadDepth > static_cast<int>(GE::MaxLookaheadDepth)))
+			return std::unexpected("Lookahead depth must be between 1 and 3.");
 		auto prepared = PrepareSimulation(economy, inputs);
 		if(!prepared) return std::unexpected(prepared.error());
 		auto& [start, options] = *prepared;
@@ -72,6 +74,46 @@ namespace EconomyTool::Ui {
 		auto processingTime = std::chrono::steady_clock::now() - started;
 		if(!result) return std::unexpected(result.error());
 		return SimulationRun{.Economy = std::move(economy), .Inputs = inputs, .Options = std::move(options), .Result = std::move(*result), .ProcessingTime = processingTime};
+	}
+
+	std::expected<SimulationRun, std::string> ReplayHuman(GE::Economy economy, const SimulationInputs& inputs, HumanRun human, std::stop_token stopToken) {
+		class Replay : public GE::SimulationStrategy {
+		public:
+			explicit Replay(const std::vector<size_t>& purchases) : m_Purchases(purchases) {}
+			std::expected<std::optional<size_t>, std::string> Choose(const GE::EventStrategyContext&, std::span<const GE::PurchaseCandidate> candidates) override {
+				if(m_Position == m_Purchases.size()) return std::optional<size_t>{};
+				auto index = m_Purchases[m_Position++];
+				if(std::none_of(candidates.begin(), candidates.end(), [index](const auto& candidate) { return candidate.GeneratorIndex == index; })) {
+					m_Position = m_Purchases.size();
+					return std::optional<size_t>{};
+				}
+				return std::optional<size_t>{index};
+			}
+		private:
+			const std::vector<size_t>& m_Purchases;
+			size_t m_Position{};
+		};
+		auto prepared = PrepareSimulation(economy, inputs);
+		if(!prepared) return std::unexpected(prepared.error());
+		for(auto index : human.Purchases) if(index >= economy.Generators.size()) return std::unexpected("Human purchase sequence contains an invalid generator.");
+		auto& [start, options] = *prepared;
+		Replay replay(human.Purchases);
+		auto started = std::chrono::steady_clock::now();
+		auto result = GE::RunEventSimulation(economy, std::move(start), options, replay, stopToken);
+		auto processingTime = std::chrono::steady_clock::now() - started;
+		if(!result) return std::unexpected(result.error());
+		return SimulationRun{.Economy = std::move(economy), .Inputs = inputs, .Options = std::move(options), .Result = std::move(*result), .ProcessingTime = processingTime, .Human = std::move(human)};
+	}
+
+	void BackgroundSimulation::StartHumanReplay(GE::Economy economy, SimulationInputs inputs, HumanRun human) {
+		std::packaged_task<BackgroundSimulationResult(std::stop_token)> task(
+			[economy = std::move(economy), inputs = std::move(inputs), human = std::move(human)](std::stop_token token) mutable -> BackgroundSimulationResult {
+				auto run = ReplayHuman(std::move(economy), inputs, std::move(human), token);
+				if(!run) return std::unexpected(run.error());
+				if(run->Result.Stop == GE::SimulationStop::Cancelled || token.stop_requested()) return std::optional<SimulationRun>{};
+				return std::optional<SimulationRun>{std::move(*run)};
+			});
+		StartTask(std::move(task));
 	}
 
 	void BackgroundSimulation::Start(GE::Economy economy, SimulationInputs inputs) {
@@ -92,7 +134,8 @@ namespace EconomyTool::Ui {
 				if(!prepared) return std::unexpected(prepared.error());
 				auto& [start, options] = *prepared;
 				std::vector<size_t> sequence;
-				for(const auto& action : run.Result.Actions) sequence.push_back(action.GeneratorIndex);
+				if(run.Human && !run.HillClimb) sequence = run.Human->Purchases;
+				else for(const auto& action : run.Result.Actions) sequence.push_back(action.GeneratorIndex);
 				auto started = std::chrono::steady_clock::now();
 				auto lastUpdate = started;
 				auto report = [&](const GE::HillClimbProgress& progress) {

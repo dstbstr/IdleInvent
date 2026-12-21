@@ -151,6 +151,52 @@ namespace {
 		EXPECT_EQ(loaded.HillClimb->Execution.BatchSize, 9);
 		EXPECT_FALSE(loaded.Selected);
 		EXPECT_EQ(loaded.ProcessingTime, run.ProcessingTime);
+		auto path = Root / "7" / std::to_string(scenarioId) / "runs" / ("run_" + std::to_string(runId) + ".json");
+		nlohmann::json oldFormat;
+		{
+			std::ifstream input(path);
+			input >> oldFormat;
+		}
+		oldFormat.erase("human");
+		std::ofstream(path, std::ios::trunc) << oldFormat.dump(2);
+		auto legacy = files.ListRuns(7, scenarioId);
+		ASSERT_TRUE(legacy.at(runId).Value) << legacy.at(runId).Error;
+		EXPECT_FALSE(legacy.at(runId).Value->Human);
+	}
+
+	TEST_F(ScenarioFilesTest, RoundTripsHumanSequenceAndElapsedTime) {
+		ScenarioFiles files(Root);
+		auto scenario = MakeScenario();
+		auto scenarioId = files.CreateScenario(1, scenario);
+		HumanRun human{.Purchases = {0}, .Elapsed = BaseTime{2345}};
+		auto replay = ReplayHuman(scenario.Economy, scenario.Inputs, human);
+		ASSERT_TRUE(replay) << replay.error();
+		auto id = files.SaveRun(1, scenarioId, *replay);
+		auto entries = files.ListRuns(1, scenarioId);
+		ASSERT_TRUE(entries.at(id).Value) << entries.at(id).Error;
+		ASSERT_TRUE(entries.at(id).Value->Human);
+		EXPECT_EQ(entries.at(id).Value->Human->Purchases, human.Purchases);
+		EXPECT_EQ(entries.at(id).Value->Human->Elapsed, human.Elapsed);
+		EXPECT_FALSE(entries.at(id).Value->Human->Stop);
+		BackgroundSimulation worker;
+		worker.StartHillClimb(*entries.at(id).Value);
+		std::optional<BackgroundSimulationResult> completed;
+		auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds{10};
+		while(!(completed = worker.Poll()) && std::chrono::steady_clock::now() < deadline) std::this_thread::yield();
+		ASSERT_TRUE(completed);
+		ASSERT_TRUE(*completed) << completed->error();
+		ASSERT_TRUE(**completed);
+		ASSERT_TRUE((**completed)->HillClimb);
+		ASSERT_TRUE((**completed)->Human);
+		auto optimizedId = files.SaveRun(1, scenarioId, ***completed);
+		auto optimized = files.ListRuns(1, scenarioId);
+		ASSERT_TRUE(optimized.at(optimizedId).Value) << optimized.at(optimizedId).Error;
+		EXPECT_EQ(optimized.at(optimizedId).Value->Human->Purchases, human.Purchases);
+		replay->Human->Elapsed = BaseTime{-1};
+		EXPECT_THROW(files.SaveRun(1, scenarioId, *replay), std::invalid_argument);
+		replay->Human->Elapsed = human.Elapsed;
+		replay->Human->Purchases = {99};
+		EXPECT_THROW(files.SaveRun(1, scenarioId, *replay), std::invalid_argument);
 	}
 
 	TEST_F(ScenarioFilesTest, ReloadedRunsCanBeOptimizedAndSaved) {
@@ -307,15 +353,23 @@ namespace {
 
 		std::ofstream(Root / "economy_4.txt.tmp") << "occupied";
 		auto changed = scenario.Economy;
-		changed.Name = "Updated";
+		changed.Generators[0].OutputResource = "Agreements";
 		EXPECT_THROW(economies.Save(4, changed, true), std::runtime_error);
-		EXPECT_EQ(economies.Load(4).Name, scenario.Economy.Name);
+		EXPECT_EQ(economies.Load(4).Generators[0].OutputResource, "food");
 		EXPECT_EQ(scenarios.ListScenarios(4).size(), 1);
+		EXPECT_EQ(scenarios.ListRuns(4, scenarioId).size(), 1);
 		fs::remove(Root / "economy_4.txt.tmp");
+
+		fs::create_directory(Root / ".invalidated_4");
+		EXPECT_THROW(economies.Save(4, changed, true), std::runtime_error);
+		EXPECT_EQ(economies.Load(4).Generators[0].OutputResource, "food");
+		EXPECT_EQ(scenarios.ListRuns(4, scenarioId).size(), 1);
+		fs::remove(Root / ".invalidated_4");
 
 		auto changedResult = economies.Save(4, changed, true);
 		EXPECT_TRUE(changedResult.Committed);
 		EXPECT_TRUE(changedResult.Warning.empty());
+		EXPECT_EQ(economies.Load(4).Generators[0].OutputResource, "Agreements");
 		EXPECT_TRUE(scenarios.ListScenarios(4).empty());
 	}
 }

@@ -1,0 +1,203 @@
+#include <EconomyTool/Ui/ManualSession.h>
+
+#include <algorithm>
+#include <cmath>
+#include <stdexcept>
+
+namespace {
+	class PauseStrategy : public GE::SimulationStrategy {
+	public:
+		explicit PauseStrategy(std::optional<size_t> purchase = {}) : m_Purchase(purchase) {}
+
+		std::expected<std::optional<size_t>, std::string> Choose(const GE::EventStrategyContext& context, std::span<const GE::PurchaseCandidate> candidates) override {
+			if(m_Purchase && !Bought) {
+				auto found = std::find_if(candidates.begin(), candidates.end(), [&](const auto& candidate) {
+					return candidate.GeneratorIndex == *m_Purchase && candidate.Wait == ZeroTime;
+				});
+				if(found != candidates.end()) {
+					Bought = true;
+					return m_Purchase;
+				}
+			}
+			State = context.State;
+			Elapsed = context.Elapsed;
+			Events = context.Events;
+			Paused = true;
+			return std::unexpected("Manual session paused.");
+		}
+
+		bool Bought{};
+		bool Paused{};
+		GE::SimulationState State;
+		BaseTime Elapsed{};
+		size_t Events{};
+	private:
+		std::optional<size_t> m_Purchase;
+	};
+
+	class WaitStrategy : public GE::SimulationStrategy {
+	public:
+		std::expected<std::optional<size_t>, std::string> Choose(const GE::EventStrategyContext&, std::span<const GE::PurchaseCandidate>) override {
+			return std::optional<size_t>{};
+		}
+	};
+}
+
+namespace EconomyTool::Ui {
+	ManualSession::ManualSession(GE::Economy economy, GE::SimulationState start, GE::SimulationOptions options)
+		: m_Economy(std::move(economy)), m_State(std::move(start)), m_Options(std::move(options)) {}
+
+	std::expected<ManualSession, std::string> ManualSession::Create(GE::Economy economy, GE::SimulationState start, GE::SimulationOptions options) {
+		if(options.Goal != GE::SimulationGoal::TimeLimit && options.Goal != GE::SimulationGoal::ResourceBalance && options.Goal != GE::SimulationGoal::ResourceIncome)
+			return std::unexpected("Invalid simulation goal.");
+		ManualSession session(std::move(economy), std::move(start), std::move(options));
+		PauseStrategy pause;
+		auto result = GE::RunEventSimulation(session.m_Economy, session.m_State, session.m_Options, pause);
+		if(pause.Paused) {
+			session.m_State = std::move(pause.State);
+			session.m_Events = pause.Events;
+		} else if(result) {
+			session.m_State = std::move(result->FinalState);
+			session.m_Elapsed = result->Elapsed;
+			session.m_Events = result->Events;
+			session.m_Stop = result->Stop;
+		} else return std::unexpected(result.error());
+		return session;
+	}
+
+	std::expected<void, std::string> ManualSession::Advance(BaseTime totalElapsed) {
+		if(totalElapsed < m_LastWallElapsed || totalElapsed < ZeroTime) return std::unexpected("Elapsed time must not decrease.");
+		if(m_Stop || totalElapsed == m_Elapsed) { m_LastWallElapsed = totalElapsed; return {}; }
+		auto end = std::min(totalElapsed, m_Options.TimeLimit);
+		auto options = m_Options;
+		options.TimeLimit = end - m_Elapsed;
+		options.MaxActions -= m_Actions.size();
+		options.MaxEvents -= m_Events;
+		WaitStrategy wait;
+		auto result = GE::RunEventSimulation(m_Economy, m_State, options, wait);
+		if(!result) return std::unexpected(result.error());
+		auto elapsed = m_Elapsed + result->Elapsed;
+		auto events = m_Events + result->Events;
+		std::optional<GE::SimulationStop> stop = result->Stop;
+		if(elapsed < m_Options.TimeLimit && elapsed == end &&
+			(result->Stop == GE::SimulationStop::TimeLimit || (m_Options.Goal == GE::SimulationGoal::TimeLimit && result->Stop == GE::SimulationStop::ObjectiveReached))) {
+			if(m_Actions.size() >= m_Options.MaxActions) stop = GE::SimulationStop::ActionLimit;
+			else if(events >= m_Options.MaxEvents) stop = GE::SimulationStop::EventLimit;
+			else stop.reset();
+		}
+		m_State = std::move(result->FinalState);
+		m_Elapsed = elapsed;
+		m_LastWallElapsed = totalElapsed;
+		m_Events = events;
+		m_Stop = stop;
+		return {};
+	}
+
+	std::expected<bool, std::string> ManualSession::Purchase(size_t generatorIndex) {
+		if(generatorIndex >= m_Economy.Generators.size()) return std::unexpected("Invalid generator index.");
+		if(m_Stop) return std::unexpected("The simulation has stopped.");
+		auto options = m_Options;
+		options.TimeLimit -= m_Elapsed;
+		options.MaxActions -= m_Actions.size();
+		options.MaxEvents -= m_Events;
+		PauseStrategy pause(generatorIndex);
+		auto result = GE::RunEventSimulation(m_Economy, m_State, options, pause);
+		if(!result && !pause.Paused) return std::unexpected(result.error());
+		if(!pause.Bought) {
+			if(!pause.Paused) return std::unexpected("Simulation stopped before the purchase.");
+			return false;
+		}
+		if(pause.Paused) {
+			if(pause.Elapsed != ZeroTime) return std::unexpected("Purchase unexpectedly advanced time.");
+			m_State = std::move(pause.State);
+			m_Events += pause.Events;
+		} else {
+			if(result->Elapsed != ZeroTime || result->Actions.size() != 1) return std::unexpected("Purchase unexpectedly advanced time.");
+			m_State = std::move(result->FinalState);
+			m_Events += result->Events;
+			m_Stop = result->Stop;
+		}
+		m_Actions.push_back(generatorIndex);
+		return true;
+	}
+
+	std::expected<std::map<std::string, double>, std::string> ManualSession::IncomeRates() const {
+		try {
+			Math::VarMap vars;
+			for(size_t i = 0; i < m_Economy.Generators.size(); ++i)
+				vars[m_Economy.Generators[i].Name + "_Count"] = static_cast<f64>(m_State.Generators[i].Count);
+			std::map<std::string, double> rates;
+			for(auto it = m_State.Resources.cbegin(); it != m_State.Resources.cend(); ++it) rates[it->first] = 0;
+			for(const auto& [resource, target] : m_Options.Targets) rates.try_emplace(resource, 0);
+			for(size_t i = 0; i < m_Economy.Generators.size(); ++i) {
+				auto& generator = m_Economy.Generators[i];
+				auto& rate = rates[generator.OutputResource];
+				if(!m_State.Generators[i].Count) continue;
+				GE::SetCount(vars, generator, m_State.Generators[i].Count);
+				auto payout = generator.GetIncomePerPayout(vars);
+				auto interval = generator.GetTimePerPayout(vars);
+				if(!std::isfinite(payout) || payout < 0 || interval <= ZeroTime) return std::unexpected("Invalid generator production.");
+				rate += payout * static_cast<f64>(OneSecond.count()) / interval.count();
+				if(!std::isfinite(rate)) return std::unexpected("Income rate must be finite.");
+			}
+			return rates;
+		} catch(const std::logic_error& error) {
+			return std::unexpected(std::string("Cannot evaluate economy: ") + error.what());
+		}
+	}
+
+	ReplaySession::ReplaySession(ManualSession session, GE::EventSimulationResult result)
+		: m_Session(std::move(session)), m_Actions(std::move(result.Actions)), m_End(result.Elapsed), m_Stop(result.Stop) {}
+
+	std::expected<ReplaySession, std::string> ReplaySession::Create(GE::Economy economy, GE::SimulationState start, GE::SimulationOptions options, GE::EventSimulationResult result) {
+		if(result.Stop == GE::SimulationStop::Cancelled || result.Elapsed < ZeroTime || result.Elapsed > options.TimeLimit)
+			return std::unexpected("Invalid opponent run duration or stop reason.");
+		auto previous = ZeroTime;
+		for(const auto& action : result.Actions) {
+			if(action.GeneratorIndex >= economy.Generators.size() || action.Elapsed < previous || action.Elapsed > result.Elapsed || action.Elapsed >= options.TimeLimit)
+				return std::unexpected("Invalid opponent purchase sequence.");
+			previous = action.Elapsed;
+		}
+		auto session = ManualSession::Create(std::move(economy), std::move(start), std::move(options));
+		if(!session) return std::unexpected(session.error());
+		return ReplaySession(std::move(*session), std::move(result));
+	}
+
+	std::expected<void, std::string> ReplaySession::Advance(BaseTime elapsed) {
+		while(m_Next < m_Actions.size() && m_Actions[m_Next].Elapsed <= elapsed) {
+			auto& action = m_Actions[m_Next];
+			auto advanced = m_Session.Advance(action.Elapsed);
+			if(!advanced) return std::unexpected(advanced.error());
+			if(m_Session.Stop()) return std::unexpected("Opponent stopped before a recorded purchase.");
+			auto purchased = m_Session.Purchase(action.GeneratorIndex);
+			if(!purchased) return std::unexpected(purchased.error());
+			if(!*purchased) return std::unexpected("Opponent cannot afford a recorded purchase.");
+			++m_Next;
+		}
+		auto advanced = m_Session.Advance(std::min(elapsed, m_End));
+		if(!advanced) return std::unexpected(advanced.error());
+		if(elapsed >= m_End && (m_Next != m_Actions.size() || m_Session.Elapsed() != m_End || m_Session.Stop() != m_Stop))
+			return std::unexpected("Opponent replay does not match the saved run.");
+		return {};
+	}
+
+	std::expected<std::map<std::string, double>, std::string> ManualSession::Costs(size_t generatorIndex) const {
+		if(generatorIndex >= m_Economy.Generators.size()) return std::unexpected("Invalid generator index.");
+		try {
+			Math::VarMap vars;
+			for(size_t i = 0; i < m_Economy.Generators.size(); ++i)
+				vars[m_Economy.Generators[i].Name + "_Count"] = static_cast<f64>(m_State.Generators[i].Count);
+			auto& generator = m_Economy.Generators[generatorIndex];
+			GE::SetCount(vars, generator, m_State.Generators[generatorIndex].Count);
+			std::map<std::string, double> costs;
+			for(const auto& [resource, curve] : generator.Costs) {
+				auto cost = curve.Evaluate(vars);
+				if(!std::isfinite(cost) || cost < 0) return std::unexpected("Purchase costs must be finite and nonnegative.");
+				costs.emplace(resource, cost);
+			}
+			return costs;
+		} catch(const std::logic_error& error) {
+			return std::unexpected(std::string("Cannot evaluate economy: ") + error.what());
+		}
+	}
+}

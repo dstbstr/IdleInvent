@@ -168,7 +168,7 @@ namespace {
 				state.Error = std::move(outcome.Warning);
 			}
 		} catch(const std::exception& e) {
-			state.Error = e.what();
+			state.Error = std::string("Could not save economy: ") + e.what();
 		}
 	}
 
@@ -193,7 +193,7 @@ namespace {
 			}
 			Save(state);
 		} catch(const std::exception& error) {
-			state.Error = error.what();
+			state.Error = std::string("Could not prepare economy save: ") + error.what();
 		}
 	}
 
@@ -627,6 +627,7 @@ namespace {
 
 namespace EconomyTool::Ui::Screens::Generators {
 	bool HasUnsavedChanges() { return HasChanges(GetWorkspace()); }
+	const std::string& Error() { return GetWorkspace().Error; }
 	bool SelectEconomy(size_t id) {
 		auto& state = GetWorkspace();
 		return state.CurrentId == id || Load(state, id);

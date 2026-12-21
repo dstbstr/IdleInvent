@@ -30,6 +30,7 @@ target_sources(${PROJECT_NAME} PRIVATE
 	src/Ui/ScenarioFiles.cpp
 	src/Ui/ThresholdPlot.cpp
 	src/Ui/SimulationRun.cpp
+	src/Ui/ManualSession.cpp
 	src/Ui/ResourcePicker.cpp
 	src/Ui/Screens/Screens.cpp
 	src/Ui/Screens/Generators.cpp

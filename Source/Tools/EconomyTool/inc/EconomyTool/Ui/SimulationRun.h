@@ -35,6 +35,12 @@ namespace EconomyTool::Ui {
 		GE::HillClimbExecution Execution;
 	};
 
+	struct HumanRun {
+		std::vector<size_t> Purchases;
+		BaseTime Elapsed{};
+		std::optional<GE::SimulationStop> Stop;
+	};
+
 	struct SimulationRun {
 		GE::Economy Economy;
 		SimulationInputs Inputs;
@@ -42,6 +48,7 @@ namespace EconomyTool::Ui {
 		GE::EventSimulationResult Result;
 		std::chrono::steady_clock::duration ProcessingTime{};
 		std::optional<HillClimbStats> HillClimb;
+		std::optional<HumanRun> Human;
 		bool Selected{true};
 	};
 
@@ -49,13 +56,16 @@ namespace EconomyTool::Ui {
 	void ClearRunsIfSettingsChanged(const SimulationInputs& previous, const SimulationInputs& current, std::vector<SimulationRun>& runs);
 	std::string RunLabel(const SimulationRun& run, std::optional<size_t> id, size_t index);
 	std::string ObjectivePlotLabel(const SimulationRun& run, std::optional<size_t> id, size_t index, const std::string& resource);
+	std::expected<std::pair<GE::SimulationState, GE::SimulationOptions>, std::string> PrepareSimulation(const GE::Economy& economy, const SimulationInputs& inputs);
 	std::expected<SimulationRun, std::string> RunSimulation(GE::Economy economy, const SimulationInputs& inputs, std::stop_token stopToken = {});
+	std::expected<SimulationRun, std::string> ReplayHuman(GE::Economy economy, const SimulationInputs& inputs, HumanRun human, std::stop_token stopToken = {});
 
 	using BackgroundSimulationResult = std::expected<std::optional<SimulationRun>, std::string>;
 
 	class BackgroundSimulation {
 	public:
 		void Start(GE::Economy economy, SimulationInputs inputs);
+		void StartHumanReplay(GE::Economy economy, SimulationInputs inputs, HumanRun human);
 		void StartHillClimb(SimulationRun run, GE::HillClimbExecution execution = {});
 		bool Running() const;
 		std::optional<GE::HillClimbProgress> Progress() const;
