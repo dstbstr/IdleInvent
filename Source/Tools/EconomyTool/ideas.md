@@ -1,5 +1,9 @@
 # Economy Tool Ideas
 
+The Growth curves tab compares constant, logarithmic, fractional-power, linear, polynomial, and exponential expressions without modifying an economy. Shuffle both targets an initial wait and minimum wait at a turnaround percentage of the purchase horizon, with waits decreasing before it and increasing afterward; it requires rising income and a faster-growing cost family. Initial curves use the same shuffle; manual edits do not preserve pacing targets.
+
+Purchase pacing treats the left curve as total income/sec and the right as next-purchase cost at the number already owned, buying immediately from an empty balance. Baseline income is included in generation, and targets never impose a cooldown; horizons above 501 purchases are sampled.
+
 Rough order for future experiments:
 
 - Generate economies by varying generator curves and parameters.

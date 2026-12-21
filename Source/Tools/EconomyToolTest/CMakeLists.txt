@@ -8,6 +8,8 @@ add_executable(${PROJECT_NAME}
 	src/SimulationRun.test.cpp
 	src/ManualSession.test.cpp
 	src/ResourcePicker.test.cpp
+	src/GrowthCurve.test.cpp
+	../EconomyTool/src/GrowthCurve.cpp
 	../EconomyTool/src/Ui/EconomyFiles.cpp
 	../EconomyTool/src/Ui/ScenarioFiles.cpp
 	../EconomyTool/src/Ui/ThresholdPlot.cpp

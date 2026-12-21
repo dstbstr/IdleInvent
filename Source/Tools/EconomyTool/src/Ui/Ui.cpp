@@ -48,6 +48,7 @@ namespace EconomyTool::Ui {
 			auto running = Screens::Simulation::Running();
 			std::optional<Screen> selected;
 			if(ImGui::BeginTabBar("Navigation")) {
+				if(NavigationItem("Growth curves", pending == Screen::GrowthCurves, running)) selected = Screen::GrowthCurves;
 				if(NavigationItem("Economies", pending == Screen::Economies, running || !Screens::Simulation::CanEditEconomies())) selected = Screen::Economies;
 				if(NavigationItem("Scenarios", pending == Screen::Scenarios, running)) selected = Screen::Scenarios;
 				if(NavigationItem("Run", pending == Screen::Run, running)) selected = Screen::Run;

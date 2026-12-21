@@ -25,6 +25,7 @@ enable_project_clang_tidy(${PROJECT_NAME})
 target_sources(${PROJECT_NAME} PRIVATE
 	../../../Resources/EconomyTool/EconomyTool.rc
 	src/Main.cpp
+	src/GrowthCurve.cpp
 	src/Ui/Ui.cpp
 	src/Ui/EconomyFiles.cpp
 	src/Ui/ScenarioFiles.cpp
@@ -34,5 +35,6 @@ target_sources(${PROJECT_NAME} PRIVATE
 	src/Ui/ResourcePicker.cpp
 	src/Ui/Screens/Screens.cpp
 	src/Ui/Screens/Generators.cpp
+	src/Ui/Screens/GrowthCurves.cpp
 	src/Ui/Screens/Simulation.cpp
 )
