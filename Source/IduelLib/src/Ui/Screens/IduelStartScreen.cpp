@@ -1,5 +1,3 @@
-#pragma once
-
 #include "Iduel/Ui/Screens/IduelScreens.h"
 #include <imgui.h>
 

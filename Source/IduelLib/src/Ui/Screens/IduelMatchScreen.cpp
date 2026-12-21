@@ -1,5 +1,3 @@
-#pragma once
-
 #include "Iduel/Ui/Screens/IduelScreens.h"
 #include "Iduel/Economy/Econ.h"
 #include "Utilities/Handle.h"
