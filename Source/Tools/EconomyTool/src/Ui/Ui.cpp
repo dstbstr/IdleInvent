@@ -3,13 +3,17 @@
 
 #include <imgui.h>
 
+#include <optional>
+
 namespace {
 	using namespace EconomyTool::Ui;
 
-	void NavigationItem(const char* label, Screen screen) {
-		if(ImGui::RadioButton(label, Screens::GetActive() == screen)) {
-			Screens::SetActive(screen);
-		}
+	bool NavigationItem(const char* label, bool select, bool disabled) {
+		ImGui::BeginDisabled(disabled);
+		auto active = ImGui::BeginTabItem(label, nullptr, select ? ImGuiTabItemFlags_SetSelected : ImGuiTabItemFlags_None);
+		if(active) ImGui::EndTabItem();
+		ImGui::EndDisabled();
+		return active;
 	}
 }
 
@@ -36,9 +40,25 @@ namespace EconomyTool::Ui {
 		ImGui::SetNextWindowSize(viewport->WorkSize);
 		auto flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings;
 		if(ImGui::Begin("Economy Tool", nullptr, flags)) {
-			NavigationItem("Economies", Screen::Economies);
-			ImGui::SameLine();
-			NavigationItem("Simulation", Screen::Simulation);
+			Screens::Simulation::RenderSelection();
+			static auto lastActive = Screens::GetActive();
+			static std::optional<Screen> pending;
+			auto active = Screens::GetActive();
+			if(active != lastActive) pending = active;
+			auto running = Screens::Simulation::Running();
+			std::optional<Screen> selected;
+			if(ImGui::BeginTabBar("Navigation")) {
+				if(NavigationItem("Economies", pending == Screen::Economies, running || !Screens::Simulation::CanEditEconomies())) selected = Screen::Economies;
+				if(NavigationItem("Scenarios", pending == Screen::Scenarios, running)) selected = Screen::Scenarios;
+				if(NavigationItem("Run", pending == Screen::Run, running)) selected = Screen::Run;
+				if(NavigationItem("Results", pending == Screen::Results, running)) selected = Screen::Results;
+				ImGui::EndTabBar();
+			}
+			if(selected && (!pending || selected == pending)) {
+				Screens::SetActive(*selected);
+				pending.reset();
+			}
+			lastActive = Screens::GetActive();
 			ImGui::Separator();
 			if(ImGui::BeginChild("Screen")) {
 				Screens::Render();

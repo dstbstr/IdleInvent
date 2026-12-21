@@ -2,7 +2,11 @@
 
 #include <GE/Simulation/EventSimulation.h>
 
+#include <chrono>
+#include <future>
 #include <map>
+#include <mutex>
+#include <thread>
 
 namespace EconomyTool::Ui {
 	struct GeneratorInput {
@@ -16,6 +20,7 @@ namespace EconomyTool::Ui {
 		double TimeLimitSeconds{60};
 		GE::StrategyKind Strategy{GE::StrategyKind::Greedy};
 		std::uint64_t Seed{0};
+		int LookaheadDepth{1};
 		int MaxActions{1000};
 		int MaxEvents{100000};
 		std::map<std::string, double> Balances;
@@ -23,14 +28,45 @@ namespace EconomyTool::Ui {
 		std::map<std::string, double> Targets;
 	};
 
+	struct HillClimbStats {
+		size_t Evaluations{};
+		size_t CompletedPasses{};
+		bool Converged{};
+		GE::HillClimbExecution Execution;
+	};
+
 	struct SimulationRun {
 		GE::Economy Economy;
 		SimulationInputs Inputs;
 		GE::SimulationOptions Options;
 		GE::EventSimulationResult Result;
+		std::chrono::steady_clock::duration ProcessingTime{};
+		std::optional<HillClimbStats> HillClimb;
 		bool Selected{true};
 	};
 
+	bool SameScenarioSettings(const SimulationInputs& left, const SimulationInputs& right);
 	void ClearRunsIfSettingsChanged(const SimulationInputs& previous, const SimulationInputs& current, std::vector<SimulationRun>& runs);
-	std::expected<SimulationRun, std::string> RunSimulation(GE::Economy economy, const SimulationInputs& inputs);
+	std::string RunLabel(const SimulationRun& run, std::optional<size_t> id, size_t index);
+	std::string ObjectivePlotLabel(const SimulationRun& run, std::optional<size_t> id, size_t index, const std::string& resource);
+	std::expected<SimulationRun, std::string> RunSimulation(GE::Economy economy, const SimulationInputs& inputs, std::stop_token stopToken = {});
+
+	using BackgroundSimulationResult = std::expected<std::optional<SimulationRun>, std::string>;
+
+	class BackgroundSimulation {
+	public:
+		void Start(GE::Economy economy, SimulationInputs inputs);
+		void StartHillClimb(SimulationRun run, GE::HillClimbExecution execution = {});
+		bool Running() const;
+		std::optional<GE::HillClimbProgress> Progress() const;
+		void Cancel();
+		std::optional<BackgroundSimulationResult> ShutDown();
+		std::optional<BackgroundSimulationResult> Poll();
+	private:
+		void StartTask(std::packaged_task<BackgroundSimulationResult(std::stop_token)> task);
+		mutable std::mutex m_ProgressMutex;
+		std::optional<GE::HillClimbProgress> m_Progress;
+		std::future<BackgroundSimulationResult> m_Result;
+		std::jthread m_Thread;
+	};
 }

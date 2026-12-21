@@ -1,20 +1,45 @@
 #include <EconomyTool/Ui/SimulationRun.h>
 
+#include <chrono>
 #include <cmath>
 #include <limits>
+#include <stdexcept>
 
 namespace EconomyTool::Ui {
-	void ClearRunsIfSettingsChanged(const SimulationInputs& previous, const SimulationInputs& current, std::vector<SimulationRun>& runs) {
-		if(previous.Goal != current.Goal || previous.TimeLimitSeconds != current.TimeLimitSeconds ||
-			previous.MaxActions != current.MaxActions || previous.MaxEvents != current.MaxEvents ||
-			previous.Balances != current.Balances || previous.Generators != current.Generators || previous.Targets != current.Targets)
-			runs.clear();
+	bool SameScenarioSettings(const SimulationInputs& left, const SimulationInputs& right) {
+		return left.Goal == right.Goal && left.TimeLimitSeconds == right.TimeLimitSeconds &&
+			left.MaxActions == right.MaxActions && left.MaxEvents == right.MaxEvents &&
+			left.Balances == right.Balances && left.Generators == right.Generators && left.Targets == right.Targets;
 	}
 
-	std::expected<SimulationRun, std::string> RunSimulation(GE::Economy economy, const SimulationInputs& inputs) {
+	void ClearRunsIfSettingsChanged(const SimulationInputs& previous, const SimulationInputs& current, std::vector<SimulationRun>& runs) {
+		if(!SameScenarioSettings(previous, current)) runs.clear();
+	}
+
+	std::string RunLabel(const SimulationRun& run, std::optional<size_t> id, size_t index) {
+		auto number = id ? std::to_string(*id) : "unsaved " + std::to_string(index + 1);
+		std::string strategy;
+		switch(run.Inputs.Strategy) {
+		case GE::StrategyKind::Greedy: strategy = "Greedy"; break;
+		case GE::StrategyKind::Random: strategy = "Random"; break;
+		case GE::StrategyKind::Lookahead: strategy = "Lookahead " + std::to_string(run.Inputs.LookaheadDepth); break;
+		}
+		if(run.HillClimb) strategy += " + Hill climb";
+		return "Run " + number + ": " + strategy;
+	}
+
+	std::string ObjectivePlotLabel(const SimulationRun& run, std::optional<size_t> id, size_t index, const std::string& resource) {
+		auto label = RunLabel(run, id, index);
+		if(run.Options.Targets.size() > 1) label += ": " + resource;
+		return label;
+	}
+
+	static std::expected<std::pair<GE::SimulationState, GE::SimulationOptions>, std::string> PrepareSimulation(const GE::Economy& economy, const SimulationInputs& inputs) {
 		if(inputs.Targets.empty()) return std::unexpected("Select at least one target resource.");
 		if(inputs.MaxActions <= 0 || inputs.MaxEvents <= 0)
 			return std::unexpected("Action and event limits must be positive.");
+		if(inputs.Strategy == GE::StrategyKind::Lookahead && (inputs.LookaheadDepth < 1 || inputs.LookaheadDepth > static_cast<int>(GE::MaxLookaheadDepth)))
+			return std::unexpected("Lookahead depth must be between 1 and 3.");
 		if(inputs.Generators.size() != economy.Generators.size()) return std::unexpected("Starting state must include every generator.");
 		if(inputs.MaxEvents > 1000000) return std::unexpected("The event limit cannot exceed 1,000,000 in the UI.");
 		auto toTime = [](double seconds) -> std::expected<BaseTime, std::string> {
@@ -35,8 +60,106 @@ namespace EconomyTool::Ui {
 		for(const auto& [resource, value] : inputs.Balances) start.Resources.AddBalance(resource, value);
 		GE::SimulationOptions options{.Goal = inputs.Goal, .TimeLimit = *time,
 			.MaxActions = static_cast<size_t>(inputs.MaxActions), .MaxEvents = static_cast<size_t>(inputs.MaxEvents), .Targets = inputs.Targets};
-		auto result = GE::RunEventSimulation(economy, std::move(start), options, inputs.Strategy, inputs.Seed);
+		return std::pair{std::move(start), std::move(options)};
+	}
+
+	std::expected<SimulationRun, std::string> RunSimulation(GE::Economy economy, const SimulationInputs& inputs, std::stop_token stopToken) {
+		auto prepared = PrepareSimulation(economy, inputs);
+		if(!prepared) return std::unexpected(prepared.error());
+		auto& [start, options] = *prepared;
+		auto started = std::chrono::steady_clock::now();
+		auto result = GE::RunEventSimulation(economy, std::move(start), options, inputs.Strategy, inputs.Seed, static_cast<size_t>(inputs.LookaheadDepth), stopToken);
+		auto processingTime = std::chrono::steady_clock::now() - started;
 		if(!result) return std::unexpected(result.error());
-		return SimulationRun{.Economy = std::move(economy), .Inputs = inputs, .Options = std::move(options), .Result = std::move(*result)};
+		return SimulationRun{.Economy = std::move(economy), .Inputs = inputs, .Options = std::move(options), .Result = std::move(*result), .ProcessingTime = processingTime};
+	}
+
+	void BackgroundSimulation::Start(GE::Economy economy, SimulationInputs inputs) {
+		std::packaged_task<BackgroundSimulationResult(std::stop_token)> task(
+			[economy = std::move(economy), inputs = std::move(inputs)](std::stop_token token) mutable -> BackgroundSimulationResult {
+				auto run = RunSimulation(std::move(economy), inputs, token);
+				if(!run) return std::unexpected(run.error());
+				if(run->Result.Stop == GE::SimulationStop::Cancelled || token.stop_requested()) return std::optional<SimulationRun>{};
+				return std::optional<SimulationRun>{std::move(*run)};
+			});
+		StartTask(std::move(task));
+	}
+
+	void BackgroundSimulation::StartHillClimb(SimulationRun run, GE::HillClimbExecution execution) {
+		std::packaged_task<BackgroundSimulationResult(std::stop_token)> task(
+			[this, run = std::move(run), execution](std::stop_token token) mutable -> BackgroundSimulationResult {
+				auto prepared = PrepareSimulation(run.Economy, run.Inputs);
+				if(!prepared) return std::unexpected(prepared.error());
+				auto& [start, options] = *prepared;
+				std::vector<size_t> sequence;
+				for(const auto& action : run.Result.Actions) sequence.push_back(action.GeneratorIndex);
+				auto started = std::chrono::steady_clock::now();
+				auto lastUpdate = started;
+				auto report = [&](const GE::HillClimbProgress& progress) {
+					auto now = std::chrono::steady_clock::now();
+					if(progress.BaselineReady && progress.Evaluated != 0 && progress.Evaluated != progress.Total && now - lastUpdate < std::chrono::milliseconds{100}) return;
+					std::lock_guard lock(m_ProgressMutex);
+					m_Progress = progress;
+					lastUpdate = now;
+				};
+				auto result = GE::RunHillClimb(run.Economy, std::move(start), options, sequence, token, report, execution);
+				auto processingTime = std::chrono::steady_clock::now() - started;
+				if(!result) return std::unexpected(result.error());
+				if(!*result) return std::optional<SimulationRun>{};
+				run.Result = std::move((**result).Best);
+				run.Options = std::move(options);
+				run.ProcessingTime = processingTime;
+				run.HillClimb = HillClimbStats{(**result).Evaluations, (**result).CompletedPasses, (**result).Converged, execution};
+				run.Selected = true;
+				return std::optional<SimulationRun>{std::move(run)};
+			});
+		StartTask(std::move(task));
+	}
+
+	void BackgroundSimulation::StartTask(std::packaged_task<BackgroundSimulationResult(std::stop_token)> task) {
+		if(Running()) throw std::logic_error("A simulation is already running.");
+		{
+			std::lock_guard lock(m_ProgressMutex);
+			m_Progress.reset();
+		}
+		auto result = task.get_future();
+		std::jthread thread(std::move(task));
+		m_Result = std::move(result);
+		m_Thread = std::move(thread);
+	}
+
+	bool BackgroundSimulation::Running() const { return m_Result.valid(); }
+
+	std::optional<GE::HillClimbProgress> BackgroundSimulation::Progress() const {
+		std::lock_guard lock(m_ProgressMutex);
+		return m_Progress;
+	}
+
+	void BackgroundSimulation::Cancel() {
+		if(!Running()) return;
+		m_Thread.request_stop();
+	}
+
+	std::optional<BackgroundSimulationResult> BackgroundSimulation::ShutDown() {
+		Cancel();
+		if(m_Thread.joinable()) m_Thread.join();
+		if(Running()) return Poll();
+		std::lock_guard lock(m_ProgressMutex);
+		m_Progress.reset();
+		return std::nullopt;
+	}
+
+	std::optional<BackgroundSimulationResult> BackgroundSimulation::Poll() {
+		if(!Running() || m_Result.wait_for(std::chrono::seconds{0}) != std::future_status::ready) return std::nullopt;
+		if(m_Thread.joinable()) m_Thread.join();
+		{
+			std::lock_guard lock(m_ProgressMutex);
+			m_Progress.reset();
+		}
+		try {
+			return m_Result.get();
+		} catch(const std::exception& error) {
+			return std::unexpected(std::string("Simulation worker failed: ") + error.what());
+		}
 	}
 }

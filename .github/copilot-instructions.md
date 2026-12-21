@@ -26,6 +26,7 @@
 - Run tests locally instead of relying on CI. Keep the inner loop fast with targeted tests, and run broader relevant tests at major-feature or integration milestones.
 - Investigate and fix failing tests independently, while clarifying unclear intended behavior before changing the contract.
 - Favor `static_assert` for compile-time tests and a small set of high-value, nonredundant GTest cases. Select broader tests based on changed libraries and relevant downstream dependents, balancing impact and runtime.
+- Build affected C++ targets with both MSVC and Clang where supported, and resolve project-owned Clang warnings in affected code; report remaining warnings or build blockers.
 
 ## Design and Code Style
 

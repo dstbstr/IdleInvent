@@ -90,28 +90,28 @@ namespace {
         std::vector<Generator> Generators{};
         std::vector<std::unique_ptr<IStrategy>> Strategies{};
         std::unique_ptr<Simulation> Sim;
-        BaseTime Elapsed{ZeroTime};
-        Objective Target{ .WinMetric{ObjectiveMetric::Wealth}, .MetricLimit{TargetAmount} };
+		BaseTime Elapsed{ZeroTime};
+		Objective Target{ .WinMetric = ObjectiveMetric::Wealth, .MetricLimit{TargetAmount} };
 		std::map<BaseTime, std::vector<Wallet>> ParticipantWallets{};
-        bool Finished{false};
+		bool Finished{false};
         bool FitRequested{true};
 
         ComparisonRun(size_t randCount) {
             if (GenPlots.empty()) return;
 
 			auto mode = static_cast<SimulationMode>(SelectedMode);
-            switch(mode) {
-                using enum SimulationMode;
-			    case MaxWealth:
-                    Target = { .WinMetric{ ObjectiveMetric::Wealth }, .TimeLimit{OneSecond * SimulationDurationSeconds} };
-				    break;
-			    case MaxIncome:
-				    Target = { .WinMetric{ ObjectiveMetric::Income }, .TimeLimit{ OneSecond * SimulationDurationSeconds } };
-				    break;
-			    case MinTime:
-				    Target = { .WinMetric{ ObjectiveMetric::Wealth }, .MetricLimit{ TargetAmount } };
-				    break;
-            }
+			switch(mode) {
+				using enum SimulationMode;
+				case MaxWealth:
+					Target = { .WinMetric = ObjectiveMetric::Wealth, .TimeLimit{OneSecond * SimulationDurationSeconds} };
+					break;
+				case MaxIncome:
+					Target = { .WinMetric = ObjectiveMetric::Income, .TimeLimit{ OneSecond * SimulationDurationSeconds } };
+					break;
+				case MinTime:
+					Target = { .WinMetric = ObjectiveMetric::Wealth, .MetricLimit{ TargetAmount } };
+					break;
+			}
 			Target.ResourceName = ResourceTarget;
 
             for (const auto& genPlot : GenPlots) {

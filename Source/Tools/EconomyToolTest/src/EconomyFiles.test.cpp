@@ -41,7 +41,9 @@ namespace {
 	TEST_F(EconomyFilesTest, SavesListsLoadsAndOverwrites) {
 		EconomyFiles files(Directory);
 		GE::Economy economy{.Name = "Example", .Generators = {{.Name = "Farm", .OutputResource = "Food"}}};
-		files.Save(1, economy, false);
+		auto created = files.Save(1, economy, false);
+		EXPECT_TRUE(created.Committed);
+		EXPECT_TRUE(created.Warning.empty());
 		auto entries = files.List();
 		ASSERT_EQ(entries.size(), 1);
 		EXPECT_EQ(entries.at(1).Name, "Example");
@@ -49,7 +51,9 @@ namespace {
 		ASSERT_EQ(loaded.Generators.size(), 1);
 		EXPECT_EQ(loaded.Generators[0].OutputResource, "Food");
 		economy.Name = "Updated";
-		files.Save(1, economy, true);
+		auto updated = files.Save(1, economy, true);
+		EXPECT_TRUE(updated.Committed);
+		EXPECT_TRUE(updated.Warning.empty());
 		EXPECT_EQ(files.Load(1).Name, "Updated");
 	}
 

@@ -1,8 +1,10 @@
 #include <EconomyTool/Ui/Screens/Screens.h>
 #include <EconomyTool/Ui/EconomyFiles.h>
+#include <EconomyTool/Ui/ScenarioFiles.h>
 #include <EconomyTool/Ui/ThresholdPlot.h>
 #include <EconomyTool/Ui/ResourcePicker.h>
 #include <EconomyEditor/Editor.h>
+#include <GE/Economy/GeneratorMarshaller.h>
 
 #include <DesignPatterns/ServiceLocator.h>
 #include <Platform/Platform.h>
@@ -16,6 +18,7 @@
 #include <map>
 #include <optional>
 #include <stdexcept>
+#include <sstream>
 #include <string>
 #include <utility>
 #include <vector>
@@ -52,12 +55,12 @@ namespace {
 	};
 	struct Workspace {
 		EconomyFiles Files{ServiceLocator::Get().GetRequired<Platform>().GetRootPath() / "EconomyTool" / "economies"};
+		ScenarioFiles Scenarios{ServiceLocator::Get().GetRequired<Platform>().GetRootPath() / "EconomyTool" / "economies"};
 		EconomyEditor::Editor Editor{Economy{.Name = "Untitled"}};
 		std::map<size_t, EconomyEntry> Saved;
 		std::vector<GeneratorEdit> Edits;
 		std::optional<size_t> CurrentId;
 		std::optional<size_t> Selected;
-		std::optional<size_t> PendingLoad;
 		std::optional<AnchorDrag> Drag;
 		std::optional<AnchorDrag> CurveDrag;
 		std::string Error;
@@ -68,7 +71,14 @@ namespace {
 		bool ShowLists{true};
 		bool PendingNew{false};
 		bool PendingRemove{false};
+		bool PendingSaveConfirmation{false};
+		size_t PendingScenarioCount{};
 	};
+
+	Workspace& GetWorkspace() {
+		static Workspace state;
+		return state;
+	}
 
 	bool InputString(const char* label, std::string& value, ImGuiInputTextFlags flags = 0) {
 		std::vector<char> buffer(std::max(size_t{1024}, value.size() + 1), '\0');
@@ -106,15 +116,17 @@ namespace {
 		}
 	}
 
-	void Load(Workspace& state, size_t id) {
+	bool Load(Workspace& state, size_t id) {
 		try {
 			auto economy = state.Files.Load(id);
 			state.Editor.Reset(std::move(economy));
 			state.CurrentId = id;
 			ResetEdits(state);
 			state.Error.clear();
+			return true;
 		} catch(const std::exception& e) {
 			state.Error = e.what();
+			return false;
 		}
 	}
 
@@ -145,13 +157,43 @@ namespace {
 				throw std::runtime_error("No economy IDs are available.");
 			}
 			auto id = state.CurrentId.value_or(state.Saved.empty() ? 1 : state.Saved.rbegin()->first + 1);
-			state.Files.Save(id, state.Editor.GetEconomy(), state.CurrentId.has_value());
+			auto outcome = state.Files.Save(id, state.Editor.GetEconomy(), state.CurrentId.has_value());
+			if(!outcome.Committed) throw std::runtime_error("Economy save did not commit.");
 			state.CurrentId = id;
-			state.Saved[id] = EconomyEntry{.Name = state.Editor.GetEconomy().Name};
 			state.Editor.MarkSaved();
-			state.Error.clear();
+			Refresh(state);
+			Screens::Simulation::EconomySaved(id);
+			if(!outcome.Warning.empty()) {
+				if(!state.Error.empty()) outcome.Warning += "; " + state.Error;
+				state.Error = std::move(outcome.Warning);
+			}
 		} catch(const std::exception& e) {
 			state.Error = e.what();
+		}
+	}
+
+	void RequestSave(Workspace& state) {
+		try {
+			if(state.CurrentId) {
+				std::ostringstream edited, saved;
+				GE::SerializeGenerators(state.Editor.GetEconomy(), edited);
+				bool changed = true;
+				try {
+					GE::SerializeGenerators(state.Files.Load(*state.CurrentId), saved);
+					changed = edited.str() != saved.str();
+				} catch(const std::exception&) {}
+				if(changed) {
+					auto scenarios = state.Scenarios.ListScenarios(*state.CurrentId);
+					if(!scenarios.empty()) {
+						state.PendingScenarioCount = scenarios.size();
+						state.PendingSaveConfirmation = true;
+						return;
+					}
+				}
+			}
+			Save(state);
+		} catch(const std::exception& error) {
+			state.Error = error.what();
 		}
 	}
 
@@ -474,24 +516,31 @@ namespace {
 	void RenderWorkspace(Workspace& state) {
 		ImGui::TextUnformatted("Economies");
 		ImGui::Separator();
+		if(!state.CurrentId) ImGui::TextDisabled("New economy draft");
 		auto economyName = state.Editor.GetEconomy().Name;
 		if(InputString("Economy name", economyName)) Apply(state, state.Editor.SetEconomyName(std::move(economyName)));
 		if(HasChanges(state)) { ImGui::SameLine(); ImGui::TextUnformatted("(unsaved)"); }
 		if(ImGui::Button("New")) {
 			state.PendingNew = true;
-			state.PendingLoad.reset();
 			if(HasChanges(state)) ImGui::OpenPopup("Discard changes?");
 			else { state.Editor.Reset(Economy{.Name = "Untitled"}); state.CurrentId.reset(); ResetEdits(state); state.PendingNew = false; }
 		}
 		ImGui::SameLine();
 		ImGui::BeginDisabled(HasInvalidCurves(state) || HasPendingNames(state));
-		if(ImGui::Button("Save")) Save(state);
+		if(ImGui::Button("Save")) RequestSave(state);
+		ImGui::EndDisabled();
+		ImGui::SameLine();
+		auto selectedEconomy = Screens::Simulation::SelectedEconomy();
+		ImGui::BeginDisabled(!HasChanges(state) && (state.CurrentId || !selectedEconomy));
+		if(ImGui::Button("Discard changes")) {
+			if(selectedEconomy) Load(state, *selectedEconomy);
+			else { state.Editor.Reset(Economy{.Name = "Untitled"}); state.CurrentId.reset(); ResetEdits(state); }
+		}
 		ImGui::EndDisabled();
 		if(HasInvalidCurves(state)) ImGui::TextWrapped("Fix invalid curves before saving.");
 		if(HasPendingNames(state)) ImGui::TextWrapped("Finish editing the name before saving.");
 		if(!state.Error.empty()) ImGui::TextWrapped("%s", state.Error.c_str());
 		if(ImGui::Button(state.ShowLists ? "Hide lists" : "Show lists")) state.ShowLists = !state.ShowLists;
-		bool confirmLoad = false;
 
 		if(ImGui::BeginTable("GeneratorWorkspace", state.ShowLists ? 2 : 1, ImGuiTableFlags_Resizable | ImGuiTableFlags_BordersInnerV)) {
 			if(state.ShowLists) ImGui::TableSetupColumn("Lists", ImGuiTableColumnFlags_WidthFixed, 220.0f);
@@ -499,18 +548,6 @@ namespace {
 			if(state.ShowLists) {
 				ImGui::TableNextColumn();
 				if(ImGui::BeginChild("Lists")) {
-					ImGui::SeparatorText("Saved economies");
-					if(ImGui::Button("Refresh")) Refresh(state);
-					for(const auto& [id, entry] : state.Saved) {
-						ImGui::PushID(std::to_string(id).c_str());
-						auto name = entry.Error.empty() ? (entry.Name.empty() ? "(Unnamed)" : entry.Name) : "(Unreadable)";
-						if(ImGui::Selectable(name.c_str(), state.CurrentId == id)) {
-							if(HasChanges(state)) { state.PendingLoad = id; state.PendingNew = false; confirmLoad = true; }
-							else Load(state, id);
-						}
-						if(!entry.Error.empty()) ImGui::TextWrapped("%s", entry.Error.c_str());
-						ImGui::PopID();
-					}
 					ImGui::SeparatorText("Generators");
 					if(ImGui::Button("Add generator")) {
 						size_t suffix = 1;
@@ -545,8 +582,22 @@ namespace {
 			ImGui::EndChild();
 			ImGui::EndTable();
 		}
-		if(confirmLoad) ImGui::OpenPopup("Discard changes?");
+		if(state.PendingSaveConfirmation) ImGui::OpenPopup("Delete saved scenarios?");
 		if(state.PendingRemove) { ImGui::OpenPopup("Remove generator?"); state.PendingRemove = false; }
+		if(ImGui::BeginPopupModal("Delete saved scenarios?", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+			ImGui::Text("Saving this changed economy will delete %zu saved scenario%s and their runs.", state.PendingScenarioCount, state.PendingScenarioCount == 1 ? "" : "s");
+			if(ImGui::Button("Save and delete scenarios")) {
+				state.PendingSaveConfirmation = false;
+				Save(state);
+				ImGui::CloseCurrentPopup();
+			}
+			ImGui::SameLine();
+			if(ImGui::Button("Cancel")) {
+				state.PendingSaveConfirmation = false;
+				ImGui::CloseCurrentPopup();
+			}
+			ImGui::EndPopup();
+		}
 		if(ImGui::BeginPopupModal("Remove generator?", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
 			ImGui::TextUnformatted("Remove the selected generator?");
 			if(ImGui::Button("Remove")) {
@@ -564,21 +615,24 @@ namespace {
 			ImGui::TextUnformatted("Discard unsaved changes?");
 			if(ImGui::Button("Discard")) {
 				if(state.PendingNew) { state.Editor.Reset(Economy{.Name = "Untitled"}); state.CurrentId.reset(); ResetEdits(state); }
-				else if(state.PendingLoad) Load(state, *state.PendingLoad);
 				state.PendingNew = false;
-				state.PendingLoad.reset();
 				ImGui::CloseCurrentPopup();
 			}
 			ImGui::SameLine();
-			if(ImGui::Button("Cancel")) { state.PendingNew = false; state.PendingLoad.reset(); ImGui::CloseCurrentPopup(); }
+			if(ImGui::Button("Cancel")) { state.PendingNew = false; ImGui::CloseCurrentPopup(); }
 			ImGui::EndPopup();
 		}
 	}
 }
 
 namespace EconomyTool::Ui::Screens::Generators {
+	bool HasUnsavedChanges() { return HasChanges(GetWorkspace()); }
+	bool SelectEconomy(size_t id) {
+		auto& state = GetWorkspace();
+		return state.CurrentId == id || Load(state, id);
+	}
 	void Render() {
-		static Workspace state;
+		auto& state = GetWorkspace();
 		static bool initialized = false;
 		if(!initialized) { Refresh(state); initialized = true; }
 		RenderWorkspace(state);

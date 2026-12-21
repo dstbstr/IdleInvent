@@ -9,6 +9,7 @@ add_executable(${PROJECT_NAME})
 target_link_libraries(${PROJECT_NAME} PRIVATE
 	EconomyEditor
 	EconomyLib
+	nlohmann_json::nlohmann_json
 	Engine
 	IdlePlatform
 	IdleUi
@@ -16,6 +17,9 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
 	dwmapi
 )
 target_include_directories(${PROJECT_NAME} PRIVATE inc ../../../Resources/EconomyTool)
+if(MSVC)
+	target_compile_options(${PROJECT_NAME} PRIVATE /EHsc)
+endif()
 enable_project_clang_tidy(${PROJECT_NAME})
 
 target_sources(${PROJECT_NAME} PRIVATE
@@ -23,6 +27,7 @@ target_sources(${PROJECT_NAME} PRIVATE
 	src/Main.cpp
 	src/Ui/Ui.cpp
 	src/Ui/EconomyFiles.cpp
+	src/Ui/ScenarioFiles.cpp
 	src/Ui/ThresholdPlot.cpp
 	src/Ui/SimulationRun.cpp
 	src/Ui/ResourcePicker.cpp

@@ -8,7 +8,9 @@ namespace {
 
 	constexpr std::array Definitions{
 		::Ui::ScreenDefinition<Screen>{.Id = Screen::Economies, .Render = Screens::Generators::Render},
-		::Ui::ScreenDefinition<Screen>{.Id = Screen::Simulation, .Render = Screens::Simulation::Render}
+		::Ui::ScreenDefinition<Screen>{.Id = Screen::Scenarios, .Render = Screens::Simulation::RenderScenarios},
+		::Ui::ScreenDefinition<Screen>{.Id = Screen::Run, .Render = Screens::Simulation::RenderRun},
+		::Ui::ScreenDefinition<Screen>{.Id = Screen::Results, .Render = Screens::Simulation::RenderResults}
 	};
 	::Ui::ScreenManager<Screen> Manager{Definitions};
 }
@@ -20,7 +22,7 @@ namespace EconomyTool::Ui::Screens {
 	}
 
 	void Render() { Manager.Render(); }
-	void ShutDown() { Manager.ShutDown(); }
+	void ShutDown() { Simulation::ShutDown(); Manager.ShutDown(); }
 	void SetActive(Screen screen) { Manager.SetActiveScreen(screen); }
 	Screen GetActive() { return Manager.GetActiveScreen(); }
 }

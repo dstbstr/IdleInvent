@@ -1,0 +1,321 @@
+#include <EconomyTool/Ui/EconomyFiles.h>
+#include <EconomyTool/Ui/ScenarioFiles.h>
+
+#include <gtest/gtest.h>
+#include <nlohmann/json.hpp>
+
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <Windows.h>
+
+#include <filesystem>
+#include <fstream>
+#include <limits>
+#include <string>
+#include <utility>
+
+namespace fs = std::filesystem;
+using namespace EconomyTool::Ui;
+
+namespace {
+	class ScenarioFilesTest : public ::testing::Test {
+	protected:
+		void SetUp() override {
+			auto name = std::string("EconomyToolScenarioTest_") + std::to_string(GetCurrentProcessId()) + "_" + ::testing::UnitTest::GetInstance()->current_test_info()->name();
+			auto directory = fs::temp_directory_path() / name;
+			ASSERT_TRUE(fs::create_directory(directory));
+			Root = std::move(directory);
+		}
+
+		void TearDown() override {
+			if(Root.empty()) return;
+			std::error_code error;
+			fs::remove_all(Root, error);
+			EXPECT_FALSE(error) << error.message();
+		}
+
+		GE::Economy Farm() {
+			return {.Name = "Example", .Generators = {{.Name = "Farm", .OutputResource = "food", .Income = GE::Curve{"x"},
+				.Costs = {{"food", GE::Curve{"2 + x"}}}, .TimePerIncome = OneSecond}}};
+		}
+
+		Scenario MakeScenario() {
+			SimulationInputs inputs{.Goal = GE::SimulationGoal::ResourceBalance, .TimeLimitSeconds = 5,
+				.Generators = {{.Count = 1}}, .Targets = {{"food", 3}}};
+			return {"Starter", Farm(), inputs};
+		}
+
+		SimulationRun MakeRun(const Scenario& scenario) {
+			auto inputs = scenario.Inputs;
+			inputs.Strategy = GE::StrategyKind::Random;
+			inputs.Seed = 42;
+			inputs.LookaheadDepth = 2;
+			auto result = RunSimulation(scenario.Economy, inputs);
+			if(!result) throw std::runtime_error(result.error());
+			return *result;
+		}
+
+		fs::path Root;
+	};
+
+	TEST_F(ScenarioFilesTest, SavesIncompleteNamedDraftsWithoutRunnableInputs) {
+		ScenarioFiles files(Root);
+		Scenario draft{"Unconfigured draft", GE::Economy{.Name = "Empty economy"}, SimulationInputs{}};
+		auto id = files.CreateScenario(6, draft);
+		auto entries = files.ListScenarios(6);
+		ASSERT_TRUE(entries.at(id).Value) << entries.at(id).Error;
+		EXPECT_EQ(entries.at(id).Value->Name, draft.Name);
+		EXPECT_TRUE(entries.at(id).Value->Economy.Generators.empty());
+		EXPECT_TRUE(entries.at(id).Value->Inputs.Targets.empty());
+		EXPECT_TRUE(entries.at(id).Value->Inputs.Generators.empty());
+		draft.Name = "Still a draft";
+		auto outcome = files.SaveScenario(6, id, draft);
+		EXPECT_TRUE(outcome.Committed);
+		EXPECT_TRUE(outcome.Warning.empty());
+		EXPECT_EQ(files.ListScenarios(6).at(id).Value->Name, draft.Name);
+	}
+
+	TEST_F(ScenarioFilesTest, RejectsStructurallyInvalidScenarioSnapshotsButAcceptsDrafts) {
+		ScenarioFiles files(Root);
+		auto scenario = MakeScenario();
+		auto id = files.CreateScenario(8, scenario);
+		auto path = Root / "8" / std::to_string(id) / "scenario.json";
+		nlohmann::json original;
+		{
+			std::ifstream input(path);
+			input >> original;
+		}
+		auto expectInvalid = [&](nlohmann::json malformed) {
+			std::ofstream(path, std::ios::trunc) << malformed.dump(2);
+			auto entries = files.ListScenarios(8);
+			ASSERT_FALSE(entries.at(id).Value);
+			EXPECT_FALSE(entries.at(id).Error.empty());
+		};
+		auto objectGenerators = original;
+		objectGenerators["economy"]["generators"] = nlohmann::json::object();
+		expectInvalid(std::move(objectGenerators));
+		auto objectInputs = original;
+		objectInputs["inputs"]["generators"] = nlohmann::json::object();
+		expectInvalid(std::move(objectInputs));
+		auto arrayTargets = original;
+		arrayTargets["inputs"]["targets"] = nlohmann::json::array();
+		expectInvalid(std::move(arrayTargets));
+		auto wrongInputCount = original;
+		wrongInputCount["inputs"]["generators"].clear();
+		expectInvalid(std::move(wrongInputCount));
+		std::ofstream(path, std::ios::trunc) << original.dump(2);
+		ASSERT_TRUE(files.ListScenarios(8).at(id).Value);
+
+		auto draft = Scenario{"Draft", GE::Economy{.Name = "Empty"}, SimulationInputs{}};
+		auto draftId = files.CreateScenario(8, draft);
+		EXPECT_TRUE(files.ListScenarios(8).at(draftId).Value);
+	}
+
+	TEST_F(ScenarioFilesTest, RoundTripsFullRunSnapshotAndMetadata) {
+		ScenarioFiles files(Root);
+		auto scenario = MakeScenario();
+		auto scenarioId = files.CreateScenario(7, scenario);
+		auto run = MakeRun(scenario);
+		run.Selected = false;
+		run.HillClimb = HillClimbStats{17, 3, true, {4, 9}};
+		auto runId = files.SaveRun(7, scenarioId, run);
+		auto cancelled = run;
+		cancelled.Result.Stop = GE::SimulationStop::Cancelled;
+		EXPECT_THROW(files.SaveRun(7, scenarioId, cancelled), std::invalid_argument);
+		EXPECT_EQ(scenarioId, 1);
+		EXPECT_EQ(runId, 1);
+
+		auto scenarios = files.ListScenarios(7);
+		ASSERT_TRUE(scenarios.at(scenarioId).Value);
+		EXPECT_EQ(scenarios.at(scenarioId).Value->Name, scenario.Name);
+		EXPECT_EQ(scenarios.at(scenarioId).Value->Economy.Generators[0].Income.GetExpression(), "x");
+		EXPECT_EQ(scenarios.at(scenarioId).Value->Inputs.Targets.at("food"), 3);
+
+		auto runs = files.ListRuns(7, scenarioId);
+		ASSERT_TRUE(runs.at(runId).Value) << runs.at(runId).Error;
+		const auto& loaded = *runs.at(runId).Value;
+		EXPECT_EQ(loaded.Economy.Name, run.Economy.Name);
+		EXPECT_EQ(loaded.Inputs.Strategy, GE::StrategyKind::Random);
+		EXPECT_EQ(loaded.Inputs.Seed, 42);
+		EXPECT_EQ(loaded.Inputs.LookaheadDepth, 2);
+		EXPECT_EQ(loaded.Options.Targets, run.Options.Targets);
+		EXPECT_EQ(loaded.Result.Stop, run.Result.Stop);
+		EXPECT_EQ(loaded.Result.Elapsed, run.Result.Elapsed);
+		EXPECT_EQ(loaded.Result.Events, run.Result.Events);
+		EXPECT_EQ(loaded.Result.Actions.size(), run.Result.Actions.size());
+		ASSERT_EQ(loaded.Result.Samples.size(), run.Result.Samples.size());
+		EXPECT_EQ(loaded.Result.Samples.back().Resources.at("food").Balance, run.Result.Samples.back().Resources.at("food").Balance);
+		EXPECT_EQ(loaded.Result.FinalState.Generators[0].Count, run.Result.FinalState.Generators[0].Count);
+		ASSERT_TRUE(loaded.HillClimb);
+		EXPECT_EQ(loaded.HillClimb->Evaluations, 17);
+		EXPECT_EQ(loaded.HillClimb->Execution.BatchSize, 9);
+		EXPECT_FALSE(loaded.Selected);
+		EXPECT_EQ(loaded.ProcessingTime, run.ProcessingTime);
+	}
+
+	TEST_F(ScenarioFilesTest, ReloadedRunsCanBeOptimizedAndSaved) {
+		auto scenario = MakeScenario();
+		size_t scenarioId{};
+		{
+			ScenarioFiles files(Root);
+			scenarioId = files.CreateScenario(1, scenario);
+			files.SaveRun(1, scenarioId, MakeRun(scenario));
+		}
+		ScenarioFiles reopened(Root);
+		auto runs = reopened.ListRuns(1, scenarioId);
+		ASSERT_TRUE(runs.at(1).Value) << runs.at(1).Error;
+		BackgroundSimulation worker;
+		worker.StartHillClimb(*runs.at(1).Value);
+		std::optional<BackgroundSimulationResult> completed;
+		auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds{10};
+		while(!(completed = worker.Poll()) && std::chrono::steady_clock::now() < deadline) std::this_thread::yield();
+		ASSERT_TRUE(completed);
+		ASSERT_TRUE(*completed) << completed->error();
+		ASSERT_TRUE(**completed);
+		ASSERT_TRUE((**completed)->HillClimb);
+		auto id = reopened.SaveRun(1, scenarioId, ***completed);
+		auto reloaded = ScenarioFiles(Root).ListRuns(1, scenarioId);
+		ASSERT_TRUE(reloaded.at(id).Value) << reloaded.at(id).Error;
+		EXPECT_TRUE(reloaded.at(id).Value->HillClimb);
+	}
+
+	TEST_F(ScenarioFilesTest, ReportsMalformedScenariosAndRunsAndRejectsMismatchedResults) {
+		ScenarioFiles files(Root);
+		auto scenario = MakeScenario();
+		auto scenarioId = files.CreateScenario(1, scenario);
+		auto run = MakeRun(scenario);
+		auto runId = files.SaveRun(1, scenarioId, run);
+		auto runPath = Root / "1" / "1" / "runs" / ("run_" + std::to_string(runId) + ".json");
+		nlohmann::json original;
+		{
+			std::ifstream input(runPath);
+			input >> original;
+		}
+		auto expectInvalid = [&](nlohmann::json corrupted) {
+			std::ofstream(runPath, std::ios::trunc) << corrupted.dump(2);
+			auto runs = files.ListRuns(1, scenarioId);
+			ASSERT_FALSE(runs.at(runId).Value);
+			EXPECT_FALSE(runs.at(runId).Error.empty());
+		};
+		auto badOptions = original;
+		badOptions["options"]["targets"]["food"] = 4;
+		expectInvalid(std::move(badOptions));
+		auto badActions = original;
+		badActions["result"]["actions"].push_back({{"generatorIndex", 999}, {"elapsedMilliseconds", 0}});
+		expectInvalid(std::move(badActions));
+		auto badFinalCount = original;
+		badFinalCount["result"]["finalGenerators"][0]["count"] = badFinalCount["result"]["finalGenerators"][0]["count"].get<size_t>() + 1;
+		expectInvalid(std::move(badFinalCount));
+		auto badSampleKeys = original;
+		badSampleKeys["result"]["samples"][0]["resources"].erase("food");
+		expectInvalid(std::move(badSampleKeys));
+		std::ofstream(runPath, std::ios::trunc) << "{ malformed";
+		auto malformedRuns = files.ListRuns(1, scenarioId);
+		ASSERT_FALSE(malformedRuns.at(runId).Value);
+		EXPECT_FALSE(malformedRuns.at(runId).Error.empty());
+
+		fs::create_directories(Root / "1" / "2");
+		std::ofstream(Root / "1" / "2" / "scenario.json") << "{ malformed";
+		auto scenarios = files.ListScenarios(1);
+		ASSERT_TRUE(scenarios.contains(2));
+		EXPECT_FALSE(scenarios.at(2).Value);
+		EXPECT_FALSE(scenarios.at(2).Error.empty());
+
+		auto mismatched = MakeRun(scenario);
+		mismatched.Economy.Name = "Different";
+		EXPECT_THROW(files.SaveRun(1, scenarioId, mismatched), std::invalid_argument);
+	}
+
+	TEST_F(ScenarioFilesTest, InvalidatesRunsOnlyWhenScenarioSettingsOrEconomyChange) {
+		ScenarioFiles files(Root);
+		auto scenario = MakeScenario();
+		auto scenarioId = files.CreateScenario(2, scenario);
+		files.SaveRun(2, scenarioId, MakeRun(scenario));
+
+		auto nameOnly = scenario;
+		nameOnly.Name = "Renamed";
+		auto nameOnlyResult = files.SaveScenario(2, scenarioId, nameOnly);
+		EXPECT_TRUE(nameOnlyResult.Committed);
+		EXPECT_TRUE(nameOnlyResult.Warning.empty());
+		ASSERT_EQ(files.ListRuns(2, scenarioId).size(), 1);
+
+		auto runSpecific = nameOnly;
+		runSpecific.Inputs.Strategy = GE::StrategyKind::Lookahead;
+		runSpecific.Inputs.Seed = 8;
+		runSpecific.Inputs.LookaheadDepth = 3;
+		files.SaveScenario(2, scenarioId, runSpecific);
+		ASSERT_EQ(files.ListRuns(2, scenarioId).size(), 1);
+
+		auto invalid = runSpecific;
+		invalid.Inputs.TimeLimitSeconds = std::numeric_limits<double>::quiet_NaN();
+		EXPECT_THROW(files.SaveScenario(2, scenarioId, invalid), std::exception);
+		EXPECT_EQ(files.ListScenarios(2).at(scenarioId).Value->Inputs.TimeLimitSeconds, runSpecific.Inputs.TimeLimitSeconds);
+		EXPECT_EQ(files.ListRuns(2, scenarioId).size(), 1);
+
+		auto settingsChanged = runSpecific;
+		++settingsChanged.Inputs.MaxActions;
+		auto temporary = Root / "2" / std::to_string(scenarioId) / "scenario.json.tmp";
+		std::ofstream(temporary) << "keep";
+		EXPECT_THROW(files.SaveScenario(2, scenarioId, settingsChanged), std::runtime_error);
+		EXPECT_EQ(files.ListScenarios(2).at(scenarioId).Value->Inputs.MaxActions, runSpecific.Inputs.MaxActions);
+		EXPECT_EQ(files.ListRuns(2, scenarioId).size(), 1);
+		{
+			std::ifstream temporaryInput(temporary);
+			std::string temporaryContents;
+			temporaryInput >> temporaryContents;
+			EXPECT_EQ(temporaryContents, "keep");
+		}
+		fs::remove(temporary);
+
+		files.SaveScenario(2, scenarioId, settingsChanged);
+		EXPECT_TRUE(files.ListRuns(2, scenarioId).empty());
+
+		files.SaveRun(2, scenarioId, MakeRun(settingsChanged));
+		auto economyChanged = settingsChanged;
+		economyChanged.Economy.Name = "Changed economy";
+		files.SaveScenario(2, scenarioId, economyChanged);
+		EXPECT_TRUE(files.ListRuns(2, scenarioId).empty());
+	}
+
+	TEST_F(ScenarioFilesTest, DeletesRunsAndScenariosAndSurfacesMissingDeletes) {
+		ScenarioFiles files(Root);
+		auto scenarioId = files.CreateScenario(3, MakeScenario());
+		auto runId = files.SaveRun(3, scenarioId, MakeRun(MakeScenario()));
+		files.DeleteRun(3, scenarioId, runId);
+		EXPECT_TRUE(files.ListRuns(3, scenarioId).empty());
+		EXPECT_THROW(files.DeleteRun(3, scenarioId, runId), std::runtime_error);
+		files.SaveRun(3, scenarioId, MakeRun(MakeScenario()));
+		files.DeleteScenario(3, scenarioId);
+		EXPECT_FALSE(fs::exists(Root / "3" / std::to_string(scenarioId)));
+		EXPECT_TRUE(files.ListScenarios(3).empty());
+		EXPECT_THROW(files.DeleteScenario(3, scenarioId), std::runtime_error);
+	}
+
+	TEST_F(ScenarioFilesTest, EconomyOverwriteInvalidatesScenariosOnlyForActualChanges) {
+		EconomyFiles economies(Root);
+		ScenarioFiles scenarios(Root);
+		auto scenario = MakeScenario();
+		economies.Save(4, scenario.Economy, false);
+		auto scenarioId = scenarios.CreateScenario(4, scenario);
+		scenarios.SaveRun(4, scenarioId, MakeRun(scenario));
+
+		auto unchangedResult = economies.Save(4, scenario.Economy, true);
+		EXPECT_TRUE(unchangedResult.Committed);
+		EXPECT_TRUE(unchangedResult.Warning.empty());
+		ASSERT_EQ(scenarios.ListScenarios(4).size(), 1);
+		ASSERT_EQ(scenarios.ListRuns(4, scenarioId).size(), 1);
+
+		std::ofstream(Root / "economy_4.txt.tmp") << "occupied";
+		auto changed = scenario.Economy;
+		changed.Name = "Updated";
+		EXPECT_THROW(economies.Save(4, changed, true), std::runtime_error);
+		EXPECT_EQ(economies.Load(4).Name, scenario.Economy.Name);
+		EXPECT_EQ(scenarios.ListScenarios(4).size(), 1);
+		fs::remove(Root / "economy_4.txt.tmp");
+
+		auto changedResult = economies.Save(4, changed, true);
+		EXPECT_TRUE(changedResult.Committed);
+		EXPECT_TRUE(changedResult.Warning.empty());
+		EXPECT_TRUE(scenarios.ListScenarios(4).empty());
+	}
+}

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <EconomyTool/Ui/SaveOutcome.h>
 #include <GE/Economy/Economy.h>
 
 #include <cstddef>
@@ -18,7 +19,7 @@ namespace EconomyTool::Ui {
 		explicit EconomyFiles(std::filesystem::path directory);
 		std::map<size_t, EconomyEntry> List() const;
 		GE::Economy Load(size_t id) const;
-		void Save(size_t id, const GE::Economy& economy, bool overwrite) const;
+		SaveOutcome Save(size_t id, const GE::Economy& economy, bool overwrite) const;
 
 	private:
 		std::filesystem::path Path(size_t id) const;

@@ -1,4 +1,5 @@
 #include <GE/Simulation/EventSimulation.h>
+#include <GE/Simulation/IStrategy.h>
 #include <gtest/gtest.h>
 
 namespace {
@@ -95,10 +96,10 @@ namespace {
 	TEST(EventSimulationTest, StrategyKeepsItsChoiceUntilAffordable) {
 		struct ChooseFarm : SimulationStrategy {
 			size_t Calls = 0;
-			std::optional<size_t> Choose(std::span<const PurchaseCandidate> candidates) override {
+			std::expected<std::optional<size_t>, std::string> Choose(const EventStrategyContext&, std::span<const PurchaseCandidate> candidates) override {
 				++Calls;
-				for(const auto& candidate : candidates) if(candidate.GeneratorIndex == 0) return 0;
-				return std::nullopt;
+				for(const auto& candidate : candidates) if(candidate.GeneratorIndex == 0) return std::optional<size_t>{0};
+				return std::optional<size_t>{};
 			}
 		} strategy;
 		auto economy = Example();
@@ -111,6 +112,208 @@ namespace {
 		ASSERT_EQ(result->Actions.size(), 1);
 		EXPECT_EQ(result->Actions[0].GeneratorIndex, 0);
 		EXPECT_EQ(result->Actions[0].Elapsed, OneSecond * 3);
+		EXPECT_EQ(strategy.Calls, 2);
+	}
+
+	TEST(EventSimulationTest, LookaheadDepthCanInvestInAnIntermediateResource) {
+		Economy economy{.Generators = {
+			{.Name = "Farm", .OutputResource = "food", .Income = Curve{"x"}, .Costs = {{"crystal", Curve{"1"}}}},
+			{.Name = "Forest", .OutputResource = "wood", .Income = Curve{"x"}, .Costs = {{"food", Curve{"1"}}}},
+			{.Name = "Mine", .OutputResource = "gold", .Income = Curve{"x"}, .Costs = {{"wood", Curve{"1"}}}}
+		}};
+		SimulationState state{.Generators = {{1, ZeroTime}, {}, {}}};
+		SimulationOptions options{.Goal = SimulationGoal::TimeLimit, .TimeLimit = OneSecond * 5, .Targets = {{"gold", 0}}};
+		auto shallow = RunEventSimulation(economy, state, options, StrategyKind::Lookahead, 0, 1);
+		auto deep = RunEventSimulation(economy, state, options, StrategyKind::Lookahead, 0, 2);
+		ASSERT_TRUE(shallow) << shallow.error();
+		ASSERT_TRUE(deep) << deep.error();
+		ASSERT_FALSE(shallow->Actions.empty());
+		EXPECT_EQ(shallow->Actions[0].GeneratorIndex, 1);
+		ASSERT_GE(deep->Actions.size(), 2);
+		EXPECT_EQ(deep->Actions[0].GeneratorIndex, 1);
+		EXPECT_EQ(deep->Actions[1].GeneratorIndex, 2);
+		EXPECT_GT(deep->Samples.back().Resources.at("gold").Income, 0);
+		EXPECT_FALSE(RunEventSimulation(economy, state, options, StrategyKind::Lookahead, 0, 0));
+		EXPECT_FALSE(RunEventSimulation(economy, state, options, StrategyKind::Lookahead, 0, MaxLookaheadDepth + 1));
+	}
+
+	TEST(EventSimulationTest, LookaheadUsesSeedForTiedPurchases) {
+		Economy economy{.Generators = {
+			{.Name = "Farm", .OutputResource = "food", .Income = Curve{"x"}, .Costs = {{"crystal", Curve{"1"}}}},
+			{.Name = "Forest", .OutputResource = "wood", .Income = Curve{"x"}, .Costs = {{"food", Curve{"1"}}}},
+			{.Name = "Quarry", .OutputResource = "stone", .Income = Curve{"x"}, .Costs = {{"food", Curve{"1"}}}}
+		}};
+		SimulationState state{.Generators = {{1, ZeroTime}, {}, {}}};
+		SimulationOptions options{.TimeLimit = OneSecond * 3, .MaxActions = 1, .Targets = {{"gold", 0}}};
+		bool forest = false, quarry = false;
+		for(std::uint64_t seed = 0; seed < 16; ++seed) {
+			auto first = RunEventSimulation(economy, state, options, StrategyKind::Lookahead, seed, 1);
+			auto second = RunEventSimulation(economy, state, options, StrategyKind::Lookahead, seed, 1);
+			ASSERT_TRUE(first) << first.error();
+			ASSERT_TRUE(second) << second.error();
+			ASSERT_EQ(first->Actions.size(), 1);
+			ASSERT_EQ(second->Actions.size(), 1);
+			EXPECT_EQ(first->Actions[0].GeneratorIndex, second->Actions[0].GeneratorIndex);
+			forest |= first->Actions[0].GeneratorIndex == 1;
+			quarry |= first->Actions[0].GeneratorIndex == 2;
+		}
+		EXPECT_TRUE(forest);
+		EXPECT_TRUE(quarry);
+	}
+
+	TEST(EventSimulationTest, CancellationDiscardsResultsForEveryStrategy) {
+		auto economy = Example();
+		SimulationState state{.Generators = {{1, ZeroTime}, {}, {}}};
+		SimulationOptions options{.TimeLimit = OneSecond * 3, .Targets = {{"food", 0}}};
+		std::stop_source source;
+		source.request_stop();
+		for(auto kind : {StrategyKind::Greedy, StrategyKind::Random, StrategyKind::Lookahead}) {
+			auto result = RunEventSimulation(economy, state, options, kind, 42, 2, source.get_token());
+			ASSERT_TRUE(result) << result.error();
+			EXPECT_EQ(result->Stop, SimulationStop::Cancelled);
+			EXPECT_TRUE(result->Actions.empty());
+			EXPECT_TRUE(result->Samples.empty());
+			EXPECT_TRUE(result->FinalState.Generators.empty());
+		}
+	}
+
+	TEST(EventSimulationTest, StrategyReceivesCancellationToken) {
+		struct Cancel : SimulationStrategy {
+			std::stop_source& Source;
+			explicit Cancel(std::stop_source& source) : Source(source) {}
+			std::expected<std::optional<size_t>, std::string> Choose(const EventStrategyContext& context, std::span<const PurchaseCandidate>) override {
+				EXPECT_TRUE(context.StopToken.stop_possible());
+				Source.request_stop();
+				EXPECT_TRUE(context.StopToken.stop_requested());
+				return std::optional<size_t>{};
+			}
+		};
+		auto economy = Example();
+		SimulationState state{.Generators = {{1, ZeroTime}, {}, {}}};
+		SimulationOptions options{.TimeLimit = OneSecond * 3};
+		std::stop_source source;
+		Cancel strategy(source);
+		auto result = RunEventSimulation(economy, state, options, strategy, source.get_token());
+		ASSERT_TRUE(result) << result.error();
+		EXPECT_EQ(result->Stop, SimulationStop::Cancelled);
+		EXPECT_TRUE(result->Samples.empty());
+	}
+
+	TEST(EventSimulationTest, LookaheadCanStopAndHonorsProgressAndGoals) {
+		auto economy = Example();
+		economy.Generators.resize(1);
+		economy.Generators[0].Costs["food"] = Curve{"1"};
+		SimulationState state{.Generators = {{1, BaseTime{500}}}};
+		SimulationOptions options{.Goal = SimulationGoal::ResourceBalance, .Resource = "food", .Target = 1, .TimeLimit = OneSecond * 3};
+		auto result = RunEventSimulation(economy, state, options, StrategyKind::Lookahead, 0, 2);
+		ASSERT_TRUE(result) << result.error();
+		EXPECT_TRUE(result->Actions.empty());
+		EXPECT_EQ(result->Stop, SimulationStop::ObjectiveReached);
+		EXPECT_EQ(result->Elapsed, BaseTime{500});
+	}
+
+	TEST(EventSimulationTest, LookaheadStopsWhenBuyingReducesProgress) {
+		auto economy = Example();
+		economy.Generators.resize(1);
+		economy.Generators[0].Costs["food"] = Curve{"10"};
+		SimulationState state{.Generators = {{1, ZeroTime}}};
+		state.Resources.AddBalance("food", 10);
+		SimulationOptions options{.Goal = SimulationGoal::ResourceBalance, .Resource = "food", .Target = 100, .TimeLimit = OneSecond * 3};
+		auto result = RunEventSimulation(economy, state, options, StrategyKind::Lookahead, 0, 1);
+		ASSERT_TRUE(result) << result.error();
+		EXPECT_TRUE(result->Actions.empty());
+		EXPECT_EQ(result->FinalState.Resources.GetBalance("food"), 13);
+	}
+
+	TEST(EventSimulationTest, LookaheadChoosesSlowerHigherIncomePurchase) {
+		Economy economy{.Generators = {
+			{.Name = "Farm", .OutputResource = "food", .Income = Curve{"x"}, .Costs = {{"food", Curve{"1"}}}},
+			{.Name = "Mill", .OutputResource = "food", .Income = Curve{"10 * x"}, .Costs = {{"food", Curve{"2"}}}}
+		}};
+		SimulationState state{.Generators = {{1, BaseTime{500}}, {}}};
+		SimulationOptions options{.TimeLimit = OneSecond * 3, .Targets = {{"food", 0}}};
+		auto result = RunEventSimulation(economy, state, options, StrategyKind::Lookahead, 0, 1);
+		ASSERT_TRUE(result) << result.error();
+		ASSERT_FALSE(result->Actions.empty());
+		EXPECT_EQ(result->Actions[0].GeneratorIndex, 1);
+		EXPECT_EQ(result->Actions[0].Elapsed, BaseTime{1500});
+	}
+
+	TEST(EventSimulationTest, LookaheadRespectsEventAndActionLimits) {
+		auto economy = Example();
+		economy.Generators.resize(1);
+		economy.Generators[0].Costs["food"] = Curve{"1"};
+		SimulationState state{.Generators = {{1, ZeroTime}}};
+		SimulationOptions options{.TimeLimit = OneSecond * 3, .MaxActions = 1, .MaxEvents = 1, .Targets = {{"food", 0}}};
+		auto result = RunEventSimulation(economy, state, options, StrategyKind::Lookahead, 0, 2);
+		ASSERT_TRUE(result) << result.error();
+		EXPECT_EQ(result->Stop, SimulationStop::EventLimit);
+		EXPECT_EQ(result->Events, 1);
+		EXPECT_TRUE(result->Actions.empty());
+	}
+
+	TEST(EventSimulationTest, LookaheadReachesMultipleIncomeGoalsWithinActionBudget) {
+		auto economy = Example();
+		economy.Generators.resize(2);
+		economy.Generators[0].Costs["food"] = Curve{"1"};
+		economy.Generators[1].Costs = {{"food", Curve{"1"}}};
+		SimulationState state{.Generators = {{1, ZeroTime}, {0, ZeroTime}}};
+		SimulationOptions options{.Goal = SimulationGoal::ResourceIncome, .TimeLimit = OneSecond * 5,
+			.MaxActions = 1, .Targets = {{"food", 1}, {"wood", 0.5}, {"unused", 0}}};
+		auto result = RunEventSimulation(economy, state, options, StrategyKind::Lookahead, 0, 3);
+		ASSERT_TRUE(result) << result.error();
+		ASSERT_EQ(result->Actions.size(), 1);
+		EXPECT_EQ(result->Actions[0].GeneratorIndex, 1);
+		EXPECT_EQ(result->Elapsed, OneSecond);
+		EXPECT_EQ(result->Stop, SimulationStop::ObjectiveReached);
+	}
+
+	TEST(EventSimulationTest, LookaheadPropagatesInvalidHypotheticalProduction) {
+		auto economy = Example();
+		economy.Generators.resize(1);
+		economy.Generators[0].Costs["food"] = Curve{"0"};
+		economy.Generators[0].PayoutIntervalMultiplier.SetExpression("2 - x");
+		SimulationState state{.Generators = {{1, ZeroTime}}};
+		SimulationOptions options{.TimeLimit = OneSecond, .Targets = {{"food", 0}}};
+		auto result = RunEventSimulation(economy, state, options, StrategyKind::Lookahead, 0, 1);
+		ASSERT_FALSE(result);
+		EXPECT_NE(result.error().find("interval"), std::string::npos);
+	}
+
+	TEST(EventSimulationTest, StrategyFailuresAreReported) {
+		struct Failure : SimulationStrategy {
+			std::expected<std::optional<size_t>, std::string> Choose(const EventStrategyContext&, std::span<const PurchaseCandidate>) override {
+				return std::unexpected("test failure");
+			}
+		} strategy;
+		auto economy = Example();
+		SimulationState state{.Generators = {{1, ZeroTime}, {}, {}}};
+		SimulationOptions options{.TimeLimit = OneSecond};
+		auto result = RunEventSimulation(economy, state, options, strategy);
+		ASSERT_FALSE(result);
+		EXPECT_NE(result.error().find("test failure"), std::string::npos);
+	}
+
+	TEST(EventSimulationTest, StrategyReceivesCurrentContext) {
+		struct Inspect : SimulationStrategy {
+			size_t Calls{};
+			std::expected<std::optional<size_t>, std::string> Choose(const EventStrategyContext& context, std::span<const PurchaseCandidate> candidates) override {
+				if(Calls++ == 0) return std::optional<size_t>{candidates.front().GeneratorIndex};
+				EXPECT_EQ(context.Elapsed, OneSecond);
+				EXPECT_EQ(context.Actions, 1);
+				EXPECT_EQ(context.Events, 2);
+				EXPECT_EQ(context.State.Generators[0].Count, 2);
+				EXPECT_EQ(context.Options.TimeLimit, OneSecond * 3);
+				return std::optional<size_t>{};
+			}
+		} strategy;
+		auto economy = Example();
+		economy.Generators.resize(1);
+		economy.Generators[0].Costs["food"] = Curve{"1"};
+		SimulationState state{.Generators = {{1, ZeroTime}}};
+		SimulationOptions options{.TimeLimit = OneSecond * 3};
+		auto result = RunEventSimulation(economy, state, options, strategy);
+		ASSERT_TRUE(result) << result.error();
 		EXPECT_EQ(strategy.Calls, 2);
 	}
 

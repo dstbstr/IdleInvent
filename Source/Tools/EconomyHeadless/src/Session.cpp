@@ -48,7 +48,7 @@ namespace {
 		if(!value) return std::unexpected(value.error());
 		if(value->empty() || value->find('\0') != std::string::npos) return std::unexpected(std::string("Invalid path: ") + key);
 		try {
-			return EconomyHeadless::ResolvePath(fs::u8path(*value));
+			return EconomyHeadless::ResolvePath(fs::path(std::u8string(value->begin(), value->end())));
 		} catch(const fs::filesystem_error& error) {
 			return std::unexpected(std::string("Invalid path: ") + error.what());
 		}

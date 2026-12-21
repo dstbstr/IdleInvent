@@ -1,0 +1,534 @@
+#include <EconomyTool/Ui/ScenarioFiles.h>
+#include <nlohmann/json.hpp>
+
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <Windows.h>
+
+#include <charconv>
+#include <cmath>
+#include <fstream>
+#include <iterator>
+#include <limits>
+#include <set>
+#include <stdexcept>
+#include <string_view>
+#include <system_error>
+#include <utility>
+#include <vector>
+
+namespace fs = std::filesystem;
+using json = nlohmann::json;
+
+namespace EconomyTool::Ui {
+	namespace {
+		constexpr int FileVersion = 1;
+
+		void RequireObject(const json& value, std::string_view name) {
+			if(!value.is_object()) throw std::invalid_argument(std::string(name) + " must be a JSON object.");
+		}
+
+		void RequireArray(const json& value, std::string_view name) {
+			if(!value.is_array()) throw std::invalid_argument(std::string(name) + " must be a JSON array.");
+		}
+
+		json SerializeCurve(const GE::Curve& curve) {
+			json thresholds = json::array();
+			for(const auto& threshold : curve.Thresholds)
+				thresholds.push_back({{"index", threshold.Index}, {"multiplier", threshold.Multiplier}});
+			return {{"expression", curve.GetExpression()}, {"thresholds", std::move(thresholds)}};
+		}
+
+		GE::Curve DeserializeCurve(const json& value) {
+			RequireObject(value, "Curve");
+			RequireArray(value.at("thresholds"), "Curve thresholds");
+			GE::Curve curve(value.at("expression").get<std::string>());
+			for(const auto& threshold : value.at("thresholds")) {
+				RequireObject(threshold, "Curve threshold");
+				curve.Thresholds.push_back({threshold.at("index").get<s32>(), threshold.at("multiplier").get<double>()});
+			}
+			return curve;
+		}
+
+		json SerializeEconomy(const GE::Economy& economy) {
+			json generators = json::array();
+			for(const auto& generator : economy.Generators) {
+				json costs = json::object();
+				for(const auto& [resource, curve] : generator.Costs) costs[resource] = SerializeCurve(curve);
+				json thresholds = json::array();
+				for(const auto& threshold : generator.Thresholds)
+					thresholds.push_back({{"index", threshold.Index}, {"incomeMultiplier", threshold.IncomeMultiplier}, {"speedMultiplier", threshold.SpeedMultiplier}});
+				generators.push_back({
+					{"name", generator.Name}, {"outputResource", generator.OutputResource},
+					{"income", SerializeCurve(generator.Income)}, {"costs", std::move(costs)},
+					{"timePerIncome", generator.TimePerIncome.count()},
+					{"payoutIntervalMultiplier", SerializeCurve(generator.PayoutIntervalMultiplier)},
+					{"thresholds", std::move(thresholds)}});
+			}
+			return {{"name", economy.Name}, {"generators", std::move(generators)}};
+		}
+
+		GE::Economy DeserializeEconomy(const json& value) {
+			RequireObject(value, "Economy snapshot");
+			RequireArray(value.at("generators"), "Economy generators");
+			GE::Economy economy{.Name = value.at("name").get<std::string>()};
+			for(const auto& item : value.at("generators")) {
+				RequireObject(item, "Generator snapshot");
+				RequireObject(item.at("costs"), "Generator costs");
+				RequireArray(item.at("thresholds"), "Generator thresholds");
+				GE::Generator generator{
+					.Name = item.at("name").get<std::string>(),
+					.OutputResource = item.at("outputResource").get<std::string>(),
+					.Income = DeserializeCurve(item.at("income")),
+					.TimePerIncome = BaseTime{item.at("timePerIncome").get<BaseTime::rep>()},
+					.PayoutIntervalMultiplier = DeserializeCurve(item.at("payoutIntervalMultiplier"))};
+				for(auto it = item.at("costs").begin(); it != item.at("costs").end(); ++it)
+					generator.Costs.emplace(it.key(), DeserializeCurve(it.value()));
+				for(const auto& threshold : item.at("thresholds")) {
+					RequireObject(threshold, "Generator threshold");
+					generator.Thresholds.push_back({threshold.at("index").get<s32>(), threshold.at("incomeMultiplier").get<double>(), threshold.at("speedMultiplier").get<double>()});
+				}
+				economy.Generators.push_back(std::move(generator));
+			}
+			return economy;
+		}
+
+		std::string StrategyName(GE::StrategyKind strategy) {
+			switch(strategy) {
+				case GE::StrategyKind::Greedy: return "greedy";
+				case GE::StrategyKind::Random: return "random";
+				case GE::StrategyKind::Lookahead: return "lookahead";
+			}
+			throw std::invalid_argument("Unknown simulation strategy.");
+		}
+
+		GE::StrategyKind ParseStrategy(const std::string& value) {
+			if(value == "greedy") return GE::StrategyKind::Greedy;
+			if(value == "random") return GE::StrategyKind::Random;
+			if(value == "lookahead") return GE::StrategyKind::Lookahead;
+			throw std::invalid_argument("Unknown simulation strategy: " + value);
+		}
+
+		std::string GoalName(GE::SimulationGoal goal) {
+			switch(goal) {
+				case GE::SimulationGoal::TimeLimit: return "timeLimit";
+				case GE::SimulationGoal::ResourceBalance: return "resourceBalance";
+				case GE::SimulationGoal::ResourceIncome: return "resourceIncome";
+			}
+			throw std::invalid_argument("Unknown simulation goal.");
+		}
+
+		GE::SimulationGoal ParseGoal(const std::string& value) {
+			if(value == "timeLimit") return GE::SimulationGoal::TimeLimit;
+			if(value == "resourceBalance") return GE::SimulationGoal::ResourceBalance;
+			if(value == "resourceIncome") return GE::SimulationGoal::ResourceIncome;
+			throw std::invalid_argument("Unknown simulation goal: " + value);
+		}
+
+		std::string StopName(GE::SimulationStop stop) {
+			switch(stop) {
+				case GE::SimulationStop::ObjectiveReached: return "objectiveReached";
+				case GE::SimulationStop::TimeLimit: return "timeLimit";
+				case GE::SimulationStop::ActionLimit: return "actionLimit";
+				case GE::SimulationStop::EventLimit: return "eventLimit";
+				case GE::SimulationStop::Cancelled: return "cancelled";
+			}
+			throw std::invalid_argument("Unknown simulation stop reason.");
+		}
+
+		GE::SimulationStop ParseStop(const std::string& value) {
+			if(value == "objectiveReached") return GE::SimulationStop::ObjectiveReached;
+			if(value == "timeLimit") return GE::SimulationStop::TimeLimit;
+			if(value == "actionLimit") return GE::SimulationStop::ActionLimit;
+			if(value == "eventLimit") return GE::SimulationStop::EventLimit;
+			if(value == "cancelled") return GE::SimulationStop::Cancelled;
+			throw std::invalid_argument("Unknown simulation stop reason: " + value);
+		}
+
+		json SerializeInputs(const SimulationInputs& inputs) {
+			json generators = json::array();
+			for(const auto& generator : inputs.Generators)
+				generators.push_back({{"count", generator.Count}, {"payoutElapsedSeconds", generator.PayoutElapsedSeconds}});
+			return {{"goal", GoalName(inputs.Goal)}, {"timeLimitSeconds", inputs.TimeLimitSeconds},
+				{"strategy", StrategyName(inputs.Strategy)}, {"seed", inputs.Seed}, {"lookaheadDepth", inputs.LookaheadDepth},
+				{"maxActions", inputs.MaxActions}, {"maxEvents", inputs.MaxEvents}, {"balances", inputs.Balances},
+				{"generators", std::move(generators)}, {"targets", inputs.Targets}};
+		}
+
+		SimulationInputs DeserializeInputs(const json& value) {
+			RequireObject(value, "Scenario inputs");
+			RequireObject(value.at("balances"), "Starting balances");
+			RequireArray(value.at("generators"), "Starting generators");
+			RequireObject(value.at("targets"), "Scenario targets");
+			SimulationInputs inputs{
+				.Goal = ParseGoal(value.at("goal").get<std::string>()),
+				.TimeLimitSeconds = value.at("timeLimitSeconds").get<double>(),
+				.Strategy = ParseStrategy(value.at("strategy").get<std::string>()),
+				.Seed = value.at("seed").get<std::uint64_t>(),
+				.LookaheadDepth = value.at("lookaheadDepth").get<int>(),
+				.MaxActions = value.at("maxActions").get<int>(),
+				.MaxEvents = value.at("maxEvents").get<int>(),
+				.Balances = value.at("balances").get<std::map<std::string, double>>(),
+				.Targets = value.at("targets").get<std::map<std::string, double>>()};
+			for(const auto& generator : value.at("generators")) {
+				RequireObject(generator, "Starting generator input");
+				inputs.Generators.push_back({generator.at("count").get<int>(), generator.at("payoutElapsedSeconds").get<double>()});
+			}
+			return inputs;
+		}
+
+		json SerializeHillClimb(const std::optional<HillClimbStats>& stats) {
+			if(!stats) return nullptr;
+			return {{"evaluations", stats->Evaluations}, {"completedPasses", stats->CompletedPasses}, {"converged", stats->Converged},
+				{"workers", stats->Execution.Workers}, {"batchSize", stats->Execution.BatchSize}};
+		}
+
+		std::optional<HillClimbStats> DeserializeHillClimb(const json& value) {
+			if(value.is_null()) return std::nullopt;
+			return HillClimbStats{
+				value.at("evaluations").get<size_t>(), value.at("completedPasses").get<size_t>(), value.at("converged").get<bool>(),
+				{value.at("workers").get<size_t>(), value.at("batchSize").get<size_t>()}};
+		}
+
+		json SerializeWallet(const GE::Wallet& wallet) {
+			json result = json::object();
+			for(auto it = wallet.cbegin(); it != wallet.cend(); ++it) result[it->first] = it->second;
+			return result;
+		}
+
+		GE::Wallet DeserializeWallet(const json& value) {
+			GE::Wallet wallet;
+			for(auto it = value.begin(); it != value.end(); ++it) wallet.AddBalance(it.key(), it.value().get<double>());
+			return wallet;
+		}
+
+		json SerializeRun(const SimulationRun& run) {
+			json generatorStates = json::array();
+			for(const auto& generator : run.Result.FinalState.Generators)
+				generatorStates.push_back({{"count", generator.Count}, {"payoutElapsedMilliseconds", generator.PayoutElapsed.count()}});
+			json actions = json::array();
+			for(const auto& action : run.Result.Actions)
+				actions.push_back({{"generatorIndex", action.GeneratorIndex}, {"elapsedMilliseconds", action.Elapsed.count()}});
+			json samples = json::array();
+			for(const auto& sample : run.Result.Samples) {
+				json resources = json::object();
+				for(const auto& [name, resource] : sample.Resources)
+					resources[name] = {{"balance", resource.Balance}, {"income", resource.Income}};
+				samples.push_back({{"elapsedMilliseconds", sample.Elapsed.count()}, {"resourceBalance", sample.ResourceBalance},
+					{"resourceIncome", sample.ResourceIncome}, {"resources", std::move(resources)}});
+			}
+			return {{"version", FileVersion}, {"economy", SerializeEconomy(run.Economy)}, {"inputs", SerializeInputs(run.Inputs)},
+				{"options", {{"goal", GoalName(run.Options.Goal)}, {"resource", run.Options.Resource}, {"target", run.Options.Target},
+					{"timeLimitMilliseconds", run.Options.TimeLimit.count()}, {"maxActions", run.Options.MaxActions},
+					{"maxEvents", run.Options.MaxEvents}, {"targets", run.Options.Targets}}},
+				{"result", {{"stop", StopName(run.Result.Stop)}, {"finalResources", SerializeWallet(run.Result.FinalState.Resources)},
+					{"finalGenerators", std::move(generatorStates)}, {"elapsedMilliseconds", run.Result.Elapsed.count()},
+					{"events", run.Result.Events}, {"actions", std::move(actions)}, {"samples", std::move(samples)}}},
+				{"processingTimeTicks", run.ProcessingTime.count()}, {"hillClimb", SerializeHillClimb(run.HillClimb)}, {"selected", run.Selected}};
+		}
+
+		SimulationRun DeserializeRun(const json& value) {
+			if(value.at("version").get<int>() != FileVersion) throw std::invalid_argument("Unsupported saved run version.");
+			const auto& options = value.at("options");
+			GE::SimulationOptions decodedOptions{
+				.Goal = ParseGoal(options.at("goal").get<std::string>()),
+				.Resource = options.at("resource").get<std::string>(),
+				.Target = options.at("target").get<double>(),
+				.TimeLimit = BaseTime{options.at("timeLimitMilliseconds").get<BaseTime::rep>()},
+				.MaxActions = options.at("maxActions").get<size_t>(),
+				.MaxEvents = options.at("maxEvents").get<size_t>(),
+				.Targets = options.at("targets").get<std::map<std::string, double>>()};
+			const auto& result = value.at("result");
+			GE::SimulationState finalState{.Resources = DeserializeWallet(result.at("finalResources"))};
+			for(const auto& generator : result.at("finalGenerators"))
+				finalState.Generators.push_back({generator.at("count").get<size_t>(), BaseTime{generator.at("payoutElapsedMilliseconds").get<BaseTime::rep>()}});
+			GE::EventSimulationResult decodedResult{
+				.Stop = ParseStop(result.at("stop").get<std::string>()),
+				.FinalState = std::move(finalState),
+				.Elapsed = BaseTime{result.at("elapsedMilliseconds").get<BaseTime::rep>()},
+				.Events = result.at("events").get<size_t>()};
+			for(const auto& action : result.at("actions"))
+				decodedResult.Actions.push_back({action.at("generatorIndex").get<size_t>(), BaseTime{action.at("elapsedMilliseconds").get<BaseTime::rep>()}});
+			for(const auto& sample : result.at("samples")) {
+				GE::EventSimulationSample decodedSample{
+					.Elapsed = BaseTime{sample.at("elapsedMilliseconds").get<BaseTime::rep>()},
+					.ResourceBalance = sample.at("resourceBalance").get<double>(),
+					.ResourceIncome = sample.at("resourceIncome").get<double>()};
+				for(auto it = sample.at("resources").begin(); it != sample.at("resources").end(); ++it)
+					decodedSample.Resources.emplace(it.key(), GE::ResourceSample{it.value().at("balance").get<double>(), it.value().at("income").get<double>()});
+				decodedResult.Samples.push_back(std::move(decodedSample));
+			}
+			if(decodedResult.Stop == GE::SimulationStop::Cancelled) throw std::invalid_argument("Cancelled runs cannot be saved.");
+			return SimulationRun{
+				.Economy = DeserializeEconomy(value.at("economy")), .Inputs = DeserializeInputs(value.at("inputs")),
+				.Options = std::move(decodedOptions), .Result = std::move(decodedResult),
+				.ProcessingTime = std::chrono::steady_clock::duration{value.at("processingTimeTicks").get<std::chrono::steady_clock::duration::rep>()},
+				.HillClimb = DeserializeHillClimb(value.at("hillClimb")), .Selected = value.at("selected").get<bool>()};
+		}
+
+		void ValidateScenario(const Scenario& scenario) {
+			if(scenario.Inputs.Generators.size() != scenario.Economy.Generators.size())
+				throw std::invalid_argument("Scenario starting generator count must match its economy.");
+		}
+
+		Scenario DeserializeScenario(const json& value) {
+			RequireObject(value, "Scenario record");
+			if(value.at("version").get<int>() != FileVersion) throw std::invalid_argument("Unsupported saved scenario version.");
+			Scenario scenario{value.at("name").get<std::string>(), DeserializeEconomy(value.at("economy")), DeserializeInputs(value.at("inputs"))};
+			ValidateScenario(scenario);
+			return scenario;
+		}
+
+		json SerializeScenario(const Scenario& scenario) {
+			ValidateScenario(scenario);
+			return {{"version", FileVersion}, {"name", scenario.Name}, {"economy", SerializeEconomy(scenario.Economy)}, {"inputs", SerializeInputs(scenario.Inputs)}};
+		}
+
+		std::string ToText(const json& value) { return value.dump(2) + "\n"; }
+
+		json ReadJson(const fs::path& path) {
+			std::ifstream stream(path, std::ios::binary);
+			if(!stream) throw std::runtime_error("Failed to open saved record: " + path.string());
+			std::string content((std::istreambuf_iterator<char>(stream)), std::istreambuf_iterator<char>());
+			stream.close();
+			if(stream.bad()) throw std::runtime_error("Failed to read saved record: " + path.string());
+			auto value = json::parse(content, nullptr, false);
+			if(value.is_discarded()) throw std::invalid_argument("Malformed JSON record: " + path.string());
+			return value;
+		}
+
+		void WriteAtomically(const fs::path& path, const std::string& content, bool replace) {
+			auto temporary = path;
+			temporary += ".tmp";
+			if(fs::exists(temporary)) throw std::runtime_error("Temporary file already exists: " + temporary.string());
+			try {
+				std::ofstream stream(temporary, std::ios::binary);
+				if(!stream) throw std::runtime_error("Failed to open temporary file: " + temporary.string());
+				stream.write(content.data(), static_cast<std::streamsize>(content.size()));
+				stream.flush();
+				stream.close();
+				if(!stream) throw std::runtime_error("Failed to write temporary file: " + temporary.string());
+				auto flags = replace ? MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH : MOVEFILE_WRITE_THROUGH;
+				if(!MoveFileExW(temporary.c_str(), path.c_str(), flags))
+					throw std::system_error(static_cast<int>(GetLastError()), std::system_category(), "Failed to save " + path.string());
+			} catch(const std::exception& e) {
+				std::error_code cleanupError;
+				fs::remove(temporary, cleanupError);
+				if(cleanupError) throw std::runtime_error(std::string(e.what()) + "; failed to remove " + temporary.string() + ": " + cleanupError.message());
+				throw;
+			}
+		}
+
+		bool ParseId(const std::string& name, size_t& id) {
+			if(name.empty()) return false;
+			auto [end, error] = std::from_chars(name.data(), name.data() + name.size(), id);
+			return error == std::errc{} && end == name.data() + name.size() && name == std::to_string(id);
+		}
+
+		template<typename TEntry, typename TDeserializer>
+		std::map<size_t, TEntry> ListRecords(const fs::path& directory, const std::string& prefix, const std::string& extension, TDeserializer deserialize) {
+			std::map<size_t, TEntry> entries;
+			if(!fs::exists(directory)) return entries;
+			for(const auto& file : fs::directory_iterator(directory)) {
+				if(!file.is_regular_file() || file.path().extension() != extension) continue;
+				auto stem = file.path().stem().string();
+				if(!stem.starts_with(prefix)) continue;
+				size_t id{};
+				if(!ParseId(stem.substr(prefix.size()), id)) continue;
+				auto& entry = entries[id];
+				try {
+					entry.Value = deserialize(ReadJson(file.path()));
+				} catch(const std::exception& error) {
+					entry.Error = error.what();
+				}
+			}
+			return entries;
+		}
+
+		size_t NextId(const std::map<size_t, ScenarioEntry>& entries) {
+			if(entries.empty()) return 1;
+			if(entries.rbegin()->first == std::numeric_limits<size_t>::max()) throw std::overflow_error("No scenario IDs remain.");
+			return entries.rbegin()->first + 1;
+		}
+
+		size_t NextRunId(const std::map<size_t, SavedRunEntry>& entries) {
+			if(entries.empty()) return 1;
+			if(entries.rbegin()->first == std::numeric_limits<size_t>::max()) throw std::overflow_error("No run IDs remain.");
+			return entries.rbegin()->first + 1;
+		}
+
+		void ValidateRun(const Scenario& scenario, const SimulationRun& run) {
+			if(SerializeEconomy(scenario.Economy) != SerializeEconomy(run.Economy))
+				throw std::invalid_argument("Saved run economy does not match its scenario.");
+			if(!SameScenarioSettings(scenario.Inputs, run.Inputs))
+				throw std::invalid_argument("Saved run settings do not match its scenario.");
+			if(run.Inputs.Generators.size() != run.Economy.Generators.size())
+				throw std::invalid_argument("Saved run starting generator count does not match its economy.");
+			if(run.Inputs.MaxActions <= 0 || run.Inputs.MaxEvents <= 0 || run.Options.MaxActions != static_cast<size_t>(run.Inputs.MaxActions) || run.Options.MaxEvents != static_cast<size_t>(run.Inputs.MaxEvents))
+				throw std::invalid_argument("Saved run action or event limits do not match its inputs.");
+			if(run.Options.Goal != run.Inputs.Goal || run.Options.Targets != run.Inputs.Targets || !run.Options.Resource.empty() || run.Options.Target != 0)
+				throw std::invalid_argument("Saved run options do not match its inputs.");
+			auto milliseconds = run.Inputs.TimeLimitSeconds * static_cast<double>(OneSecond.count());
+			if(!std::isfinite(milliseconds) || milliseconds < 0 || milliseconds >= static_cast<double>(std::numeric_limits<BaseTime::rep>::max()) ||
+				run.Options.TimeLimit.count() != static_cast<BaseTime::rep>(milliseconds))
+				throw std::invalid_argument("Saved run time limit does not match its inputs.");
+
+			std::vector<size_t> expectedCounts;
+			expectedCounts.reserve(run.Inputs.Generators.size());
+			for(const auto& generator : run.Inputs.Generators) {
+				if(generator.Count < 0) throw std::invalid_argument("Saved run has a negative starting generator count.");
+				expectedCounts.push_back(static_cast<size_t>(generator.Count));
+			}
+			for(const auto& action : run.Result.Actions) {
+				if(action.GeneratorIndex >= expectedCounts.size()) throw std::invalid_argument("Saved run action references an unknown generator.");
+				if(expectedCounts[action.GeneratorIndex] == std::numeric_limits<size_t>::max()) throw std::invalid_argument("Saved run generator count overflows.");
+				++expectedCounts[action.GeneratorIndex];
+			}
+			if(run.Result.FinalState.Generators.size() != expectedCounts.size())
+				throw std::invalid_argument("Saved run final generator count does not match its economy.");
+			for(size_t i = 0; i < expectedCounts.size(); ++i)
+				if(run.Result.FinalState.Generators[i].Count != expectedCounts[i])
+					throw std::invalid_argument("Saved run final generator counts do not match its actions.");
+			if(run.Result.Samples.empty()) throw std::invalid_argument("Saved run has no samples.");
+			std::set<std::string> expectedResources;
+			for(const auto& [resource, target] : run.Options.Targets) expectedResources.insert(resource);
+			for(const auto& sample : run.Result.Samples) {
+				std::set<std::string> actualResources;
+				for(const auto& [resource, values] : sample.Resources) actualResources.insert(resource);
+				if(actualResources != expectedResources) throw std::invalid_argument("Saved run sample resource keys do not match its targets.");
+			}
+		}
+	}
+
+	ScenarioFiles::ScenarioFiles(fs::path root) : m_Root(std::move(root)) {}
+
+	fs::path ScenarioFiles::EconomyPath(size_t economyId) const { return m_Root / std::to_string(economyId); }
+	fs::path ScenarioFiles::ScenarioPath(size_t economyId, size_t scenarioId) const { return EconomyPath(economyId) / std::to_string(scenarioId); }
+	fs::path ScenarioFiles::RunDirectory(size_t economyId, size_t scenarioId) const { return ScenarioPath(economyId, scenarioId) / "runs"; }
+
+	std::map<size_t, ScenarioEntry> ScenarioFiles::ListScenarios(size_t economyId) const {
+		std::map<size_t, ScenarioEntry> entries;
+		auto directory = EconomyPath(economyId);
+		if(!fs::exists(directory)) return entries;
+		for(const auto& item : fs::directory_iterator(directory)) {
+			if(!item.is_directory()) continue;
+			size_t id{};
+			if(!ParseId(item.path().filename().string(), id)) continue;
+			auto& entry = entries[id];
+			try {
+				auto path = item.path() / "scenario.json";
+				entry.Value = DeserializeScenario(ReadJson(path));
+			} catch(const std::exception& error) {
+				entry.Error = error.what();
+			}
+		}
+		return entries;
+	}
+
+	size_t ScenarioFiles::CreateScenario(size_t economyId, const Scenario& scenario) const {
+		auto id = NextId(ListScenarios(economyId));
+		auto document = SerializeScenario(scenario);
+		auto data = ToText(document);
+		DeserializeScenario(json::parse(data));
+		fs::create_directories(EconomyPath(economyId));
+		auto directory = ScenarioPath(economyId, id);
+		if(!fs::create_directory(directory)) throw std::runtime_error("Scenario already exists: " + directory.string());
+		try {
+			WriteAtomically(directory / "scenario.json", data, false);
+		} catch(const std::exception& error) {
+			std::error_code cleanupError;
+			fs::remove(directory, cleanupError);
+			if(cleanupError) throw std::runtime_error(std::string(error.what()) + "; failed to remove " + directory.string() + ": " + cleanupError.message());
+			throw;
+		}
+		return id;
+	}
+
+	SaveOutcome ScenarioFiles::SaveScenario(size_t economyId, size_t scenarioId, const Scenario& scenario) const {
+		ValidateScenario(scenario);
+		auto path = ScenarioPath(economyId, scenarioId) / "scenario.json";
+		if(!fs::is_regular_file(path)) throw std::runtime_error("Scenario does not exist: " + path.string());
+		auto existing = DeserializeScenario(ReadJson(path));
+		auto data = ToText(SerializeScenario(scenario));
+		DeserializeScenario(json::parse(data));
+		bool invalidateRuns = !SameScenarioSettings(existing.Inputs, scenario.Inputs) || SerializeEconomy(existing.Economy) != SerializeEconomy(scenario.Economy);
+		if(!invalidateRuns) {
+			WriteAtomically(path, data, true);
+			return {true, {}};
+		}
+
+		auto runs = RunDirectory(economyId, scenarioId);
+		auto backup = ScenarioPath(economyId, scenarioId) / "runs.invalidated";
+		if(fs::exists(backup)) throw std::runtime_error("Invalidated runs backup already exists: " + backup.string());
+		bool staged = false;
+		if(fs::exists(runs)) {
+			if(!MoveFileExW(runs.c_str(), backup.c_str(), MOVEFILE_WRITE_THROUGH))
+				throw std::system_error(static_cast<int>(GetLastError()), std::system_category(), "Failed to stage saved runs " + runs.string());
+			staged = true;
+		}
+		try {
+			WriteAtomically(path, data, true);
+		} catch(const std::exception& error) {
+			if(staged && !MoveFileExW(backup.c_str(), runs.c_str(), MOVEFILE_WRITE_THROUGH))
+				throw std::runtime_error(std::string(error.what()) + "; failed to restore saved runs: " + std::system_category().message(static_cast<int>(GetLastError())));
+			throw;
+		}
+		if(staged) {
+			std::error_code cleanupError;
+			fs::remove_all(backup, cleanupError);
+			if(cleanupError) return {true, "Scenario was saved, but failed to delete invalidated runs " + backup.string() + ": " + cleanupError.message()};
+		}
+		return {true, {}};
+	}
+
+	void ScenarioFiles::DeleteScenario(size_t economyId, size_t scenarioId) const {
+		auto path = ScenarioPath(economyId, scenarioId);
+		std::error_code error;
+		auto removed = fs::remove_all(path, error);
+		if(error) throw std::filesystem::filesystem_error("Failed to delete scenario", path, error);
+		if(removed == 0) throw std::runtime_error("Scenario does not exist: " + path.string());
+	}
+
+	std::map<size_t, SavedRunEntry> ScenarioFiles::ListRuns(size_t economyId, size_t scenarioId) const {
+		auto entries = ListRecords<SavedRunEntry>(RunDirectory(economyId, scenarioId), "run_", ".json", DeserializeRun);
+		auto scenarios = ListScenarios(economyId);
+		auto owner = scenarios.find(scenarioId);
+		for(auto& [id, entry] : entries) {
+			if(!entry.Value) continue;
+			try {
+				if(owner == scenarios.end() || !owner->second.Value) throw std::invalid_argument("Owning scenario is missing or malformed.");
+				ValidateRun(*owner->second.Value, *entry.Value);
+			} catch(const std::exception& error) {
+				entry.Value.reset();
+				entry.Error = error.what();
+			}
+		}
+		return entries;
+	}
+
+	size_t ScenarioFiles::SaveRun(size_t economyId, size_t scenarioId, const SimulationRun& run) const {
+		if(run.Result.Stop == GE::SimulationStop::Cancelled) throw std::invalid_argument("Cancelled runs cannot be saved.");
+		auto scenarios = ListScenarios(economyId);
+		auto owner = scenarios.find(scenarioId);
+		if(owner == scenarios.end() || !owner->second.Value) throw std::runtime_error("Owning scenario is missing or malformed.");
+		ValidateRun(*owner->second.Value, run);
+		auto id = NextRunId(ListRuns(economyId, scenarioId));
+		auto data = ToText(SerializeRun(run));
+		auto decoded = DeserializeRun(json::parse(data));
+		ValidateRun(*owner->second.Value, decoded);
+		auto directory = RunDirectory(economyId, scenarioId);
+		fs::create_directories(directory);
+		auto path = directory / ("run_" + std::to_string(id) + ".json");
+		WriteAtomically(path, data, false);
+		return id;
+	}
+
+	void ScenarioFiles::DeleteRun(size_t economyId, size_t scenarioId, size_t runId) const {
+		auto path = RunDirectory(economyId, scenarioId) / ("run_" + std::to_string(runId) + ".json");
+		std::error_code error;
+		if(!fs::remove(path, error)) {
+			if(error) throw fs::filesystem_error("Failed to delete saved run", path, error);
+			throw std::runtime_error("Saved run does not exist: " + path.string());
+		}
+	}
+}

@@ -27,4 +27,5 @@ target_sources(${PROJECT_NAME} PRIVATE
   src/Economy/GeneratorMarshaller.test.cpp
   src/Simulation/DeterministicSimulation.test.cpp
   src/Simulation/EventSimulation.test.cpp
+  src/Simulation/HillClimb.test.cpp
 )

@@ -17,7 +17,7 @@ namespace GE {
 	};
 
 	enum class SimulationGoal { TimeLimit, ResourceBalance, ResourceIncome };
-	enum class SimulationStop { ObjectiveReached, TimeLimit, ActionLimit, EventLimit };
+	enum class SimulationStop { ObjectiveReached, TimeLimit, ActionLimit, EventLimit, Cancelled };
 
 	struct SimulationOptions {
 		SimulationGoal Goal{SimulationGoal::TimeLimit};

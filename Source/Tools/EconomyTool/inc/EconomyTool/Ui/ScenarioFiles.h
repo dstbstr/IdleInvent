@@ -1,0 +1,46 @@
+#pragma once
+
+#include <EconomyTool/Ui/SaveOutcome.h>
+#include <EconomyTool/Ui/SimulationRun.h>
+
+#include <filesystem>
+#include <map>
+#include <optional>
+#include <string>
+
+namespace EconomyTool::Ui {
+	struct Scenario {
+		std::string Name;
+		GE::Economy Economy;
+		SimulationInputs Inputs;
+	};
+
+	struct ScenarioEntry {
+		std::optional<Scenario> Value;
+		std::string Error;
+	};
+
+	struct SavedRunEntry {
+		std::optional<SimulationRun> Value;
+		std::string Error;
+	};
+
+	class ScenarioFiles {
+	public:
+		explicit ScenarioFiles(std::filesystem::path root);
+		std::map<size_t, ScenarioEntry> ListScenarios(size_t economyId) const;
+		size_t CreateScenario(size_t economyId, const Scenario& scenario) const;
+		SaveOutcome SaveScenario(size_t economyId, size_t scenarioId, const Scenario& scenario) const;
+		void DeleteScenario(size_t economyId, size_t scenarioId) const;
+		std::map<size_t, SavedRunEntry> ListRuns(size_t economyId, size_t scenarioId) const;
+		size_t SaveRun(size_t economyId, size_t scenarioId, const SimulationRun& run) const;
+		void DeleteRun(size_t economyId, size_t scenarioId, size_t runId) const;
+
+	private:
+		std::filesystem::path EconomyPath(size_t economyId) const;
+		std::filesystem::path ScenarioPath(size_t economyId, size_t scenarioId) const;
+		std::filesystem::path RunDirectory(size_t economyId, size_t scenarioId) const;
+
+		std::filesystem::path m_Root;
+	};
+}

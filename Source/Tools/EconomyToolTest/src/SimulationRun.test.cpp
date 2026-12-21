@@ -1,7 +1,9 @@
 #include <EconomyTool/Ui/SimulationRun.h>
 #include <gtest/gtest.h>
 
+#include <chrono>
 #include <limits>
+#include <thread>
 
 using namespace EconomyTool::Ui;
 
@@ -9,6 +11,24 @@ namespace {
 	GE::Economy Farm() {
 		return {.Name = "Example", .Generators = {{.Name = "Farm", .OutputResource = "food", .Income = GE::Curve{"x"},
 			.Costs = {{"food", GE::Curve{"2 + x"}}}, .TimePerIncome = OneSecond}}};
+	}
+
+	TEST(SimulationRunTest, LabelsRunsBySavedIdAndStrategy) {
+		SimulationRun run;
+		EXPECT_EQ(RunLabel(run, 4, 0), "Run 4: Greedy");
+		run.HillClimb = HillClimbStats{};
+		EXPECT_EQ(RunLabel(run, 4, 0), "Run 4: Greedy + Hill climb");
+		run.Inputs.Strategy = GE::StrategyKind::Lookahead;
+		run.Inputs.LookaheadDepth = 3;
+		run.HillClimb.reset();
+		EXPECT_EQ(RunLabel(run, 3, 0), "Run 3: Lookahead 3");
+		run.Inputs.Strategy = GE::StrategyKind::Random;
+		EXPECT_EQ(RunLabel(run, std::nullopt, 1), "Run unsaved 2: Random");
+		run.Options.Targets = {{"Stone", 100}};
+		EXPECT_EQ(ObjectivePlotLabel(run, 2, 0, "Stone"), "Run 2: Random");
+		run.Options.Targets.emplace("Wood", 100);
+		EXPECT_EQ(ObjectivePlotLabel(run, 2, 0, "Stone"), "Run 2: Random: Stone");
+		EXPECT_EQ(ObjectivePlotLabel(run, 2, 0, "Wood"), "Run 2: Random: Wood");
 	}
 
 	TEST(SimulationRunTest, ClearsRunsForChangedSettingsButNotStrategyOrSeed) {
@@ -32,6 +52,17 @@ namespace {
 		EXPECT_EQ(runs.front().Inputs.Strategy, GE::StrategyKind::Greedy);
 		EXPECT_EQ(runs.back().Inputs.Strategy, GE::StrategyKind::Random);
 		EXPECT_EQ(runs.back().Inputs.Seed, 42);
+		changed.Strategy = GE::StrategyKind::Lookahead;
+		changed.LookaheadDepth = 2;
+		ClearRunsIfSettingsChanged(original, changed, runs);
+		EXPECT_EQ(runs.size(), 3);
+		auto lookahead = RunSimulation(Farm(), changed);
+		ASSERT_TRUE(lookahead) << lookahead.error();
+		EXPECT_EQ(lookahead->Inputs.LookaheadDepth, 2);
+		changed.LookaheadDepth = 0;
+		EXPECT_FALSE(RunSimulation(Farm(), changed));
+		changed.LookaheadDepth = static_cast<int>(GE::MaxLookaheadDepth) + 1;
+		EXPECT_FALSE(RunSimulation(Farm(), changed));
 
 		auto verify = [&](const SimulationInputs& input) {
 			std::vector<SimulationRun> existing{*result, *result};
@@ -48,6 +79,155 @@ namespace {
 		changed = original; changed.Targets["food"] = 4; verify(changed);
 		changed = original; changed.Targets["wood"] = 4; verify(changed);
 		changed = original; changed.Targets.clear(); verify(changed);
+	}
+
+	TEST(SimulationRunTest, BackgroundWorkerCompletesCancelsAndCanRestart) {
+		SimulationInputs inputs{.TimeLimitSeconds = 5, .Generators = {{.Count = 1}}, .Targets = {{"food", 1}}};
+		BackgroundSimulation worker;
+		auto wait = [&]() {
+			std::optional<BackgroundSimulationResult> result;
+			auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds{10};
+			while(!(result = worker.Poll()) && std::chrono::steady_clock::now() < deadline) std::this_thread::yield();
+			return result;
+		};
+		worker.Start(Farm(), inputs);
+		EXPECT_TRUE(worker.Running());
+		EXPECT_THROW(worker.Start(Farm(), inputs), std::logic_error);
+		auto complete = wait();
+		ASSERT_TRUE(complete);
+		ASSERT_TRUE(*complete) << complete->error();
+		ASSERT_TRUE(**complete);
+		EXPECT_NE((**complete)->Result.Stop, GE::SimulationStop::Cancelled);
+		EXPECT_FALSE(worker.Running());
+		auto longInputs = inputs;
+		longInputs.TimeLimitSeconds = 1000000;
+		longInputs.MaxEvents = 1000000;
+		auto economy = Farm();
+		economy.Generators[0].Costs = {{"crystal", GE::Curve{"1"}}};
+		worker.Start(economy, longInputs);
+		worker.Cancel();
+		auto cancelled = wait();
+		ASSERT_TRUE(cancelled);
+		ASSERT_TRUE(*cancelled) << cancelled->error();
+		EXPECT_FALSE(**cancelled);
+		worker.Start(Farm(), inputs);
+		worker.ShutDown();
+		EXPECT_FALSE(worker.Running());
+	}
+
+	TEST(SimulationRunTest, OptimizesPreviousAndOptimizedRuns) {
+		SimulationInputs inputs{.TimeLimitSeconds = 5, .Generators = {{.Count = 1}}, .Targets = {{"food", 1}}};
+		auto original = RunSimulation(Farm(), inputs);
+		ASSERT_TRUE(original) << original.error();
+		BackgroundSimulation worker;
+		for(int pass = 0; pass < 2; ++pass) {
+			worker.StartHillClimb(*original, {.Workers = 2, .BatchSize = 3});
+			std::optional<BackgroundSimulationResult> completed;
+			auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds{10};
+			while(!(completed = worker.Poll()) && std::chrono::steady_clock::now() < deadline) std::this_thread::yield();
+			ASSERT_TRUE(completed);
+			ASSERT_TRUE(*completed) << completed->error();
+			ASSERT_TRUE(**completed);
+			ASSERT_TRUE((**completed)->HillClimb);
+			EXPECT_TRUE((**completed)->HillClimb->Converged);
+			EXPECT_GT((**completed)->HillClimb->CompletedPasses, 0);
+			EXPECT_GT((**completed)->HillClimb->Evaluations, 0);
+			EXPECT_EQ((**completed)->HillClimb->Execution.Workers, 2);
+			EXPECT_EQ((**completed)->HillClimb->Execution.BatchSize, 3);
+			EXPECT_GE((**completed)->Result.Samples.back().Resources.at("food").Income, original->Result.Samples.back().Resources.at("food").Income);
+			*original = std::move(***completed);
+		}
+	}
+
+	TEST(SimulationRunTest, InterruptedHillClimbReturnsCompletedBaseline) {
+		auto economy = Farm();
+		economy.Generators[0].Costs = {{"food", GE::Curve{"0"}}};
+		SimulationInputs inputs{.TimeLimitSeconds = 1000000, .MaxActions = 10, .MaxEvents = 1000000,
+			.Generators = {{.Count = 1}}, .Targets = {{"food", 0}}};
+		auto original = RunSimulation(economy, inputs);
+		ASSERT_TRUE(original) << original.error();
+		ASSERT_EQ(original->Result.Actions.size(), 10);
+		BackgroundSimulation worker;
+		worker.StartHillClimb(*original, {.Workers = 4, .BatchSize = 1});
+		std::optional<GE::HillClimbProgress> progress;
+		auto progressDeadline = std::chrono::steady_clock::now() + std::chrono::seconds{10};
+		while((!(progress = worker.Progress()) || !progress->BaselineReady) && std::chrono::steady_clock::now() < progressDeadline) std::this_thread::yield();
+		ASSERT_TRUE(progress);
+		ASSERT_TRUE(progress->BaselineReady);
+		EXPECT_EQ(progress->CompletedPasses, 0);
+		EXPECT_EQ(progress->Total, 21);
+		EXPECT_LE(progress->Evaluated, progress->Total);
+		ASSERT_FALSE(worker.Poll());
+		auto completed = worker.ShutDown();
+		ASSERT_TRUE(completed);
+		ASSERT_TRUE(*completed) << completed->error();
+		ASSERT_TRUE(**completed);
+		ASSERT_TRUE((**completed)->HillClimb);
+		EXPECT_FALSE((**completed)->HillClimb->Converged);
+		EXPECT_EQ((**completed)->Result.Actions.size(), 10);
+		EXPECT_EQ((**completed)->Result.Stop, GE::SimulationStop::ActionLimit);
+		EXPECT_FALSE(worker.Progress());
+		worker.Start(economy, inputs);
+		EXPECT_FALSE(worker.Progress());
+		worker.ShutDown();
+		EXPECT_FALSE(worker.Progress());
+	}
+
+	TEST(SimulationRunTest, CancelsRunningLookaheadWithoutPartialResults) {
+		auto economy = Farm();
+		economy.Generators[0].Costs = {{"crystal", GE::Curve{"1"}}};
+		SimulationInputs inputs{.TimeLimitSeconds = 1000000, .Strategy = GE::StrategyKind::Lookahead, .LookaheadDepth = 2,
+			.MaxEvents = 1000000, .Generators = {{.Count = 1}}, .Targets = {{"food", 0}}};
+		BackgroundSimulation worker;
+		worker.Start(economy, inputs);
+		std::this_thread::sleep_for(std::chrono::milliseconds{10});
+		ASSERT_FALSE(worker.Poll());
+		worker.Cancel();
+		std::optional<BackgroundSimulationResult> result;
+		auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds{10};
+		while(!(result = worker.Poll()) && std::chrono::steady_clock::now() < deadline) std::this_thread::yield();
+		ASSERT_TRUE(result);
+		ASSERT_TRUE(*result) << result->error();
+		EXPECT_FALSE(**result);
+	}
+
+	TEST(SimulationRunTest, BackgroundWorkerReportsRunErrors) {
+		SimulationInputs inputs;
+		BackgroundSimulation worker;
+		worker.Start(Farm(), inputs);
+		std::optional<BackgroundSimulationResult> result;
+		auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds{10};
+		while(!(result = worker.Poll()) && std::chrono::steady_clock::now() < deadline) std::this_thread::yield();
+		ASSERT_TRUE(result);
+		ASSERT_FALSE(*result);
+		EXPECT_NE(result->error().find("target"), std::string::npos);
+	}
+
+	TEST(SimulationRunTest, ShutdownReturnsWorkerError) {
+		BackgroundSimulation worker;
+		EXPECT_FALSE(worker.ShutDown());
+		worker.Start(Farm(), {});
+		auto result = worker.ShutDown();
+		ASSERT_TRUE(result);
+		ASSERT_FALSE(*result);
+		EXPECT_NE(result->error().find("target"), std::string::npos);
+		EXPECT_FALSE(worker.Running());
+		EXPECT_FALSE(worker.ShutDown());
+	}
+
+	TEST(SimulationRunTest, RecordsProcessingTimeInRunSnapshot) {
+		auto economy = Farm();
+		economy.Generators[0].Costs = {{"crystal", GE::Curve{"1"}}};
+		SimulationInputs inputs{.TimeLimitSeconds = 1000, .Generators = {{.Count = 1}}, .Targets = {{"food", 0}}};
+		auto started = std::chrono::steady_clock::now();
+		auto run = RunSimulation(economy, inputs);
+		auto elapsed = std::chrono::steady_clock::now() - started;
+		ASSERT_TRUE(run) << run.error();
+		EXPECT_GT(run->ProcessingTime, std::chrono::steady_clock::duration::zero());
+		EXPECT_LE(run->ProcessingTime, elapsed);
+		EXPECT_EQ(run->Result.Elapsed, OneSecond * 1000);
+		auto snapshot = *run;
+		EXPECT_EQ(snapshot.ProcessingTime, run->ProcessingTime);
 	}
 
 	TEST(SimulationRunTest, UsesStartingStateAndRetainsRunSnapshot) {
