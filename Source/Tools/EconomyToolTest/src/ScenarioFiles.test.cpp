@@ -117,7 +117,7 @@ namespace {
 		auto scenarioId = files.CreateScenario(7, scenario);
 		auto run = MakeRun(scenario);
 		run.Selected = false;
-		run.HillClimb = HillClimbStats{17, 3, true, {4, 9}};
+		run.HillClimb = HillClimbStats{17, 3, true, {4, 9}, run.Result.Actions, run.Result.Elapsed};
 		auto runId = files.SaveRun(7, scenarioId, run);
 		auto cancelled = run;
 		cancelled.Result.Stop = GE::SimulationStop::Cancelled;
@@ -149,6 +149,13 @@ namespace {
 		ASSERT_TRUE(loaded.HillClimb);
 		EXPECT_EQ(loaded.HillClimb->Evaluations, 17);
 		EXPECT_EQ(loaded.HillClimb->Execution.BatchSize, 9);
+		ASSERT_TRUE(loaded.HillClimb->SourceActions);
+		ASSERT_EQ(loaded.HillClimb->SourceActions->size(), run.Result.Actions.size());
+		EXPECT_EQ(loaded.HillClimb->SourceElapsed, run.Result.Elapsed);
+		for(size_t i = 0; i < run.Result.Actions.size(); ++i) {
+			EXPECT_EQ((*loaded.HillClimb->SourceActions)[i].GeneratorIndex, run.Result.Actions[i].GeneratorIndex);
+			EXPECT_EQ((*loaded.HillClimb->SourceActions)[i].Elapsed, run.Result.Actions[i].Elapsed);
+		}
 		EXPECT_FALSE(loaded.Selected);
 		EXPECT_EQ(loaded.ProcessingTime, run.ProcessingTime);
 		auto path = Root / "7" / std::to_string(scenarioId) / "runs" / ("run_" + std::to_string(runId) + ".json");
@@ -158,6 +165,8 @@ namespace {
 			input >> oldFormat;
 		}
 		oldFormat.erase("human");
+		oldFormat["hillClimb"].erase("sourceActions");
+		oldFormat["hillClimb"].erase("sourceElapsedMilliseconds");
 		std::ofstream(path, std::ios::trunc) << oldFormat.dump(2);
 		auto legacy = files.ListRuns(7, scenarioId);
 		ASSERT_TRUE(legacy.at(runId).Value) << legacy.at(runId).Error;
@@ -187,6 +196,9 @@ namespace {
 		ASSERT_TRUE(*completed) << completed->error();
 		ASSERT_TRUE(**completed);
 		ASSERT_TRUE((**completed)->HillClimb);
+		ASSERT_TRUE((**completed)->HillClimb->SourceActions);
+		EXPECT_EQ((**completed)->HillClimb->SourceActions->size(), replay->Result.Actions.size());
+		EXPECT_EQ((**completed)->HillClimb->SourceElapsed, replay->Result.Elapsed);
 		ASSERT_TRUE((**completed)->Human);
 		auto optimizedId = files.SaveRun(1, scenarioId, ***completed);
 		auto optimized = files.ListRuns(1, scenarioId);

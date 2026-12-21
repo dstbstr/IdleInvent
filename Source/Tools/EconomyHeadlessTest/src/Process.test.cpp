@@ -46,7 +46,11 @@ namespace {
 			{{"jsonrpc", "2.0"}, {"id", 4}, {"method", "economy.save_as"}, {"params", {{"path", path}}}},
 			{{"jsonrpc", "2.0"}, {"id", 5}, {"method", "economy.close"}},
 			{{"jsonrpc", "2.0"}, {"id", 6}, {"method", "economy.open"}, {"params", {{"path", path}}}},
-			{{"jsonrpc", "2.0"}, {"id", 7}, {"method", "economy.inspect"}}
+			{{"jsonrpc", "2.0"}, {"id", 7}, {"method", "economy.inspect"}},
+			{{"jsonrpc", "2.0"}, {"id", 8}, {"method", "fitness.defaults"}},
+			{{"jsonrpc", "2.0"}, {"id", 9}, {"method", "growth.shuffle"}, {"params", {{"seed", 42}}}},
+			{{"jsonrpc", "2.0"}, {"id", 10}, {"method", "growth.sample"}, {"params", {
+				{"left", {{"family", "constant"}}}, {"right", {{"family", "linear"}}}, {"horizon", 3}}}}
 		};
 		{
 			std::ofstream input(Directory / L"input.txt", std::ios::binary);
@@ -96,7 +100,7 @@ namespace {
 		std::vector<Json> responses;
 		std::string line;
 		while(std::getline(result, line)) responses.push_back(Json::parse(line, nullptr, false));
-		ASSERT_EQ(responses.size(), 7);
+		ASSERT_EQ(responses.size(), 10);
 		for(size_t i = 0; i < responses.size(); ++i) {
 			ASSERT_TRUE(responses[i].is_object());
 			EXPECT_EQ(responses[i]["id"], i + 1);
@@ -104,10 +108,13 @@ namespace {
 			if(i == 2) EXPECT_TRUE(responses[i].contains("error"));
 			else EXPECT_TRUE(responses[i].contains("result"));
 		}
-		auto session = responses.back()["result"];
+		auto session = responses[6]["result"];
 		EXPECT_FALSE(session["dirty"].get<bool>());
 		ASSERT_EQ(session["economy"]["generators"].size(), 1);
 		EXPECT_EQ(session["economy"]["generators"][0]["output_resource"], "Food");
+		EXPECT_EQ(responses[7]["result"]["purchase_wait"]["minimum"], 0.5);
+		EXPECT_TRUE(responses[8]["result"]["left"]["expression"].is_string());
+		EXPECT_EQ(responses[9]["result"]["samples"].size(), 3u);
 		std::ifstream diagnostics(Directory / L"error.txt", std::ios::binary);
 		ASSERT_TRUE(diagnostics);
 		EXPECT_EQ(diagnostics.peek(), std::char_traits<char>::eof());

@@ -9,16 +9,15 @@ add_executable(${PROJECT_NAME}
 	src/ManualSession.test.cpp
 	src/ResourcePicker.test.cpp
 	src/GrowthCurve.test.cpp
-	../EconomyTool/src/GrowthCurve.cpp
+	src/Fitness.test.cpp
+	src/FitnessFiles.test.cpp
 	../EconomyTool/src/Ui/EconomyFiles.cpp
-	../EconomyTool/src/Ui/ScenarioFiles.cpp
 	../EconomyTool/src/Ui/ThresholdPlot.cpp
-	../EconomyTool/src/Ui/SimulationRun.cpp
 	../EconomyTool/src/Ui/ManualSession.cpp
 	../EconomyTool/src/Ui/ResourcePicker.cpp
 )
 target_include_directories(${PROJECT_NAME} PRIVATE ../EconomyTool/inc)
-target_link_libraries(${PROJECT_NAME} PRIVATE EconomyEditor gtest_main imgui nlohmann_json::nlohmann_json)
+target_link_libraries(${PROJECT_NAME} PRIVATE EconomyAnalysis EconomyEditor gtest_main imgui nlohmann_json::nlohmann_json)
 if(MSVC)
 	target_compile_options(${PROJECT_NAME} PRIVATE /EHsc)
 endif()

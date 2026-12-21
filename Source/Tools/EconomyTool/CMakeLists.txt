@@ -4,9 +4,24 @@ if(NOT TARGET EconomyEditor)
 	add_subdirectory(../EconomyEditor EconomyEditor)
 endif()
 
+add_library(EconomyAnalysis
+	src/GrowthCurve.cpp
+	src/Fitness.cpp
+	src/FitnessFiles.cpp
+	src/Ui/ScenarioFiles.cpp
+	src/Ui/SimulationRun.cpp
+)
+target_include_directories(EconomyAnalysis PUBLIC inc)
+target_link_libraries(EconomyAnalysis PUBLIC EconomyLib nlohmann_json::nlohmann_json)
+if(MSVC)
+	target_compile_options(EconomyAnalysis PUBLIC /EHsc)
+endif()
+enable_project_clang_tidy(EconomyAnalysis)
+
 add_executable(${PROJECT_NAME})
 
 target_link_libraries(${PROJECT_NAME} PRIVATE
+	EconomyAnalysis
 	EconomyEditor
 	EconomyLib
 	nlohmann_json::nlohmann_json
@@ -25,12 +40,9 @@ enable_project_clang_tidy(${PROJECT_NAME})
 target_sources(${PROJECT_NAME} PRIVATE
 	../../../Resources/EconomyTool/EconomyTool.rc
 	src/Main.cpp
-	src/GrowthCurve.cpp
 	src/Ui/Ui.cpp
 	src/Ui/EconomyFiles.cpp
-	src/Ui/ScenarioFiles.cpp
 	src/Ui/ThresholdPlot.cpp
-	src/Ui/SimulationRun.cpp
 	src/Ui/ManualSession.cpp
 	src/Ui/ResourcePicker.cpp
 	src/Ui/Screens/Screens.cpp

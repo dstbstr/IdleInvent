@@ -1,0 +1,74 @@
+#include <EconomyTool/FitnessFiles.h>
+#include <gtest/gtest.h>
+
+#include <chrono>
+#include <fstream>
+#include <limits>
+
+using namespace EconomyTool;
+
+namespace {
+	class FitnessFilesTest : public ::testing::Test {
+	protected:
+		std::filesystem::path Root;
+		void SetUp() override {
+			Root = std::filesystem::temp_directory_path() / ("IdleInventFitness_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+			std::filesystem::create_directories(Root);
+		}
+		void TearDown() override { std::filesystem::remove_all(Root); }
+	};
+}
+
+TEST_F(FitnessFilesTest, RoundTripsNamedProfilesAndEveryTargetField) {
+	FitnessFiles store(Root / "profiles.json");
+	EXPECT_TRUE(store.Load().empty());
+	FitnessTargets sprint, day;
+	sprint.PurchaseWait = {1, 7, 3, 5};
+	sprint.StreakLength = {2, 4, 0, 3};
+	sprint.CompletionTime = {500, 600, 4, 60};
+	sprint.OptimizationGain = {-20, 200, 1, 10};
+	day.CompletionTime = {80000, 90000, 2, 86400};
+	store.Save({{"10-minute sprint", sprint}, {"1-day run", day}});
+	auto loaded = FitnessFiles(Root / "profiles.json").Load();
+	ASSERT_EQ(loaded.size(), 2u);
+	EXPECT_EQ(loaded.at("10-minute sprint"), sprint);
+	EXPECT_EQ(loaded.at("1-day run"), day);
+	loaded.at("10-minute sprint").PurchaseWait.Weight = 8;
+	store.Save(loaded);
+	EXPECT_EQ(store.Load(), loaded);
+	EXPECT_FALSE(std::filesystem::exists(Root / "profiles.json.tmp"));
+}
+
+TEST_F(FitnessFilesTest, RejectsInvalidProfilesWithoutReplacingSavedData) {
+	FitnessFiles store(Root / "profiles.json");
+	std::map<std::string, FitnessTargets> original{{"Sprint", {}}};
+	store.Save(original);
+	EXPECT_THROW(store.Save({{" \t", {}}}), std::invalid_argument);
+	auto invalid = original;
+	invalid.at("Sprint").PurchaseWait.Weight = std::numeric_limits<double>::quiet_NaN();
+	EXPECT_THROW(store.Save(invalid), std::invalid_argument);
+	invalid = original;
+	invalid.at("Sprint").StreakLength.PenaltyDistance = 0;
+	EXPECT_THROW(store.Save(invalid), std::invalid_argument);
+	EXPECT_EQ(store.Load(), original);
+	std::ofstream(Root / "profiles.json.tmp") << "occupied";
+	EXPECT_THROW(store.Save({{"Another", {}}}), std::runtime_error);
+	EXPECT_EQ(store.Load(), original);
+	EXPECT_TRUE(std::filesystem::exists(Root / "profiles.json.tmp"));
+}
+
+TEST_F(FitnessFilesTest, ReportsMalformedUnsupportedAndInvalidSavedProfiles) {
+	FitnessFiles store(Root / "profiles.json");
+	for(auto text : {"not json", "{\"version\":2,\"profiles\":{}}", "{\"version\":1,\"profiles\":{\"Bad\":[]}}"}) {
+		std::ofstream(Root / "profiles.json", std::ios::trunc) << text;
+		EXPECT_THROW(store.Load(), std::exception);
+	}
+}
+
+TEST_F(FitnessFilesTest, ReportsCommitFailureAndCleansOnlyItsTemporaryFile) {
+	std::filesystem::create_directory(Root / "blocked.json");
+	FitnessFiles store(Root / "blocked.json");
+	EXPECT_THROW(store.Save({{"Sprint", {}}}), std::system_error);
+	EXPECT_TRUE(std::filesystem::is_directory(Root / "blocked.json"));
+	EXPECT_FALSE(std::filesystem::exists(Root / "blocked.json.tmp"));
+}

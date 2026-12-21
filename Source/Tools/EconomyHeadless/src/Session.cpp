@@ -1,5 +1,6 @@
 #include <EconomyHeadless/Session.h>
 #include <EconomyHeadless/FileStore.h>
+#include <EconomyHeadless/Analysis.h>
 
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
@@ -91,6 +92,7 @@ namespace {
 
 namespace EconomyHeadless {
 	bool Session::Register(Rpc::Server& server) {
+		if(!RegisterAnalysis(server)) return false;
 		constexpr std::array methods{
 			"economy.new", "economy.open", "economy.close", "economy.inspect", "economy.set_name", "economy.save", "economy.save_as", "economy.duplicate",
 			"generator.add", "generator.remove", "generator.rename", "generator.set_output", "generator.set_income", "generator.set_interval", "generator.set_interval_curve",

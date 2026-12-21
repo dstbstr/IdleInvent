@@ -33,6 +33,8 @@ namespace EconomyTool::Ui {
 		size_t CompletedPasses{};
 		bool Converged{};
 		GE::HillClimbExecution Execution;
+		std::optional<std::vector<GE::SimulationAction>> SourceActions;
+		BaseTime SourceElapsed{};
 	};
 
 	struct HumanRun {

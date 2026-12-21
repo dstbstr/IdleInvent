@@ -5,7 +5,7 @@
 #include <string>
 
 namespace EconomyTool::Ui {
-	enum class Screen { Economies, Scenarios, Run, Results, GrowthCurves };
+	enum class Screen { Economies, Scenarios, Run, Results, GrowthCurves, Fitness };
 
 	namespace Screens {
 		bool Initialize();
@@ -30,6 +30,7 @@ namespace EconomyTool::Ui {
 			void RenderScenarios();
 			void RenderRun();
 			void RenderResults();
+			void RenderFitness();
 			bool Running();
 			bool CanEditEconomies();
 			void ShutDown();

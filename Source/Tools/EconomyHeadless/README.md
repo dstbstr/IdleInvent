@@ -25,4 +25,22 @@ Example requests, each on one line:
 {"jsonrpc":"2.0","id":4,"method":"economy.save_as","params":{"path":"C:\\Economies\\example.txt"}}
 ```
 
+## Growth and fitness
+
+These methods use the same analysis code and saved profiles as the desktop tool and need no open economy session. They do not modify the active economy; apply generated expressions with the existing curve-editing methods.
+
+- `growth.generate(curve)` returns curve parameters plus `expression`. Curve fields are `family`, `scale`, `offset`, `degree`, `base`, `power`, and `shift`; omitted fields use the desktop model defaults. Families are `constant`, `logarithmic`, `fractional_power`, `linear`, `polynomial`, and `exponential`.
+- `growth.shuffle(pacing?, seed?, left_family?, right_family?)` returns `left`, `right`, and `seed`. Pacing fields/defaults are `horizon: 100`, `turnaround_percent: 27.5`, `initial_wait: 10`, `minimum_wait: 0.5`, and `baseline_income: 1`. Families default to polynomial income and exponential cost. Seed defaults to 0; identical inputs reproduce the same pair.
+- `growth.sample(left, right, horizon?, baseline_income?)` returns `samples`, each with one-based `purchase` and wait `seconds`, using cost / (baseline income + total income). Defaults are 100 purchases and baseline income 1; horizons above 501 are sampled at at most 501 points, including endpoints.
+- `fitness.defaults()` returns targets; `fitness.profiles.list(path)` returns a `profiles` object keyed by name; `fitness.profiles.save(path, name, targets, overwrite?)` adds a profile, requiring `overwrite: true` to replace an existing name. Paths identify the same profile JSON store used by the desktop tool; a missing file lists no profiles, but malformed files are never silently replaced.
+- `fitness.evaluate(root, economy_id, scenario_id, run_id, targets?, profiles_path?, profile?)` scores a saved desktop run. `root` is the economies directory; IDs identify `root\<economy_id>\<scenario_id>\runs\run_<run_id>.json`. Supply inline `targets`, or both `profiles_path` and `profile`, or neither for defaults. The fastest completed linked optimization (or its source) is found automatically, exactly as in the UI; unavailable optimization gain is omitted and its weight excluded without changing the saved profile.
+
+Targets contain all four keys: `purchase_wait`, `streak_length`, `completion_time`, and `optimization_gain`. Each has `minimum`, `maximum`, `weight`, and `penalty_distance`. Fitness returns `score`, `metrics`, objective facts, `purchase_count`, nullable `comparison_run_id`, and `unreadable_runs` with errors for other saved runs that could not be loaded. Metrics contain `average`, `minimum`, `maximum`, `penalty`, `weight_fraction`, and `contribution`; singleton extrema are null, and contributions sum to the score. Incomplete or invalid selected runs return an error, never a score.
+
+```json
+{"jsonrpc":"2.0","id":10,"method":"growth.shuffle","params":{"seed":42,"pacing":{"horizon":100,"initial_wait":10,"minimum_wait":0.5}}}
+{"jsonrpc":"2.0","id":11,"method":"fitness.defaults"}
+{"jsonrpc":"2.0","id":12,"method":"fitness.evaluate","params":{"root":"C:\\Economies","economy_id":1,"scenario_id":1,"run_id":1}}
+```
+
 Requests and responses use JSON-RPC 2.0; errors contain a code and message. Use IDs for operations whose success must be observed. Notification errors cannot be returned by JSON-RPC.

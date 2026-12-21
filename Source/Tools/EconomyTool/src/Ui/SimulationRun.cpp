@@ -149,10 +149,12 @@ namespace EconomyTool::Ui {
 				auto processingTime = std::chrono::steady_clock::now() - started;
 				if(!result) return std::unexpected(result.error());
 				if(!*result) return std::optional<SimulationRun>{};
+				auto sourceActions = run.HillClimb ? run.HillClimb->SourceActions : std::optional{run.Result.Actions};
+				auto sourceElapsed = run.HillClimb ? run.HillClimb->SourceElapsed : run.Result.Elapsed;
 				run.Result = std::move((**result).Best);
 				run.Options = std::move(options);
 				run.ProcessingTime = processingTime;
-				run.HillClimb = HillClimbStats{(**result).Evaluations, (**result).CompletedPasses, (**result).Converged, execution};
+				run.HillClimb = HillClimbStats{(**result).Evaluations, (**result).CompletedPasses, (**result).Converged, execution, std::move(sourceActions), sourceElapsed};
 				run.Selected = true;
 				return std::optional<SimulationRun>{std::move(run)};
 			});

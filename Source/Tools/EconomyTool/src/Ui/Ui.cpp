@@ -53,6 +53,7 @@ namespace EconomyTool::Ui {
 				if(NavigationItem("Scenarios", pending == Screen::Scenarios, running)) selected = Screen::Scenarios;
 				if(NavigationItem("Run", pending == Screen::Run, running)) selected = Screen::Run;
 				if(NavigationItem("Results", pending == Screen::Results, running)) selected = Screen::Results;
+				if(NavigationItem("Fitness", pending == Screen::Fitness, running)) selected = Screen::Fitness;
 				ImGui::EndTabBar();
 			}
 			if(selected && (!pending || selected == pending)) {

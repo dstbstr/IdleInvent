@@ -179,15 +179,36 @@ namespace EconomyTool::Ui {
 
 		json SerializeHillClimb(const std::optional<HillClimbStats>& stats) {
 			if(!stats) return nullptr;
+			json source = nullptr;
+			if(stats->SourceActions) {
+				source = json::array();
+				for(auto& action : *stats->SourceActions)
+					source.push_back({{"generatorIndex", action.GeneratorIndex}, {"elapsedMilliseconds", action.Elapsed.count()}});
+			}
 			return {{"evaluations", stats->Evaluations}, {"completedPasses", stats->CompletedPasses}, {"converged", stats->Converged},
-				{"workers", stats->Execution.Workers}, {"batchSize", stats->Execution.BatchSize}};
+				{"workers", stats->Execution.Workers}, {"batchSize", stats->Execution.BatchSize},
+				{"sourceActions", std::move(source)}, {"sourceElapsedMilliseconds", stats->SourceElapsed.count()}};
 		}
 
 		std::optional<HillClimbStats> DeserializeHillClimb(const json& value) {
 			if(value.is_null()) return std::nullopt;
-			return HillClimbStats{
+			HillClimbStats stats{
 				value.at("evaluations").get<size_t>(), value.at("completedPasses").get<size_t>(), value.at("converged").get<bool>(),
 				{value.at("workers").get<size_t>(), value.at("batchSize").get<size_t>()}};
+			if(value.contains("sourceActions") && !value.at("sourceActions").is_null()) {
+				RequireArray(value.at("sourceActions"), "Optimization source actions");
+				stats.SourceActions.emplace();
+				stats.SourceElapsed = BaseTime{value.at("sourceElapsedMilliseconds").get<BaseTime::rep>()};
+				auto previous = ZeroTime;
+				for(auto& action : value.at("sourceActions")) {
+					auto elapsed = BaseTime{action.at("elapsedMilliseconds").get<BaseTime::rep>()};
+					if(elapsed < previous || elapsed > stats.SourceElapsed) throw std::invalid_argument("Invalid optimization source timestamp.");
+					stats.SourceActions->push_back({action.at("generatorIndex").get<size_t>(), elapsed});
+					previous = elapsed;
+				}
+				if(stats.SourceElapsed < ZeroTime) throw std::invalid_argument("Invalid optimization source duration.");
+			}
+			return stats;
 		}
 
 		json SerializeHuman(const std::optional<HumanRun>& human) {

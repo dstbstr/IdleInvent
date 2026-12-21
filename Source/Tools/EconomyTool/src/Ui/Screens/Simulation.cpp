@@ -1,4 +1,6 @@
 #include <EconomyTool/Ui/Screens/Screens.h>
+#include <EconomyTool/Fitness.h>
+#include <EconomyTool/FitnessFiles.h>
 #include <EconomyTool/Ui/EconomyFiles.h>
 #include <EconomyTool/Ui/ManualSession.h>
 #include <EconomyTool/Ui/ScenarioFiles.h>
@@ -17,7 +19,10 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <cmath>
+#include <format>
 #include <map>
+#include <numbers>
 #include <optional>
 #include <sstream>
 #include <stdexcept>
@@ -60,6 +65,17 @@ namespace {
 		bool ObjectiveLogScale{false};
 		bool PacingLogScale{false};
 		bool RunCompleted{false};
+		EconomyTool::FitnessTargets FitnessSettings;
+		EconomyTool::FitnessFiles FitnessStore{ServiceLocator::Get().GetRequired<Platform>().GetRootPath() / "EconomyTool" / "fitness_profiles.json"};
+		std::map<std::string, EconomyTool::FitnessTargets> FitnessProfiles;
+		std::string FitnessName;
+		std::string SavedFitnessName;
+		EconomyTool::FitnessTargets SavedFitnessSettings;
+		std::string FitnessError;
+		bool FitnessLoaded{false};
+		bool FitnessLoadAttempted{false};
+		std::optional<size_t> FitnessRun;
+		std::optional<size_t> FitnessComparison;
 	};
 
 	Workspace& GetWorkspace() {
@@ -92,6 +108,8 @@ namespace {
 		state.Runs.clear();
 		state.RunIds.clear();
 		state.UnreadableRuns.clear();
+		state.FitnessRun.reset();
+		state.FitnessComparison.reset();
 		state.OpponentSelection.reset();
 		state.Opponent.reset();
 		state.RunCompleted = false;
@@ -134,6 +152,8 @@ namespace {
 			state.Runs = std::move(runs);
 			state.RunIds = std::move(ids);
 			state.UnreadableRuns = std::move(errors);
+			state.FitnessRun.reset();
+			state.FitnessComparison.reset();
 			state.OpponentSelection.reset();
 			state.Opponent.reset();
 			state.RunCompleted = false;
@@ -173,6 +193,8 @@ namespace {
 				state.Runs.clear();
 				state.RunIds.clear();
 				state.UnreadableRuns.clear();
+				state.FitnessRun.reset();
+				state.FitnessComparison.reset();
 				state.OpponentSelection.reset();
 			}
 			state.Error = std::move(warning);
@@ -792,6 +814,10 @@ namespace {
 						if(state.RunIds[index]) state.ScenarioStore.DeleteRun(*state.Selected, *state.SelectedScenario, *state.RunIds[index]);
 						state.Runs.erase(state.Runs.begin() + index);
 						state.RunIds.erase(state.RunIds.begin() + index);
+						for(auto* selection : {&state.FitnessRun, &state.FitnessComparison}) {
+							if(*selection == index) selection->reset();
+							else if(*selection && **selection > index) --**selection;
+						}
 						if(state.OpponentSelection == index) state.OpponentSelection.reset();
 						else if(state.OpponentSelection && *state.OpponentSelection > index) --*state.OpponentSelection;
 					} else {
@@ -814,6 +840,110 @@ namespace {
 		}
 		PlotRuns(state);
 		ImGui::EndDisabled();
+	}
+
+	void RenderFitnessProfiles(Workspace& state) {
+		if(!state.FitnessLoadAttempted) {
+			state.FitnessLoadAttempted = true;
+			try {
+				state.FitnessProfiles = state.FitnessStore.Load();
+				state.FitnessLoaded = true;
+				state.FitnessError.clear();
+			} catch(const std::exception& error) { state.FitnessError = std::string("Profile load failed: ") + error.what(); }
+		}
+		if(!state.FitnessLoaded && ImGui::Button("Retry profile load")) state.FitnessLoadAttempted = false;
+		auto dirty = state.FitnessName != state.SavedFitnessName || state.FitnessSettings != state.SavedFitnessSettings;
+		ImGui::BeginDisabled(dirty || !state.FitnessLoaded);
+		if(ImGui::BeginCombo("Profile", state.SavedFitnessName.empty() ? "<new>" : state.SavedFitnessName.c_str())) {
+			for(auto& [name, targets] : state.FitnessProfiles) {
+				if(ImGui::Selectable(name.c_str(), state.SavedFitnessName == name)) {
+					state.FitnessName = state.SavedFitnessName = name;
+					state.FitnessSettings = state.SavedFitnessSettings = targets;
+				}
+			}
+			ImGui::EndCombo();
+		}
+		if(ImGui::Button("New profile")) {
+			state.FitnessName.clear(); state.SavedFitnessName.clear();
+			state.FitnessSettings = state.SavedFitnessSettings = {};
+		}
+		ImGui::EndDisabled();
+		ImGui::SameLine();
+		if(ImGui::Button("Discard edits")) {
+			state.FitnessName = state.SavedFitnessName;
+			state.FitnessSettings = state.SavedFitnessSettings;
+		}
+		std::array<char, 256> name{};
+		state.FitnessName.copy(name.data(), name.size() - 1);
+		if(ImGui::InputText("Profile name", name.data(), name.size())) state.FitnessName = name.data();
+		ImGui::BeginDisabled(!state.FitnessLoaded);
+		if(ImGui::Button(state.FitnessName == state.SavedFitnessName ? "Save profile" : "Save as new profile")) {
+			try {
+				if(state.FitnessName != state.SavedFitnessName && state.FitnessProfiles.contains(state.FitnessName))
+					throw std::invalid_argument("That profile name already exists. Select it to update it.");
+				auto profiles = state.FitnessProfiles;
+				profiles[state.FitnessName] = state.FitnessSettings;
+				state.FitnessStore.Save(profiles);
+				state.FitnessProfiles = std::move(profiles);
+				state.SavedFitnessName = state.FitnessName;
+				state.SavedFitnessSettings = state.FitnessSettings;
+				state.FitnessError.clear();
+			} catch(const std::exception& error) { state.FitnessError = std::string("Profile save failed: ") + error.what(); }
+		}
+		ImGui::EndDisabled();
+		if(dirty) { ImGui::SameLine(); ImGui::TextDisabled("Unsaved changes"); }
+		if(!state.FitnessError.empty()) ImGui::TextWrapped("%s", state.FitnessError.c_str());
+	}
+
+	void RenderFitnessRadar(const EconomyTool::FitnessProfile& profile) {
+		std::array<const char*, 4> names{"Waits", "Streaks", "Completion", "Optimization gain"};
+		std::array<size_t, 4> axes{};
+		size_t count = 0;
+		for(size_t i = 0; i < profile.Measurements.size(); ++i)
+			if(profile.Measurements[i].WeightFraction > 0) axes[count++] = i;
+		ImGui::SeparatorText("Metric strengths");
+		if(ImGui::IsItemHovered()) ImGui::SetTooltip("Unweighted fit: 0 at center, 1 at boundary. Disabled metrics are omitted; area is not the score.");
+		if(count < 3) { ImGui::TextDisabled("Enable at least three available metrics to show the radar chart."); return; }
+		auto font = ImGui::GetFontSize();
+		auto width = std::min(ImGui::GetContentRegionAvail().x - 3 * font, 38 * font);
+		if(width < 20 * font) { ImGui::TextDisabled("More horizontal space is needed for the radar chart."); return; }
+		auto height = 22 * font;
+		auto origin = ImGui::GetCursorScreenPos();
+		auto center = ImVec2{origin.x + width / 2, origin.y + height / 2};
+		auto radius = std::min(width / 2 - 8 * font, 7.5f * font);
+		ImGui::Dummy(ImVec2{width, height});
+		auto* draw = ImGui::GetWindowDrawList();
+		std::array<ImVec2, 4> boundary{}, values{}, directions{};
+		for(size_t i = 0; i < count; ++i) {
+			auto angle = -std::numbers::pi_v<float> / 2 + 2 * std::numbers::pi_v<float> * static_cast<float>(i) / static_cast<float>(count);
+			directions[i] = {std::cos(angle), std::sin(angle)};
+			boundary[i] = {center.x + radius * directions[i].x, center.y + radius * directions[i].y};
+			auto strength = static_cast<float>(1 - *profile.Measurements[axes[i]].Penalty);
+			values[i] = {center.x + radius * strength * directions[i].x, center.y + radius * strength * directions[i].y};
+		}
+		for(size_t i = 0; i < count; ++i)
+			draw->AddTriangleFilled(center, boundary[i], boundary[(i + 1) % count], IM_COL32(110, 150, 200, 28));
+		for(int ring = 1; ring <= 4; ++ring) {
+			auto scale = static_cast<float>(ring) / 4;
+			for(size_t i = 0; i < count; ++i) {
+				auto next = (i + 1) % count;
+				draw->AddLine({center.x + radius * scale * directions[i].x, center.y + radius * scale * directions[i].y},
+					{center.x + radius * scale * directions[next].x, center.y + radius * scale * directions[next].y}, IM_COL32(150, 170, 190, 100));
+			}
+		}
+		for(size_t i = 0; i < count; ++i) {
+			auto next = (i + 1) % count;
+			draw->AddLine(center, boundary[i], IM_COL32(150, 170, 190, 100));
+			draw->AddTriangleFilled(center, values[i], values[next], IM_COL32(90, 210, 140, 80));
+			draw->AddLine(values[i], values[next], IM_COL32(110, 235, 160, 255), 2);
+			draw->AddCircleFilled(values[i], 3, IM_COL32(110, 235, 160, 255));
+			auto label = std::format("{}\n{:.2f}", names[axes[i]], 1 - *profile.Measurements[axes[i]].Penalty);
+			auto size = ImGui::CalcTextSize(label.c_str());
+			auto position = ImVec2{boundary[i].x + directions[i].x * font, boundary[i].y + directions[i].y * font};
+			position.x -= directions[i].x > 0.1f ? 0 : directions[i].x < -0.1f ? size.x : size.x / 2;
+			position.y -= directions[i].y > 0.1f ? 0 : directions[i].y < -0.1f ? size.y : size.y / 2;
+			draw->AddText(position, ImGui::GetColorU32(ImGuiCol_Text), label.c_str());
+		}
 	}
 }
 
@@ -963,5 +1093,92 @@ namespace EconomyTool::Ui::Screens::Simulation {
 		auto& state = Update();
 		::RenderResults(state);
 		RenderMessages(state);
+	}
+
+	void RenderFitness() {
+		auto& state = Update();
+		ImGui::TextUnformatted("Fitness");
+		if(ImGui::IsItemHovered()) ImGui::SetTooltip("Named profiles are shared across economies; saved runs are not modified.");
+		RenderFitnessProfiles(state);
+		state.FitnessComparison.reset();
+		if(!state.Runs.empty()) {
+			if(!state.FitnessRun) state.FitnessRun = 0;
+			if(ImGui::BeginCombo("Scored run", ::RunLabel(state, *state.FitnessRun).c_str())) {
+				for(size_t i = 0; i < state.Runs.size(); ++i) {
+					ImGui::PushID(static_cast<int>(i));
+					if(ImGui::Selectable(::RunLabel(state, i).c_str(), state.FitnessRun == i)) state.FitnessRun = i;
+					ImGui::PopID();
+				}
+				ImGui::EndCombo();
+			}
+			auto& run = state.Runs[*state.FitnessRun];
+			state.FitnessComparison = EconomyTool::FindFitnessComparison(state.Runs, *state.FitnessRun);
+			if(ImGui::BeginTable("Run facts", 3, ImGuiTableFlags_Borders | ImGuiTableFlags_SizingStretchSame)) {
+				for(auto label : {"Objective type", "Objective reached", "Purchase count"}) ImGui::TableSetupColumn(label);
+				ImGui::TableHeadersRow(); ImGui::TableNextRow();
+				ImGui::TableNextColumn(); ImGui::TextUnformatted(GoalName(run.Options.Goal));
+				ImGui::TableNextColumn(); ImGui::TextUnformatted(run.Result.Stop == GE::SimulationStop::ObjectiveReached ? "Yes" : "No");
+				if(ImGui::IsItemHovered()) ImGui::SetTooltip("%s", StopName(run.Result.Stop));
+				ImGui::TableNextColumn(); ImGui::Text("%zu", run.Result.Actions.size());
+				ImGui::EndTable();
+			}
+			if(state.FitnessComparison) ImGui::Text("%s: %s", run.HillClimb ? "Source" : "Optimized", ::RunLabel(state, *state.FitnessComparison).c_str());
+		}
+		ImGui::SeparatorText("Targets");
+		if(ImGui::IsItemHovered()) ImGui::SetTooltip("Zero penalty inside the range. Penalty distance gives 0.5 penalty that far outside it. Weight zero disables a metric.");
+		std::array<const char*, 4> names{"Purchase waits (s)", "Same-generator streaks", "Completion time (s)", "Optimization gain (%)"};
+		std::array settings{&state.FitnessSettings.PurchaseWait, &state.FitnessSettings.StreakLength,
+			&state.FitnessSettings.CompletionTime, &state.FitnessSettings.OptimizationGain};
+		if(ImGui::BeginTable("Fitness targets", 5, ImGuiTableFlags_Borders | ImGuiTableFlags_SizingStretchSame)) {
+			for(auto label : {"Measurement", "Minimum", "Maximum", "Weight", "Penalty distance"}) ImGui::TableSetupColumn(label);
+			ImGui::TableHeadersRow();
+			for(size_t i = 0; i < settings.size(); ++i) {
+				ImGui::PushID(static_cast<int>(i));
+				ImGui::TableNextRow();
+				ImGui::TableNextColumn(); ImGui::TextUnformatted(names[i]);
+				for(auto value : {&settings[i]->Minimum, &settings[i]->Maximum, &settings[i]->Weight, &settings[i]->PenaltyDistance}) {
+					ImGui::TableNextColumn();
+					ImGui::PushID(value);
+					ImGui::SetNextItemWidth(-1);
+					ImGui::InputDouble("##Value", value, 0, 0, "%.6g");
+					ImGui::PopID();
+				}
+				ImGui::PopID();
+			}
+			ImGui::EndTable();
+		}
+		if(state.Runs.empty()) { ImGui::TextDisabled("Select a scenario with runs to preview fitness."); return; }
+		auto& run = state.Runs[*state.FitnessRun];
+		auto activeSettings = state.FitnessSettings;
+		if(!state.FitnessComparison) activeSettings.OptimizationGain.Weight = 0;
+		auto result = EconomyTool::EvaluateFitness(run, activeSettings,
+			state.FitnessComparison ? &state.Runs[*state.FitnessComparison] : nullptr);
+		if(!result) { ImGui::TextWrapped("%s", result.error().c_str()); return; }
+		ImGui::Text("Fitness: %.4f / 1 (higher is better)", result->Score);
+		if(ImGui::IsItemHovered()) ImGui::SetTooltip("Sum of weighted metric contributions, up to 1.0.");
+		if(ImGui::BeginTable("Fitness measurements", 5, ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchSame)) {
+			for(auto label : {"Metric", "Avg", "Min", "Max", "Score"}) ImGui::TableSetupColumn(label);
+			ImGui::TableHeadersRow();
+			for(size_t i = 0; i < result->Measurements.size(); ++i) {
+				if(i == 3 && !state.FitnessComparison) continue;
+				auto& metric = result->Measurements[i];
+				ImGui::TableNextRow();
+				ImGui::TableNextColumn(); ImGui::Text("%s%s", names[i], settings[i]->Weight == 0 ? " (disabled)" : "");
+				if(ImGui::IsItemHovered()) ImGui::SetTooltip("%s", i == 3 ? "Source time / optimized time minus one, as a percentage."
+					: i == 0 ? "Includes the first purchase wait, excludes the final idle tail. Human runs use replay timing; penalties are per wait."
+					: i == 1 ? "Maximal same-generator streaks; penalties are per streak." : "Elapsed simulation seconds.");
+				for(auto value : {metric.Value, i < 2 ? metric.Minimum : std::nullopt, i < 2 ? metric.Maximum : std::nullopt}) {
+					ImGui::TableNextColumn();
+					if(value) ImGui::Text("%.4g", *value);
+				}
+				ImGui::TableNextColumn(); ImGui::Text("%.4f", metric.Contribution);
+				if(ImGui::IsItemHovered()) ImGui::SetTooltip("Maximum contribution: %.4f", metric.WeightFraction);
+			}
+			ImGui::TableNextRow();
+			ImGui::TableNextColumn(); ImGui::TextUnformatted("Total");
+			ImGui::TableSetColumnIndex(4); ImGui::Text("%.4f", result->Score);
+			ImGui::EndTable();
+		}
+		RenderFitnessRadar(*result);
 	}
 }
