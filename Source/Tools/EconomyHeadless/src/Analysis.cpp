@@ -2,6 +2,8 @@
 #include <EconomyHeadless/FileStore.h>
 #include <EconomyTool/FitnessFiles.h>
 #include <EconomyTool/GrowthCurve.h>
+#include <EconomyTool/Generation.h>
+#include <EconomyTool/Ui/EconomyFiles.h>
 #include <EconomyTool/Ui/ScenarioFiles.h>
 
 #include <array>
@@ -49,6 +51,11 @@ namespace {
 		if(!value.is_number_integer() || (!value.is_number_unsigned() && value.get<std::int64_t>() < 0))
 			throw std::invalid_argument(std::string("Expected nonnegative integer parameter: ") + key);
 		return value.get<std::uint64_t>();
+	}
+
+	std::optional<size_t> Variation(const Json& params) {
+		if(!params.contains("variation_id")) return std::nullopt;
+		return Unsigned(params, "variation_id");
 	}
 
 	std::filesystem::path Path(const Json& params, const char* key) {
@@ -136,7 +143,7 @@ namespace {
 		return {{"samples", std::move(result)}};
 	}
 
-	Json Evaluate(const Json& params) {
+	FitnessTargets ResolveTargets(const Json& params) {
 		FitnessTargets targets;
 		if(params.contains("targets") && (params.contains("profiles_path") || params.contains("profile")))
 			throw std::invalid_argument("Specify targets or a saved profile, not both.");
@@ -148,7 +155,12 @@ namespace {
 			if(found == profiles.end()) throw std::invalid_argument("Fitness profile not found: " + name);
 			targets = found->second;
 		}
-		Ui::ScenarioFiles store(Path(params, "root"));
+		return targets;
+	}
+
+	Json Evaluate(const Json& params) {
+		auto targets = ResolveTargets(params);
+		Ui::ScenarioFiles store(Path(params, "root"), Variation(params));
 		auto entries = store.ListRuns(Unsigned(params, "economy_id"), Unsigned(params, "scenario_id"));
 		auto runId = Unsigned(params, "run_id");
 		auto selected = entries.find(runId);
@@ -184,8 +196,148 @@ namespace {
 			{"comparison_run_id", comparison ? Json(ids[*comparison]) : Json(nullptr)}, {"unreadable_runs", std::move(unreadable)}};
 	}
 
+	void Strategy(const Json& params, Ui::SimulationInputs& inputs) {
+		if(params.contains("strategy")) {
+			auto strategy = Text(params, "strategy");
+			if(strategy == "greedy") inputs.Strategy = GE::StrategyKind::Greedy;
+			else if(strategy == "lookahead") inputs.Strategy = GE::StrategyKind::Lookahead;
+			else if(strategy == "random") inputs.Strategy = GE::StrategyKind::Random;
+			else throw std::invalid_argument("Strategy must be greedy, lookahead, or random.");
+		}
+		if(params.contains("seed")) inputs.Seed = Unsigned(params, "seed");
+		inputs.LookaheadDepth = Integer(params, "lookahead_depth", inputs.LookaheadDepth);
+		if(inputs.LookaheadDepth < 1 || inputs.LookaheadDepth > static_cast<int>(GE::MaxLookaheadDepth))
+			throw std::invalid_argument("Lookahead depth must be between 1 and 3.");
+	}
+
+	std::map<std::string, double> Resources(const Json& params, const char* key) {
+		std::map<std::string, double> result;
+		for(auto& [resource, value] : Object(params, key).items()) {
+			if(!value.is_number() || !std::isfinite(value.get<double>()) || value.get<double>() < 0)
+				throw std::invalid_argument(std::string(key) + " must contain finite nonnegative amounts.");
+			result[resource] = value.get<double>();
+		}
+		return result;
+	}
+
+	Json Scenario(std::string_view method, const Json& params) {
+		auto root = Path(params, "root");
+		auto economyId = Unsigned(params, "economy_id");
+		auto variation = Variation(params);
+		Ui::ScenarioFiles store(root, variation);
+		if(method == "scenario.create") {
+			auto name = Text(params, "name");
+			if(name.find_first_not_of(" \t\r\n") == std::string::npos) throw std::invalid_argument("Enter a scenario name.");
+			auto economy = Ui::EconomyFiles(root).Load(economyId, variation);
+			auto& value = Object(params, "inputs");
+			Ui::SimulationInputs inputs;
+			auto goal = Text(value, "goal");
+			if(goal == "time_limit") inputs.Goal = GE::SimulationGoal::TimeLimit;
+			else if(goal == "resource_balance") inputs.Goal = GE::SimulationGoal::ResourceBalance;
+			else if(goal == "resource_income") inputs.Goal = GE::SimulationGoal::ResourceIncome;
+			else throw std::invalid_argument("Unknown scenario goal.");
+			inputs.TimeLimitSeconds = Number(value, "time_limit_seconds", inputs.TimeLimitSeconds);
+			inputs.MaxActions = Integer(value, "max_actions", inputs.MaxActions);
+			inputs.MaxEvents = Integer(value, "max_events", inputs.MaxEvents);
+			inputs.Targets = Resources(value, "targets");
+			if(value.contains("balances")) inputs.Balances = Resources(value, "balances");
+			auto& generators = value.at("generators");
+			if(!generators.is_array()) throw std::invalid_argument("Starting generators must be an array in economy order.");
+			for(auto& generator : generators) {
+				if(!generator.is_object()) throw std::invalid_argument("Each starting generator must be an object.");
+				inputs.Generators.push_back({Integer(generator, "count", 0), Number(generator, "payout_elapsed_seconds", 0)});
+			}
+			Strategy(value, inputs);
+			auto prepared = Ui::PrepareSimulation(economy, inputs);
+			if(!prepared) throw std::invalid_argument(prepared.error());
+			return {{"scenario_id", store.CreateScenario(economyId, {std::move(name), std::move(economy), std::move(inputs)})}};
+		}
+		auto scenarioId = Unsigned(params, "scenario_id");
+		auto scenarios = store.ListScenarios(economyId);
+		auto found = scenarios.find(scenarioId);
+		if(found == scenarios.end()) throw std::invalid_argument("Saved scenario not found.");
+		if(!found->second.Value) throw std::runtime_error("Cannot load saved scenario: " + found->second.Error);
+		auto& scenario = *found->second.Value;
+		auto inputs = scenario.Inputs;
+		Strategy(params, inputs);
+		auto run = Ui::RunSimulation(scenario.Economy, inputs);
+		if(!run) throw std::invalid_argument(run.error());
+		auto id = store.SaveRun(economyId, scenarioId, *run);
+		std::string stop;
+		switch(run->Result.Stop) {
+		case GE::SimulationStop::ObjectiveReached: stop = "objective_reached"; break;
+		case GE::SimulationStop::TimeLimit: stop = "time_limit"; break;
+		case GE::SimulationStop::ActionLimit: stop = "action_limit"; break;
+		case GE::SimulationStop::EventLimit: stop = "event_limit"; break;
+		case GE::SimulationStop::Cancelled: stop = "cancelled"; break;
+		}
+		return {{"run_id", id}, {"stop", stop}, {"elapsed_seconds", std::chrono::duration<double>(run->Result.Elapsed).count()},
+			{"purchase_count", run->Result.Actions.size()}};
+	}
+
+	Json Generate(const Json& params) {
+		auto root = Path(params, "root");
+		auto economyId = Unsigned(params, "economy_id");
+		Ui::ScenarioFiles store(root, Variation(params));
+		auto scenarios = store.ListScenarios(economyId);
+		auto found = scenarios.find(Unsigned(params, "scenario_id"));
+		if(found == scenarios.end()) throw std::invalid_argument("Saved scenario not found.");
+		if(!found->second.Value) throw std::runtime_error("Cannot load saved scenario: " + found->second.Error);
+		GenerationSettings settings;
+		if(params.contains("settings")) {
+			auto& value = Object(params, "settings");
+			if(value.contains("seed")) settings.Seed = Unsigned(value, "seed");
+			settings.Starts = Integer(value, "starts", settings.Starts);
+			settings.Variations = Integer(value, "variations", settings.Variations);
+			settings.Keep = Integer(value, "keep", settings.Keep);
+			settings.Finalists = Integer(value, "finalists", settings.Finalists);
+			settings.MutationPercent = Number(value, "mutation_percent", settings.MutationPercent);
+			settings.MaxPasses = Integer(value, "max_passes", settings.MaxPasses);
+			settings.StalledPasses = Integer(value, "stalled_passes", settings.StalledPasses);
+			settings.OptimizerPasses = Integer(value, "optimizer_passes", settings.OptimizerPasses);
+			settings.SearchSeconds = Number(value, "search_seconds", settings.SearchSeconds);
+			settings.OptimizerSeconds = Number(value, "optimizer_seconds", settings.OptimizerSeconds);
+			settings.Workers = Integer(value, "workers", settings.Workers);
+			for(auto [key, target] : {std::pair{"vary_income", &settings.VaryIncome}, {"distinct", &settings.Distinct}}) {
+				if(!value.contains(key)) continue;
+				if(!value.at(key).is_boolean()) throw std::invalid_argument(std::string("Expected boolean: ") + key);
+				*target = value.at(key).get<bool>();
+			}
+			Ui::SimulationInputs inputs;
+			Strategy(value, inputs);
+			settings.Strategy = inputs.Strategy;
+			settings.LookaheadDepth = inputs.LookaheadDepth;
+		}
+		auto& scenario = *found->second.Value;
+		auto generated = GenerateEconomies(scenario, ResolveTargets(params), settings);
+		if(!generated) throw std::invalid_argument(generated.error());
+		Json candidates = Json::array();
+		for(auto& candidate : generated->Candidates) {
+			SavedGenerationCandidate saved;
+			std::string error;
+			try { SaveGenerationCandidate(root, economyId, scenario.Name, candidate, saved); }
+			catch(const std::exception& failure) { error = failure.what(); }
+			auto id = [](std::optional<size_t> value) { return value ? Json(*value) : Json(nullptr); };
+			candidates.push_back({{"economy_id", id(saved.EconomyId)}, {"variation_id", id(saved.VariationId)}, {"scenario_id", id(saved.ScenarioId)},
+				{"source_run_id", id(saved.SourceRunId)}, {"optimized_run_id", id(saved.OptimizedRunId)},
+				{"score", candidate.Fitness.Score}, {"magnitudes", candidate.Magnitudes}, {"save_error", error}});
+		}
+		return {{"stop", generated->Stop}, {"passes", generated->Passes}, {"evaluated", generated->Evaluated}, {"workers", generated->Workers},
+			{"optimizer_evaluations", generated->OptimizerEvaluations}, {"optimizer_completed_passes", generated->OptimizerCompletedPasses},
+			{"rejected", generated->Rejected}, {"last_rejection", generated->LastRejection},
+			{"baseline_score", generated->BaselineScore ? Json(*generated->BaselineScore) : Json(nullptr)}, {"candidates", std::move(candidates)}};
+	}
+
 	Json Handle(std::string_view method, const Json& params) {
 		if(!params.is_object()) throw std::invalid_argument("Parameters must be an object.");
+		if(method == "generation.run") return Generate(params);
+		if(method == "economy.variations.list") {
+			Json variations = Json::array();
+			for(auto& [id, entry] : Ui::EconomyFiles(Path(params, "root")).ListVariations(Unsigned(params, "economy_id")))
+				variations.push_back({{"variation_id", id}, {"name", entry.Name}, {"error", entry.Error}});
+			return {{"variations", std::move(variations)}};
+		}
+		if(method == "scenario.create" || method == "simulation.run") return Scenario(method, params);
 		if(method.starts_with("growth.")) return Growth(method, params);
 		if(method == "fitness.defaults") return Describe(FitnessTargets{});
 		if(method == "fitness.evaluate") return Evaluate(params);
@@ -211,7 +363,7 @@ namespace {
 
 namespace EconomyHeadless {
 	bool RegisterAnalysis(Rpc::Server& server) {
-		for(auto method : {"growth.generate", "growth.shuffle", "growth.sample", "fitness.defaults", "fitness.evaluate", "fitness.profiles.list", "fitness.profiles.save"}) {
+		for(auto method : {"growth.generate", "growth.shuffle", "growth.sample", "fitness.defaults", "fitness.evaluate", "fitness.profiles.list", "fitness.profiles.save", "scenario.create", "simulation.run", "generation.run", "economy.variations.list"}) {
 			if(!server.Register(method, [method](const Json& params) -> Rpc::Result {
 				try {
 					return Handle(method, params);

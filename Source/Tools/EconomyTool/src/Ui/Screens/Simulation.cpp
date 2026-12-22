@@ -1,6 +1,7 @@
 #include <EconomyTool/Ui/Screens/Screens.h>
 #include <EconomyTool/Fitness.h>
 #include <EconomyTool/FitnessFiles.h>
+#include <EconomyTool/Generation.h>
 #include <EconomyTool/Ui/EconomyFiles.h>
 #include <EconomyTool/Ui/ManualSession.h>
 #include <EconomyTool/Ui/ScenarioFiles.h>
@@ -37,6 +38,8 @@ namespace {
 		ScenarioFiles ScenarioStore{ServiceLocator::Get().GetRequired<Platform>().GetRootPath() / "EconomyTool" / "economies"};
 		std::map<size_t, EconomyEntry> Saved;
 		std::optional<size_t> Selected;
+		std::map<size_t, EconomyEntry> Variations;
+		std::optional<size_t> Variation;
 		std::optional<GE::Economy> Economy;
 		std::map<size_t, ScenarioEntry> Scenarios;
 		std::optional<size_t> SelectedScenario;
@@ -76,6 +79,13 @@ namespace {
 		bool FitnessLoadAttempted{false};
 		std::optional<size_t> FitnessRun;
 		std::optional<size_t> FitnessComparison;
+		EconomyTool::BackgroundGeneration GenerationWorker;
+		std::optional<EconomyTool::GenerationResult> Generated;
+		std::vector<EconomyTool::SavedGenerationCandidate> GeneratedIds;
+		std::vector<std::string> GenerationSaveErrors;
+		std::string GenerationScenarioName;
+		std::optional<size_t> GenerationEconomyId;
+		std::string GenerationError;
 	};
 
 	Workspace& GetWorkspace() {
@@ -86,6 +96,7 @@ namespace {
 	void Refresh(Workspace& state) {
 		try {
 			state.Saved = state.Files.List();
+			if(state.Selected) state.Variations = state.Files.ListVariations(*state.Selected);
 			state.Error.clear();
 		} catch(const std::exception& error) { state.Error = error.what(); }
 	}
@@ -115,14 +126,20 @@ namespace {
 		state.RunCompleted = false;
 	}
 
-	bool Load(Workspace& state, size_t id) {
+	bool Load(Workspace& state, size_t id, std::optional<size_t> variation = {}) {
 		try {
-			auto economy = state.Files.Load(id);
-			auto scenarios = state.ScenarioStore.ListScenarios(id);
+			auto economy = state.Files.Load(id, variation);
+			auto variations = state.Files.ListVariations(id);
+			auto root = ServiceLocator::Get().GetRequired<Platform>().GetRootPath() / "EconomyTool" / "economies";
+			ScenarioFiles store(root, variation);
+			auto scenarios = store.ListScenarios(id);
 			ResetScenario(state);
 			state.Economy = std::move(economy);
 			state.Scenarios = std::move(scenarios);
+			state.ScenarioStore = std::move(store);
 			state.Selected = id;
+			state.Variation = variation;
+			state.Variations = std::move(variations);
 			state.Error.clear();
 			return true;
 		} catch(const std::exception& error) { state.Error = error.what(); return false; }
@@ -206,6 +223,27 @@ namespace {
 			state.RunIds[index] = state.ScenarioStore.SaveRun(*state.Selected, *state.SelectedScenario, state.Runs[index]);
 			state.Error.clear();
 		} catch(const std::exception& error) { state.Error = std::string("Could not save run; retry from Results: ") + error.what(); }
+	}
+
+	void SaveGenerated(Workspace& state) {
+		if(!state.Generated) return;
+		auto root = ServiceLocator::Get().GetRequired<Platform>().GetRootPath() / "EconomyTool" / "economies";
+		for(size_t i = 0; i < state.Generated->Candidates.size(); ++i) {
+			try {
+				if(!state.GenerationEconomyId) throw std::logic_error("Generated candidates have no parent economy.");
+				EconomyTool::SaveGenerationCandidate(root, *state.GenerationEconomyId, state.GenerationScenarioName, state.Generated->Candidates[i], state.GeneratedIds[i]);
+				state.GenerationSaveErrors[i].clear();
+			} catch(const std::exception& error) { state.GenerationSaveErrors[i] = error.what(); }
+		}
+		Refresh(state);
+	}
+
+	void ReceiveGeneration(Workspace& state, std::expected<EconomyTool::GenerationResult, std::string> result) {
+		if(!result) { state.GenerationError = result.error(); return; }
+		state.Generated = std::move(*result);
+		state.GeneratedIds.assign(state.Generated->Candidates.size(), {});
+		state.GenerationSaveErrors.assign(state.Generated->Candidates.size(), {});
+		SaveGenerated(state);
 	}
 
 	void ReceiveResult(Workspace& state, BackgroundSimulationResult completed) {
@@ -311,7 +349,7 @@ namespace {
 		auto objectiveScaleChanged = ImGui::Checkbox("Log Y##Objective", &state.ObjectiveLogScale);
 		if(objectiveScaleChanged) ImPlot::SetNextAxisToFit(ImAxis_Y1);
 		if(state.ObjectiveLogScale) ImGui::TextDisabled("Log scale omits zero values and zero targets.");
-		if(ImPlot::BeginPlot("Objective", ImVec2{-1, 260})) {
+		if(ImPlot::BeginPlot("Objective", ImVec2{-3 * ImGui::GetFontSize(), 260})) {
 			ImPlot::SetupAxes("Elapsed time (s)", income ? "Income per second" : "Balance");
 			ImPlot::SetupAxisScale(ImAxis_Y1, state.ObjectiveLogScale ? ImPlotScale_Log10 : ImPlotScale_Linear);
 			if(objectiveScaleChanged && state.ObjectiveLogScale) {
@@ -347,7 +385,7 @@ namespace {
 		auto pacingScaleChanged = ImGui::Checkbox("Log Y##Pacing", &state.PacingLogScale);
 		if(pacingScaleChanged) ImPlot::SetNextAxisToFit(ImAxis_Y1);
 		if(state.PacingLogScale) ImGui::TextDisabled("Log scale omits zero waits.");
-		if(ImPlot::BeginPlot("Purchase pacing", ImVec2{-1, 260})) {
+		if(ImPlot::BeginPlot("Purchase pacing", ImVec2{-3 * ImGui::GetFontSize(), 260})) {
 			ImPlot::SetupAxes("Purchase number", "Wait (s)");
 			ImPlot::SetupAxisScale(ImAxis_Y1, state.PacingLogScale ? ImPlotScale_Log10 : ImPlotScale_Linear);
 			if(pacingScaleChanged && state.PacingLogScale) {
@@ -537,14 +575,14 @@ namespace {
 	}
 
 	bool RenderLiveStats(Workspace& state, const ManualSession& session) {
-		ImGui::Text("Elapsed: %.3f s", Seconds(session.Elapsed()));
+		ImGui::Text("Elapsed: %.0f s", std::ceil(Seconds(session.Elapsed())));
 		ImGui::Text("Purchases: %zu", session.Actions().size());
 		if(session.Stop()) ImGui::Text("%s", StopName(*session.Stop()));
 		ImGui::SeparatorText("Resources");
 		auto rates = session.IncomeRates();
 		if(!rates) { state.Error = rates.error(); return false; }
 		for(const auto& [resource, rate] : *rates)
-			ImGui::Text("%s: %.6g (+%.6g/s)", resource.c_str(), session.State().Resources.GetBalance(resource), rate);
+			ImGui::Text("%s: %.0f (+%.0f/s)", resource.c_str(), std::ceil(session.State().Resources.GetBalance(resource)), std::ceil(rate));
 		return true;
 	}
 
@@ -568,7 +606,7 @@ namespace {
 			ImGui::EndDisabled();
 			ImGui::SameLine();
 			ImGui::Text("Owned: %zu", manual.State().Generators[i].Count);
-			for(const auto& [resource, cost] : *costs) { ImGui::SameLine(); ImGui::Text("%s: %.6g", resource.c_str(), cost); }
+			for(const auto& [resource, cost] : *costs) { ImGui::SameLine(); ImGui::Text("%s: %.0f", resource.c_str(), std::ceil(cost)); }
 			ImGui::PopID();
 		}
 		ImGui::BeginDisabled(state.ManualFinished);
@@ -588,7 +626,7 @@ namespace {
 			auto follow = ImGui::GetScrollY() >= ImGui::GetScrollMaxY();
 			for(size_t i = 0; i < opponent.CompletedPurchases(); ++i) {
 				auto& action = opponent.Actions()[i];
-				ImGui::Text("%zu. %s (%.3f s)", i + 1, state.Economy->Generators[action.GeneratorIndex].Name.c_str(), Seconds(action.Elapsed));
+				ImGui::Text("%zu. %s (%.0f s)", i + 1, state.Economy->Generators[action.GeneratorIndex].Name.c_str(), std::ceil(Seconds(action.Elapsed)));
 			}
 			if(follow && opponent.CompletedPurchases()) ImGui::SetScrollHereY(1.0f);
 		}
@@ -597,12 +635,12 @@ namespace {
 
 	void RenderManual(Workspace& state) {
 		ImGui::SeparatorText("Objective");
-		if(state.Inputs.Goal == GE::SimulationGoal::TimeLimit) ImGui::Text("Run until %.3f s", state.Inputs.TimeLimitSeconds);
+		if(state.Inputs.Goal == GE::SimulationGoal::TimeLimit) ImGui::Text("Run until %.0f s", std::ceil(state.Inputs.TimeLimitSeconds));
 		else {
 			ImGui::TextUnformatted(state.Inputs.Goal == GE::SimulationGoal::ResourceBalance ? "Reach all resource balances:" : "Reach all resource income rates:");
 			for(const auto& [resource, target] : state.Inputs.Targets)
-				ImGui::Text("%s: %.6g%s", resource.c_str(), target, state.Inputs.Goal == GE::SimulationGoal::ResourceIncome ? "/s" : "");
-			ImGui::Text("Time limit: %.3f s", state.Inputs.TimeLimitSeconds);
+				ImGui::Text("%s: %.0f%s", resource.c_str(), std::ceil(target), state.Inputs.Goal == GE::SimulationGoal::ResourceIncome ? "/s" : "");
+			ImGui::Text("Time limit: %.0f s", std::ceil(state.Inputs.TimeLimitSeconds));
 		}
 		if(state.ManualFinished) {
 			ImGui::TextWrapped("The purchase sequence is finished. Replay uses the earliest affordable purchase times.");
@@ -842,7 +880,7 @@ namespace {
 		ImGui::EndDisabled();
 	}
 
-	void RenderFitnessProfiles(Workspace& state) {
+	void LoadFitnessProfiles(Workspace& state) {
 		if(!state.FitnessLoadAttempted) {
 			state.FitnessLoadAttempted = true;
 			try {
@@ -851,6 +889,10 @@ namespace {
 				state.FitnessError.clear();
 			} catch(const std::exception& error) { state.FitnessError = std::string("Profile load failed: ") + error.what(); }
 		}
+	}
+
+	void RenderFitnessProfiles(Workspace& state) {
+		LoadFitnessProfiles(state);
 		if(!state.FitnessLoaded && ImGui::Button("Retry profile load")) state.FitnessLoadAttempted = false;
 		auto dirty = state.FitnessName != state.SavedFitnessName || state.FitnessSettings != state.SavedFitnessSettings;
 		ImGui::BeginDisabled(dirty || !state.FitnessLoaded);
@@ -948,9 +990,10 @@ namespace {
 }
 
 namespace EconomyTool::Ui::Screens::Simulation {
-	bool Running() { return GetWorkspace().Worker.Running() || GetWorkspace().Manual.has_value(); }
+	bool Running() { return GetWorkspace().Worker.Running() || GetWorkspace().GenerationWorker.Running() || GetWorkspace().Manual.has_value(); }
 	bool CanEditEconomies() { return !ScenarioDirty(GetWorkspace()) && !HasUnsavedRuns(GetWorkspace()); }
 	std::optional<size_t> SelectedEconomy() { return GetWorkspace().Selected; }
+	std::optional<size_t> SelectedVariation() { return GetWorkspace().Variation; }
 
 	static void SelectFirstScenario(Workspace& state) {
 		for(const auto& [id, entry] : state.Scenarios) {
@@ -958,13 +1001,15 @@ namespace EconomyTool::Ui::Screens::Simulation {
 		}
 	}
 
-	void EconomySaved(size_t id) {
+	void EconomySaved(size_t id, std::optional<size_t> variation) {
 		auto& state = GetWorkspace();
-		auto previous = state.Selected == id ? state.SelectedScenario : std::nullopt;
+		auto previous = state.Selected == id && state.Variation == variation ? state.SelectedScenario : std::nullopt;
 		Refresh(state);
-		if(!Load(state, id)) {
+		if(!Load(state, id, variation)) {
 			ResetScenario(state);
 			state.Selected.reset();
+			state.Variation.reset();
+			state.Variations.clear();
 			state.Economy.reset();
 			state.Scenarios.clear();
 			return;
@@ -974,6 +1019,15 @@ namespace EconomyTool::Ui::Screens::Simulation {
 	}
 
 	static void ShutDownWorkspace(Workspace& state) {
+		if(auto completed = state.GenerationWorker.ShutDown()) {
+			ReceiveGeneration(state, std::move(*completed));
+			if(!state.GenerationError.empty()) MessageBoxA(nullptr, state.GenerationError.c_str(), "Generation failed", MB_OK | MB_ICONERROR | MB_TASKMODAL);
+		}
+		while(std::any_of(state.GenerationSaveErrors.begin(), state.GenerationSaveErrors.end(), [](auto& error) { return !error.empty(); })) {
+			if(MessageBoxA(nullptr, "Some generated candidates could not be fully saved. Retry, or cancel to discard unsaved candidate data and exit.",
+				"Candidate save failed", MB_RETRYCANCEL | MB_ICONERROR | MB_TASKMODAL) != IDRETRY) break;
+			SaveGenerated(state);
+		}
 		if(auto completed = state.Worker.ShutDown()) {
 			if(!*completed) MessageBoxA(nullptr, completed->error().c_str(), "Simulation failed", MB_OK | MB_ICONERROR | MB_TASKMODAL);
 			else ReceiveResult(state, std::move(*completed));
@@ -1014,6 +1068,7 @@ namespace EconomyTool::Ui::Screens::Simulation {
 		static bool initialized = false;
 		if(!initialized) { Refresh(state); initialized = true; }
 		if(auto completed = state.Worker.Poll()) ReceiveResult(state, std::move(*completed));
+		if(auto completed = state.GenerationWorker.Poll()) ReceiveGeneration(state, std::move(*completed));
 		if(state.Manual && !state.ManualFinished && !state.Worker.Running()) {
 			auto elapsed = std::chrono::duration_cast<BaseTime>(std::chrono::steady_clock::now() - state.ManualStarted);
 			auto advanced = state.Manual->Advance(elapsed);
@@ -1035,35 +1090,63 @@ namespace EconomyTool::Ui::Screens::Simulation {
 		auto& state = Update();
 		auto blocked = Running() || ScenarioDirty(state) || HasUnsavedRuns(state) || Generators::HasUnsavedChanges();
 		ImGui::BeginDisabled(blocked);
-		auto economyName = state.Economy ? state.Economy->Name.c_str() : "<none>";
-		if(ImGui::BeginCombo("Economy", economyName)) {
-			for(const auto& [id, entry] : state.Saved) {
-				ImGui::PushID(std::to_string(id).c_str());
-				auto name = entry.Error.empty() ? (entry.Name.empty() ? "(Unnamed)" : entry.Name.c_str()) : "(Unreadable)";
-				if(ImGui::Selectable(name, state.Selected == id) && state.Selected != id) {
-					if(Load(state, id)) {
-						if(!Generators::SelectEconomy(id)) state.Error = "Could not load the economy editor.";
-						else SelectFirstScenario(state);
-					}
+		auto select = [&](size_t id, std::optional<size_t> variation) {
+			if(Load(state, id, variation)) {
+				if(!Generators::SelectEconomy(id, variation)) state.Error = "Could not load the economy editor.";
+				else SelectFirstScenario(state);
+			}
+		};
+		if(ImGui::BeginTable("Selection", 3, ImGuiTableFlags_SizingStretchSame)) {
+			ImGui::TableNextColumn();
+			ImGui::TextUnformatted("Economy"); ImGui::SameLine();
+			ImGui::SetNextItemWidth(-1);
+			auto economyName = state.Selected && state.Saved.contains(*state.Selected) ? state.Saved.at(*state.Selected).Name.c_str() : "<none>";
+			if(ImGui::BeginCombo("##Economy", economyName)) {
+				for(const auto& [id, entry] : state.Saved) {
+					ImGui::PushID(std::to_string(id).c_str());
+					auto name = entry.Error.empty() ? (entry.Name.empty() ? "(Unnamed)" : entry.Name.c_str()) : "(Unreadable)";
+					if(ImGui::Selectable(name, state.Selected == id) && state.Selected != id) select(id, {});
+					if(!entry.Error.empty() && ImGui::IsItemHovered()) ImGui::SetTooltip("%s", entry.Error.c_str());
+					ImGui::PopID();
 				}
-				if(!entry.Error.empty() && ImGui::IsItemHovered()) ImGui::SetTooltip("%s", entry.Error.c_str());
-				ImGui::PopID();
+				ImGui::EndCombo();
 			}
-			ImGui::EndCombo();
-		}
-		auto scenarioName = state.SelectedScenario ? state.ScenarioName.c_str() : "<none>";
-		ImGui::BeginDisabled(!state.Economy);
-		if(ImGui::BeginCombo("Scenario", scenarioName)) {
-			for(const auto& [id, entry] : state.Scenarios) {
-				ImGui::PushID(std::to_string(id).c_str());
-				auto name = entry.Value ? entry.Value->Name.c_str() : "(Unreadable)";
-				if(ImGui::Selectable(name, state.SelectedScenario == id) && state.SelectedScenario != id) LoadScenario(state, id);
-				if(!entry.Error.empty() && ImGui::IsItemHovered()) ImGui::SetTooltip("%s", entry.Error.c_str());
-				ImGui::PopID();
+			ImGui::TableNextColumn();
+			ImGui::TextUnformatted("Variation"); ImGui::SameLine();
+			ImGui::SetNextItemWidth(-1);
+			auto label = state.Variation ? "Variation " + std::to_string(*state.Variation) : "Original";
+			ImGui::BeginDisabled(!state.Economy);
+			if(ImGui::BeginCombo("##Variation", label.c_str())) {
+				if(ImGui::Selectable("Original", !state.Variation) && state.Variation) select(*state.Selected, {});
+				std::optional<size_t> selected;
+				for(const auto& [id, entry] : state.Variations) {
+					auto name = "Variation " + std::to_string(id);
+					if(!entry.Error.empty()) name += " (Unreadable)";
+					if(ImGui::Selectable(name.c_str(), state.Variation == id) && state.Variation != id) selected = id;
+					if(ImGui::IsItemHovered()) ImGui::SetTooltip("%s", entry.Error.empty() ? entry.Name.c_str() : entry.Error.c_str());
+				}
+				if(selected) select(*state.Selected, selected);
+				ImGui::EndCombo();
 			}
-			ImGui::EndCombo();
+			ImGui::EndDisabled();
+			ImGui::TableNextColumn();
+			ImGui::TextUnformatted("Scenario"); ImGui::SameLine();
+			ImGui::SetNextItemWidth(-1);
+			auto scenarioName = state.SelectedScenario ? state.ScenarioName.c_str() : "<none>";
+			ImGui::BeginDisabled(!state.Economy);
+			if(ImGui::BeginCombo("##Scenario", scenarioName)) {
+				for(const auto& [id, entry] : state.Scenarios) {
+					ImGui::PushID(std::to_string(id).c_str());
+					auto name = entry.Value ? entry.Value->Name.c_str() : "(Unreadable)";
+					if(ImGui::Selectable(name, state.SelectedScenario == id) && state.SelectedScenario != id) LoadScenario(state, id);
+					if(!entry.Error.empty() && ImGui::IsItemHovered()) ImGui::SetTooltip("%s", entry.Error.c_str());
+					ImGui::PopID();
+				}
+				ImGui::EndCombo();
+			}
+			ImGui::EndDisabled();
+			ImGui::EndTable();
 		}
-		ImGui::EndDisabled();
 		ImGui::EndDisabled();
 		if(blocked && !Running()) ImGui::TextDisabled("Save or discard edits and save unsaved runs before switching.");
 		if(Screens::GetActive() != Screen::Economies) {
@@ -1093,6 +1176,122 @@ namespace EconomyTool::Ui::Screens::Simulation {
 		auto& state = Update();
 		::RenderResults(state);
 		RenderMessages(state);
+	}
+
+	void RenderGeneration() {
+		struct Settings : EconomyTool::GenerationSettings {
+			std::string Profile;
+			int CurveScope{0}, StrategyChoice{0};
+		};
+		static Settings settings;
+		auto& state = Update();
+		LoadFitnessProfiles(state);
+		ImGui::TextUnformatted("Economy generation");
+		ImGui::TextDisabled("Retained candidates are saved as variations; the original is unchanged.");
+		auto running = state.GenerationWorker.Running();
+		ImGui::BeginDisabled(running);
+		ImGui::SeparatorText("Evaluation setup");
+		ImGui::Text("Scenario: %s", state.SelectedScenario ? state.ScenarioName.c_str() : "<choose above>");
+		if(ScenarioDirty(state)) ImGui::TextDisabled("Scenario has unsaved edits.");
+		if(ImGui::BeginCombo("Fitness profile", settings.Profile.empty() ? "<choose saved profile>" : settings.Profile.c_str())) {
+			for(auto& [name, targets] : state.FitnessProfiles)
+				if(ImGui::Selectable(name.c_str(), settings.Profile == name)) settings.Profile = name;
+			ImGui::EndCombo();
+		}
+		if(!state.FitnessLoaded && ImGui::Button("Retry profile load")) state.FitnessLoadAttempted = false;
+		if(!state.FitnessError.empty()) ImGui::TextWrapped("%s", state.FitnessError.c_str());
+		if(ImGui::SmallButton("Edit fitness profiles")) Screens::SetActive(Screen::Fitness);
+		if(ImGui::IsItemHovered()) ImGui::SetTooltip("Uses saved profile values, not unsaved Fitness tab edits.");
+		ImGui::InputScalar("Search seed", ImGuiDataType_U64, &settings.Seed);
+		ImGui::SeparatorText("Search breadth");
+		ImGui::InputInt("Starting economies", &settings.Starts, 0);
+		if(ImGui::IsItemHovered()) ImGui::SetTooltip("Independent search starts around the selected economy; the original is retained as a baseline.");
+		ImGui::InputInt("Variations per start / pass", &settings.Variations, 0);
+		ImGui::InputInt("Candidates to keep", &settings.Keep, 0);
+		ImGui::Checkbox("Keep distinct alternatives", &settings.Distinct);
+		if(ImGui::IsItemHovered()) ImGui::SetTooltip("Keep alternatives differing by at least a factor of 1.02 in one magnitude; otherwise only exact duplicates are removed.");
+		ImGui::SeparatorText("Variation");
+		ImGui::Combo("Vary curves", &settings.CurveScope, "Costs only\0Income and costs\0");
+		ImGui::InputDouble("Mutation size (%)", &settings.MutationPercent, 0, 0, "%.3g");
+		if(ImGui::IsItemHovered()) ImGui::SetTooltip("Multiply one curve around each start's best; initial seeds vary all magnitudes over a three-times-wider log range. Shape parameters and thresholds stay fixed.");
+		ImGui::TextDisabled("Magnitude only; preserve resources, material-cost links, and curve families.");
+		ImGui::SeparatorText("Candidate evaluation");
+		ImGui::Combo("Screening strategy", &settings.StrategyChoice, "Greedy\0Lookahead\0Random\0");
+		if(settings.StrategyChoice == 1) ImGui::InputInt("Screening lookahead depth (1-3)", &settings.LookaheadDepth, 0);
+		settings.Strategy = settings.StrategyChoice == 1 ? GE::StrategyKind::Lookahead : settings.StrategyChoice == 2 ? GE::StrategyKind::Random : GE::StrategyKind::Greedy;
+		settings.VaryIncome = settings.CurveScope == 1;
+		ImGui::InputInt("Finalists per pass (across all starts)", &settings.Finalists, 0);
+		if(ImGui::IsItemHovered()) ImGui::SetTooltip("Top screening scores advance to purchase-sequence optimization; completed finalists are rescored with the same fitness profile.");
+		ImGui::InputInt("Optimizer passes per finalist", &settings.OptimizerPasses, 0);
+		ImGui::InputDouble("Optimizer time per finalist (s)", &settings.OptimizerSeconds, 0, 0, "%.3g");
+		if(ImGui::IsItemHovered()) ImGui::SetTooltip("Equal limits for every finalist; stop at whichever optimizer limit is reached first.");
+		ImGui::SeparatorText("Search budget");
+		ImGui::InputInt("CPU workers (0 = automatic)", &settings.Workers, 0);
+		if(ImGui::IsItemHovered()) ImGui::SetTooltip("One shared budget for variations and purchase optimization; capped to available logical processors. Automatic leaves one processor free.");
+		ImGui::InputInt("Maximum search passes", &settings.MaxPasses, 0);
+		ImGui::InputDouble("Overall time limit (s)", &settings.SearchSeconds, 0, 0, "%.3g");
+		if(ImGui::IsItemHovered()) ImGui::SetTooltip("Includes screening and optimization across all starts; stop at the first search limit reached.");
+		ImGui::InputInt("Stop after passes without improvement", &settings.StalledPasses, 0);
+		auto valid = EconomyTool::ValidateGenerationSettings(settings);
+		if(!valid) ImGui::TextWrapped("%s", valid.error().c_str());
+		auto unsaved = std::any_of(state.GenerationSaveErrors.begin(), state.GenerationSaveErrors.end(), [](auto& error) { return !error.empty(); });
+		ImGui::BeginDisabled(!valid || !state.Economy || !state.SelectedScenario || ScenarioDirty(state) || Generators::HasUnsavedChanges()
+			|| !state.FitnessLoaded || !state.FitnessProfiles.contains(settings.Profile) || unsaved);
+		if(ImGui::Button("Generate candidates")) {
+			try {
+				state.GenerationWorker.Start({state.ScenarioName, *state.Economy, state.Inputs}, state.FitnessProfiles.at(settings.Profile), settings);
+				state.GenerationScenarioName = state.ScenarioName;
+				state.GenerationEconomyId = state.Selected;
+				state.GenerationError.clear();
+				state.Generated.reset();
+				state.GeneratedIds.clear();
+				state.GenerationSaveErrors.clear();
+			} catch(const std::exception& error) { state.GenerationError = error.what(); }
+		}
+		ImGui::EndDisabled();
+		ImGui::EndDisabled();
+		if(running) {
+			if(ImGui::Button("Cancel generation (keep completed candidates)")) state.GenerationWorker.Cancel();
+			if(auto progress = state.GenerationWorker.Progress()) {
+				ImGui::Text("Passes: %zu | Simulated: %zu | Rejected: %zu | Retained: %zu", progress->Passes, progress->Evaluated, progress->Rejected, progress->Kept);
+				if(progress->BestScore) ImGui::Text("Best fitness: %.4f", *progress->BestScore);
+			}
+		}
+		if(!state.GenerationError.empty()) ImGui::TextWrapped("%s", state.GenerationError.c_str());
+		if(!state.Generated) return;
+		auto& result = *state.Generated;
+		ImGui::SeparatorText("Generated candidates");
+		ImGui::Text("%s | Workers: %zu | Passes: %zu | Simulated: %zu | Rejected: %zu", result.Stop.c_str(), result.Workers, result.Passes, result.Evaluated, result.Rejected);
+		if(ImGui::IsItemHovered()) ImGui::SetTooltip("Optimizer: %zu evaluations, %zu completed passes (including the original).", result.OptimizerEvaluations, result.OptimizerCompletedPasses);
+		if(result.BaselineScore) ImGui::Text("Original fitness: %.4f", *result.BaselineScore);
+		if(!result.LastRejection.empty() && ImGui::IsItemHovered()) ImGui::SetTooltip("Last rejection: %s", result.LastRejection.c_str());
+		if(result.Candidates.empty()) ImGui::TextDisabled("No completed candidates retained.");
+		if(unsaved && ImGui::Button("Retry candidate saves")) SaveGenerated(state);
+		if(ImGui::BeginTable("Generated economies", 4, ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchSame)) {
+			for(auto label : {"Variation", "Fitness", "Completion (s)", "Playtest"}) ImGui::TableSetupColumn(label);
+			ImGui::TableHeadersRow();
+			for(size_t i = 0; i < result.Candidates.size(); ++i) {
+				auto& saved = state.GeneratedIds[i];
+				auto& candidate = result.Candidates[i];
+				ImGui::PushID(static_cast<int>(i));
+				ImGui::TableNextRow();
+				ImGui::TableNextColumn();
+				if(saved.VariationId) ImGui::Text("Variation %zu", *saved.VariationId);
+				else ImGui::TextUnformatted("Unsaved candidate");
+				ImGui::TableNextColumn(); ImGui::Text("%.4f", candidate.Fitness.Score);
+				ImGui::TableNextColumn(); ImGui::Text("%.2f", std::chrono::duration<double>(candidate.Optimized ? candidate.Optimized->Result.Elapsed : candidate.Source.Result.Elapsed).count());
+				ImGui::TableNextColumn();
+				ImGui::BeginDisabled(Running() || ScenarioDirty(state) || HasUnsavedRuns(state) || Generators::HasUnsavedChanges()
+					|| !state.GenerationSaveErrors[i].empty() || !saved.EconomyId || !saved.VariationId || !saved.ScenarioId);
+				if(ImGui::SmallButton("Open run tab")) {
+					if(Load(state, *saved.EconomyId, saved.VariationId) && Generators::SelectEconomy(*saved.EconomyId, saved.VariationId) && LoadScenario(state, *saved.ScenarioId)) Screens::SetActive(Screen::Run);
+				}
+				ImGui::EndDisabled();
+				if(!state.GenerationSaveErrors[i].empty()) ImGui::TextWrapped("Save failed: %s", state.GenerationSaveErrors[i].c_str());
+				ImGui::PopID();
+			}
+			ImGui::EndTable();
+		}
 	}
 
 	void RenderFitness() {

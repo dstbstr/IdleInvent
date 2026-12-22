@@ -11,7 +11,7 @@ add_executable(${PROJECT_NAME}
 	src/GrowthCurve.test.cpp
 	src/Fitness.test.cpp
 	src/FitnessFiles.test.cpp
-	../EconomyTool/src/Ui/EconomyFiles.cpp
+	src/Generation.test.cpp
 	../EconomyTool/src/Ui/ThresholdPlot.cpp
 	../EconomyTool/src/Ui/ManualSession.cpp
 	../EconomyTool/src/Ui/ResourcePicker.cpp

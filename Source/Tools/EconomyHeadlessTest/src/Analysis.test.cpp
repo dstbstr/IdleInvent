@@ -1,6 +1,7 @@
 #include <EconomyHeadless/Session.h>
 #include <EconomyTool/FitnessFiles.h>
 #include <EconomyTool/GrowthCurve.h>
+#include <EconomyTool/Ui/EconomyFiles.h>
 #include <EconomyTool/Ui/ScenarioFiles.h>
 #include <gtest/gtest.h>
 
@@ -222,4 +223,147 @@ TEST_F(AnalysisRpcTest, MissingMalformedAndIncompleteRunsReturnErrorsNotScores) 
 	params["run_id"] = -1;
 	EXPECT_EQ(Call("fitness.evaluate", params)["error"]["code"], -32602);
 	EXPECT_TRUE(Call("fitness.defaults").contains("result"));
+}
+
+TEST_F(AnalysisRpcTest, CreatesScenarioRunsAllStrategiesAndScoresWithoutEditingTheSource) {
+	ASSERT_TRUE(Call("economy.new", {{"name", "Clicks"}}).contains("result"));
+	ASSERT_TRUE(Call("generator.add", {{"name", "Students"}}).contains("result"));
+	ASSERT_TRUE(Call("generator.set_output", {{"generator", "Students"}, {"value", "clicks"}}).contains("result"));
+	ASSERT_TRUE(Call("generator.set_income", {{"generator", "Students"}, {"value", "x ^ 2"}}).contains("result"));
+	ASSERT_TRUE(Call("generator.set_interval", {{"generator", "Students"}, {"milliseconds", 1000}}).contains("result"));
+	ASSERT_TRUE(Call("cost.add", {{"generator", "Students"}, {"resource", "clicks"}, {"curve", "10 * 1.15 ^ x"}}).contains("result"));
+	ASSERT_TRUE(Call("economy.save_as", {{"path", Path("economy_1.txt")}}).contains("result"));
+	auto original = Call("economy.inspect");
+	Json inputs{{"goal", "resource_balance"}, {"time_limit_seconds", 100}, {"targets", {{"clicks", 20}}},
+		{"generators", Json::array({{{"count", 1}}})}};
+	Json setup{{"root", Path("")}, {"economy_id", 1}, {"name", "Reach 20 clicks"}, {"inputs", inputs}};
+	auto created = Call("scenario.create", setup);
+	ASSERT_TRUE(created.contains("result")) << created.dump();
+	EXPECT_EQ(created["result"]["scenario_id"], 1);
+	for(auto strategy : {"greedy", "lookahead", "random"}) {
+		Json params{{"root", Path("")}, {"economy_id", 1}, {"scenario_id", 1}, {"strategy", strategy}, {"lookahead_depth", 1}, {"seed", 42}};
+		auto run = Call("simulation.run", params);
+		ASSERT_TRUE(run.contains("result")) << run.dump();
+		EXPECT_EQ(run["result"]["stop"], "objective_reached");
+		params["run_id"] = run["result"]["run_id"];
+		EXPECT_TRUE(Call("fitness.evaluate", params).contains("result"));
+	}
+	Ui::ScenarioFiles store(Directory);
+	auto runs = store.ListRuns(1, 1);
+	ASSERT_EQ(runs.size(), 3u);
+	ASSERT_TRUE(runs.at(2).Value);
+	EXPECT_EQ(runs.at(2).Value->Inputs.Strategy, GE::StrategyKind::Lookahead);
+	EXPECT_EQ(runs.at(2).Value->Inputs.LookaheadDepth, 1);
+	EXPECT_EQ(runs.at(3).Value->Inputs.Seed, 42u);
+	EXPECT_EQ(Call("economy.inspect"), original);
+	EXPECT_EQ(Call("simulation.run", {{"root", Path("")}, {"economy_id", 1}, {"scenario_id", 1}, {"strategy", "bad"}})["error"]["code"], -32602);
+	EXPECT_TRUE(Call("simulation.run", {{"root", Path("")}, {"economy_id", 1}, {"scenario_id", 99}}).contains("error"));
+	setup["inputs"]["generators"][0]["count"] = -1;
+	EXPECT_EQ(Call("scenario.create", setup)["error"]["code"], -32602);
+	setup["inputs"]["generators"][0]["count"] = 1.5;
+	EXPECT_EQ(Call("scenario.create", setup)["error"]["code"], -32602);
+	EXPECT_EQ(store.ListScenarios(1).size(), 1u);
+}
+
+TEST_F(AnalysisRpcTest, GeneratesPlayableVariationsWithRescorableRuns) {
+	auto params = SaveExample();
+	params.erase("run_id");
+	Ui::EconomyFiles economies(Directory / "economies");
+	ASSERT_TRUE(economies.Save(1, Source.Economy, false).Committed);
+	params["settings"] = {{"seed", 42}, {"starts", 2}, {"variations", 3}, {"keep", 2}, {"finalists", 2}, {"workers", 2},
+		{"max_passes", 2}, {"stalled_passes", 2}, {"optimizer_passes", 1}, {"optimizer_seconds", 10}, {"search_seconds", 30}};
+	auto response = Call("generation.run", params);
+	ASSERT_TRUE(response.contains("result")) << response.dump();
+	auto& result = response["result"];
+	EXPECT_EQ(result["stop"], "Pass limit");
+	EXPECT_EQ(result["passes"], 2);
+	EXPECT_EQ(result["evaluated"], 13);
+	EXPECT_EQ(result["workers"], std::min(2u, std::max(1u, std::thread::hardware_concurrency())));
+	EXPECT_GT(result["optimizer_evaluations"], 0);
+	EXPECT_EQ(result["optimizer_completed_passes"], 5);
+	ASSERT_GT(result["candidates"].size(), 0u);
+	EXPECT_LE(result["candidates"].size(), 2u);
+	EXPECT_EQ(economies.Load(1).Name, Source.Economy.Name);
+	Ui::ScenarioFiles store(Directory / "economies");
+	EXPECT_EQ(store.ListRuns(1, 1).size(), 1u);
+	for(auto& candidate : result["candidates"]) {
+		EXPECT_EQ(candidate["save_error"], "");
+		EXPECT_EQ(candidate["economy_id"], 1);
+		ASSERT_FALSE(candidate["variation_id"].is_null());
+		ASSERT_FALSE(candidate["optimized_run_id"].is_null());
+		auto score = Call("fitness.evaluate", {{"root", Path("economies")}, {"economy_id", candidate["economy_id"]},
+			{"variation_id", candidate["variation_id"]}, {"scenario_id", candidate["scenario_id"]}, {"run_id", candidate["optimized_run_id"]}});
+		ASSERT_TRUE(score.contains("result")) << score.dump();
+		EXPECT_DOUBLE_EQ(score["result"]["score"].get<double>(), candidate["score"].get<double>());
+		EXPECT_EQ(score["result"]["comparison_run_id"], candidate["source_run_id"]);
+		auto replay = Call("simulation.run", {{"root", Path("economies")}, {"economy_id", candidate["economy_id"]},
+			{"variation_id", candidate["variation_id"]}, {"scenario_id", candidate["scenario_id"]}, {"strategy", "lookahead"}, {"lookahead_depth", 1}});
+		EXPECT_TRUE(replay.contains("result")) << replay.dump();
+	}
+	EXPECT_EQ(economies.List().size(), 1u);
+	auto count = economies.ListVariations(1).size();
+	auto listed = Call("economy.variations.list", {{"root", Path("economies")}, {"economy_id", 1}});
+	ASSERT_TRUE(listed.contains("result")) << listed.dump();
+	EXPECT_EQ(listed["result"]["variations"].size(), count);
+	params["settings"]["keep"] = 0;
+	EXPECT_EQ(Call("generation.run", params)["error"]["code"], -32602);
+	params["settings"]["keep"] = 2.5;
+	EXPECT_EQ(Call("generation.run", params)["error"]["code"], -32602);
+	params["settings"]["keep"] = 2;
+	params["settings"]["vary_income"] = "yes";
+	EXPECT_EQ(Call("generation.run", params)["error"]["code"], -32602);
+	params["settings"]["vary_income"] = false;
+	for(auto invalid : {Json(-1), Json(1.5), Json("2")}) {
+		params["settings"]["workers"] = invalid;
+		EXPECT_EQ(Call("generation.run", params)["error"]["code"], -32602);
+	}
+	EXPECT_EQ(economies.ListVariations(1).size(), count);
+}
+
+TEST_F(AnalysisRpcTest, CreatesVariationScenariosAndGeneratesSiblingsWithoutChangingTheOriginal) {
+	auto base = SaveExample();
+	Ui::EconomyFiles economies(Directory / "economies");
+	ASSERT_TRUE(economies.Save(1, Source.Economy, false).Committed);
+	auto variation = Source.Economy;
+	variation.Name = "Variation one";
+	variation.Generators[0].Income.SetExpression("2 * x");
+	ASSERT_TRUE(economies.Save(1, variation, false, 1).Committed);
+	Json params{{"root", Path("economies")}, {"economy_id", 1}, {"variation_id", 1}, {"scenario_id", 1}};
+	auto create = params;
+	create["name"] = "Variation scenario";
+	create["inputs"] = {{"goal", "resource_balance"}, {"time_limit_seconds", 300}, {"targets", {{"food", 20}}},
+		{"generators", Json::array({{{"count", 1}}})}};
+	auto scenario = Call("scenario.create", create);
+	ASSERT_TRUE(scenario.contains("result")) << scenario.dump();
+	EXPECT_EQ(scenario["result"]["scenario_id"], 1);
+	auto run = Call("simulation.run", params);
+	ASSERT_TRUE(run.contains("result")) << run.dump();
+	params["run_id"] = run["result"]["run_id"];
+	EXPECT_TRUE(Call("fitness.evaluate", params).contains("result"));
+	Ui::ScenarioFiles store(Directory / "economies", 1);
+	ASSERT_TRUE(store.ListRuns(1, 1).at(1).Value);
+	EXPECT_EQ(store.ListRuns(1, 1).at(1).Value->Economy.Name, variation.Name);
+	EXPECT_EQ(Ui::ScenarioFiles(Directory / "economies").ListRuns(1, 1).size(), 1u);
+	params["settings"] = {{"starts", 1}, {"variations", 2}, {"keep", 1}, {"finalists", 1}, {"max_passes", 1},
+		{"optimizer_passes", 1}, {"search_seconds", 30}, {"optimizer_seconds", 10}};
+	auto generated = Call("generation.run", params);
+	ASSERT_TRUE(generated.contains("result")) << generated.dump();
+	ASSERT_EQ(generated["result"]["candidates"].size(), 1u);
+	auto& candidate = generated["result"]["candidates"][0];
+	EXPECT_EQ(candidate["save_error"], "");
+	EXPECT_EQ(candidate["economy_id"], 1);
+	EXPECT_EQ(candidate["variation_id"], 2);
+	EXPECT_EQ(economies.List().size(), 1u);
+	EXPECT_EQ(economies.ListVariations(1).size(), 2u);
+	EXPECT_EQ(economies.Load(1).Name, Source.Economy.Name);
+	EXPECT_TRUE(Call("fitness.evaluate", base).contains("result"));
+	for(auto invalid : {Json(-1), Json(1.5), Json("1"), Json(nullptr)}) {
+		params["variation_id"] = invalid;
+		create["variation_id"] = invalid;
+		for(auto method : {"simulation.run", "fitness.evaluate", "generation.run"})
+			EXPECT_EQ(Call(method, params)["error"]["code"], -32602) << method;
+		EXPECT_EQ(Call("scenario.create", create)["error"]["code"], -32602);
+	}
+	EXPECT_EQ(store.ListScenarios(1).size(), 1u);
+	EXPECT_EQ(economies.ListVariations(1).size(), 2u);
 }

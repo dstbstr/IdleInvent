@@ -1,0 +1,68 @@
+#pragma once
+
+#include <EconomyTool/Fitness.h>
+#include <EconomyTool/Ui/ScenarioFiles.h>
+
+#include <functional>
+
+namespace EconomyTool {
+	struct GenerationSettings {
+		std::uint64_t Seed{0};
+		int Starts{4}, Variations{8}, Keep{5}, Finalists{4};
+		bool VaryIncome{false}, Distinct{true};
+		double MutationPercent{10};
+		GE::StrategyKind Strategy{GE::StrategyKind::Greedy};
+		int LookaheadDepth{1};
+		int MaxPasses{50}, StalledPasses{10}, OptimizerPasses{5};
+		double SearchSeconds{60}, OptimizerSeconds{15};
+		int Workers{0};
+	};
+
+	struct GenerationCandidate {
+		std::vector<double> Magnitudes;
+		Ui::SimulationRun Source;
+		std::optional<Ui::SimulationRun> Optimized;
+		FitnessProfile Fitness;
+	};
+
+	struct GenerationResult {
+		std::optional<double> BaselineScore;
+		std::vector<GenerationCandidate> Candidates;
+		size_t Passes{}, Evaluated{}, Rejected{};
+		size_t Workers{1};
+		size_t OptimizerEvaluations{}, OptimizerCompletedPasses{};
+		std::string LastRejection;
+		std::string Stop;
+	};
+
+	struct GenerationProgress {
+		size_t Passes{}, Evaluated{}, Rejected{}, Kept{};
+		std::optional<double> BestScore;
+	};
+	using GenerationProgressCallback = std::function<void(const GenerationProgress&)>;
+
+	std::expected<void, std::string> ValidateGenerationSettings(const GenerationSettings& settings);
+	std::expected<GenerationResult, std::string> GenerateEconomies(const Ui::Scenario& scenario, const FitnessTargets& targets,
+		const GenerationSettings& settings, std::stop_token token = {}, const GenerationProgressCallback& progress = {});
+
+	struct SavedGenerationCandidate {
+		std::optional<size_t> EconomyId, VariationId, ScenarioId, SourceRunId, OptimizedRunId;
+	};
+	void SaveGenerationCandidate(const std::filesystem::path& root, size_t economyId, const std::string& scenarioName,
+		const GenerationCandidate& candidate, SavedGenerationCandidate& saved);
+
+	class BackgroundGeneration {
+	public:
+		void Start(Ui::Scenario scenario, FitnessTargets targets, GenerationSettings settings);
+		bool Running() const;
+		void Cancel();
+		std::optional<GenerationProgress> Progress() const;
+		std::optional<std::expected<GenerationResult, std::string>> Poll();
+		std::optional<std::expected<GenerationResult, std::string>> ShutDown();
+	private:
+		mutable std::mutex m_Mutex;
+		std::optional<GenerationProgress> m_Progress;
+		std::future<std::expected<GenerationResult, std::string>> m_Result;
+		std::jthread m_Thread;
+	};
+}

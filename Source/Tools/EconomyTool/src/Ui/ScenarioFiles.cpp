@@ -1,4 +1,5 @@
 #include <EconomyTool/Ui/ScenarioFiles.h>
+#include <EconomyTool/Ui/EconomyFiles.h>
 #include <nlohmann/json.hpp>
 
 #define WIN32_LEAN_AND_MEAN
@@ -446,9 +447,11 @@ namespace EconomyTool::Ui {
 		}
 	}
 
-	ScenarioFiles::ScenarioFiles(fs::path root) : m_Root(std::move(root)) {}
+	ScenarioFiles::ScenarioFiles(fs::path root, std::optional<size_t> variation) : m_Root(std::move(root)), m_Variation(variation) {}
 
-	fs::path ScenarioFiles::EconomyPath(size_t economyId) const { return m_Root / std::to_string(economyId); }
+	fs::path ScenarioFiles::EconomyPath(size_t economyId) const {
+		return EconomyFiles(m_Root).Directory(economyId, m_Variation);
+	}
 	fs::path ScenarioFiles::ScenarioPath(size_t economyId, size_t scenarioId) const { return EconomyPath(economyId) / std::to_string(scenarioId); }
 	fs::path ScenarioFiles::RunDirectory(size_t economyId, size_t scenarioId) const { return ScenarioPath(economyId, scenarioId) / "runs"; }
 

@@ -27,7 +27,7 @@ namespace EconomyTool::Ui {
 
 	class ScenarioFiles {
 	public:
-		explicit ScenarioFiles(std::filesystem::path root);
+		explicit ScenarioFiles(std::filesystem::path root, std::optional<size_t> variation = {});
 		std::map<size_t, ScenarioEntry> ListScenarios(size_t economyId) const;
 		size_t CreateScenario(size_t economyId, const Scenario& scenario) const;
 		SaveOutcome SaveScenario(size_t economyId, size_t scenarioId, const Scenario& scenario) const;
@@ -42,5 +42,6 @@ namespace EconomyTool::Ui {
 		std::filesystem::path RunDirectory(size_t economyId, size_t scenarioId) const;
 
 		std::filesystem::path m_Root;
+		std::optional<size_t> m_Variation;
 	};
 }

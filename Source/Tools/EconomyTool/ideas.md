@@ -6,14 +6,17 @@ Purchase pacing treats the left curve as total income/sec and the right as next-
 
 The Fitness tab saves named, economy-independent profiles of target ranges and weights for purchase waits, same-generator streaks, completion time, and automatically discovered optimization gain against a linked source/hill-climb run (the fastest linked result is used when several exist). Profiles can be edited without runs; scenarios still define objectives and resource targets. New optimizations preserve source traces; legacy human runs can be linked through their recorded session, but legacy AI runs without provenance are not guessed. Penalties are zero inside each range and reach 0.5 at the configured distance outside it; the table shows observed averages and extrema plus weighted contributions summing to fitness, with wait/streak penalties evaluated per interval/streak rather than from their means. The radar chart shows unweighted strengths (one minus penalty) for enabled metrics, not weighted contributions or an area-based score.
 
+The Generation tab runs magnitude-only multi-start search against the selected scenario and a saved fitness profile, screening variations before equally budgeted purchase-sequence optimization and rescoring. Variations and purchase optimizers share one configurable CPU worker budget. Retained alternatives become playable variations under their parent economy, with independent snapshots, copied scenarios, and linked source/optimized runs; cancellation keeps completed candidates, while the original economy stays unchanged.
+
 Rough order for future experiments:
 
-- Generate economies by varying generator curves and parameters.
-- Refine pacing fitness targets using saved runs, then screen candidates with a fast strategy before optimizing promising economies.
+- Extend economy variations to structured curve shape parameters.
+- Refine pacing fitness targets using generated candidates and subjective playtests.
 - Test a forward-biased hill climber against the full-pass search, comparing solution quality and runtime across many starting sequences with the same total time budget.
 - Explore other optimizers, such as A* and particle swarm optimization.
 - Build a Revolution Idle-inspired economy where generators produce earlier generators.
 - Add clicker mechanics, with a configurable click rate for AI strategies.
+- Add adjustable time speed during human runs for faster subjective playtesting.
 - Add probabilities and random events.
 - Add unlocks and upgrades.
 - Add prestige mechanics.

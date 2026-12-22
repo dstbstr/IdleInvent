@@ -12,7 +12,8 @@ namespace {
 		::Ui::ScreenDefinition<Screen>{.Id = Screen::Run, .Render = Screens::Simulation::RenderRun},
 		::Ui::ScreenDefinition<Screen>{.Id = Screen::Results, .Render = Screens::Simulation::RenderResults},
 		::Ui::ScreenDefinition<Screen>{.Id = Screen::GrowthCurves, .Render = Screens::GrowthCurves::Render},
-		::Ui::ScreenDefinition<Screen>{.Id = Screen::Fitness, .Render = Screens::Simulation::RenderFitness}
+		::Ui::ScreenDefinition<Screen>{.Id = Screen::Fitness, .Render = Screens::Simulation::RenderFitness},
+		::Ui::ScreenDefinition<Screen>{.Id = Screen::Generation, .Render = Screens::Simulation::RenderGeneration}
 	};
 	::Ui::ScreenManager<Screen> Manager{Definitions};
 }

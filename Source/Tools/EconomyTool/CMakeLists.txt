@@ -8,6 +8,8 @@ add_library(EconomyAnalysis
 	src/GrowthCurve.cpp
 	src/Fitness.cpp
 	src/FitnessFiles.cpp
+	src/Generation.cpp
+	src/Ui/EconomyFiles.cpp
 	src/Ui/ScenarioFiles.cpp
 	src/Ui/SimulationRun.cpp
 )
@@ -41,7 +43,6 @@ target_sources(${PROJECT_NAME} PRIVATE
 	../../../Resources/EconomyTool/EconomyTool.rc
 	src/Main.cpp
 	src/Ui/Ui.cpp
-	src/Ui/EconomyFiles.cpp
 	src/Ui/ThresholdPlot.cpp
 	src/Ui/ManualSession.cpp
 	src/Ui/ResourcePicker.cpp

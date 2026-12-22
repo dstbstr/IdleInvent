@@ -12,6 +12,7 @@
 #include <fstream>
 #include <limits>
 #include <string>
+#include <system_error>
 #include <utility>
 
 namespace fs = std::filesystem;
@@ -347,6 +348,56 @@ namespace {
 		EXPECT_FALSE(fs::exists(Root / "3" / std::to_string(scenarioId)));
 		EXPECT_TRUE(files.ListScenarios(3).empty());
 		EXPECT_THROW(files.DeleteScenario(3, scenarioId), std::runtime_error);
+	}
+
+	TEST_F(ScenarioFilesTest, VariationsKeepIndependentScenariosRunsAndSurviveBaseEdits) {
+		EconomyFiles economies(Root);
+		ScenarioFiles original(Root), first(Root, 1), second(Root, 2);
+		auto scenario = MakeScenario();
+		for(auto variation : {std::optional<size_t>{}, std::optional<size_t>{1}, std::optional<size_t>{2}}) {
+			ASSERT_TRUE(economies.Save(4, scenario.Economy, false, variation).Committed);
+			ScenarioFiles store(Root, variation);
+			EXPECT_EQ(store.CreateScenario(4, scenario), 1u);
+			EXPECT_EQ(store.SaveRun(4, 1, MakeRun(scenario)), 1u);
+		}
+		EXPECT_EQ(original.CreateScenario(4, scenario), 2u);
+		EXPECT_EQ(original.SaveRun(4, 2, MakeRun(scenario)), 1u);
+		EXPECT_EQ(economies.List().size(), 1u);
+		EXPECT_EQ(economies.ListVariations(4).size(), 2u);
+		EXPECT_EQ(original.ListScenarios(4).size(), 2u);
+		EXPECT_EQ(first.ListScenarios(4).size(), 1u);
+		auto edited = scenario.Economy;
+		edited.Name = "Edited";
+		auto locked = CreateFileW((Root / "economy_4.txt").c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+		ASSERT_NE(locked, INVALID_HANDLE_VALUE);
+		EXPECT_THROW(economies.Save(4, edited, true), std::system_error);
+		CloseHandle(locked);
+		EXPECT_EQ(economies.Load(4).Name, scenario.Economy.Name);
+		EXPECT_EQ(original.ListRuns(4, 1).size(), 1u);
+		EXPECT_EQ(original.ListRuns(4, 2).size(), 1u);
+		EXPECT_EQ(first.ListRuns(4, 1).size(), 1u);
+		EXPECT_FALSE(fs::exists(Root / ".invalidated_4"));
+		ASSERT_TRUE(economies.Save(4, edited, true).Committed);
+		EXPECT_TRUE(original.ListScenarios(4).empty());
+		EXPECT_EQ(first.ListRuns(4, 1).size(), 1u);
+		EXPECT_EQ(second.ListRuns(4, 1).size(), 1u);
+		EXPECT_EQ(economies.Load(4, 1).Name, scenario.Economy.Name);
+		EXPECT_THROW(economies.Save(4, edited, false, 1), std::runtime_error);
+		ASSERT_TRUE(economies.Save(4, edited, true, 1).Committed);
+		EXPECT_TRUE(first.ListScenarios(4).empty());
+		EXPECT_EQ(second.ListRuns(4, 1).size(), 1u);
+		EXPECT_EQ(economies.Load(4, 2).Name, scenario.Economy.Name);
+		EXPECT_EQ(original.CreateScenario(4, {"New base scenario", edited, scenario.Inputs}), 1u);
+		second.DeleteRun(4, 1, 1);
+		EXPECT_TRUE(second.ListRuns(4, 1).empty());
+		second.DeleteScenario(4, 1);
+		EXPECT_EQ(original.ListScenarios(4).size(), 1u);
+		EXPECT_EQ(economies.Load(4, 2).Name, scenario.Economy.Name);
+		fs::create_directories(Root / "4" / "variations" / "3");
+		fs::create_directories(Root / "4" / "variations" / "03");
+		auto variations = economies.ListVariations(4);
+		ASSERT_EQ(variations.size(), 3u);
+		EXPECT_FALSE(variations.at(3).Error.empty());
 	}
 
 	TEST_F(ScenarioFilesTest, EconomyOverwriteInvalidatesScenariosOnlyForActualChanges) {

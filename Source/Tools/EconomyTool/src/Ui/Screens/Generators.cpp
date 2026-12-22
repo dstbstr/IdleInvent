@@ -55,11 +55,11 @@ namespace {
 	};
 	struct Workspace {
 		EconomyFiles Files{ServiceLocator::Get().GetRequired<Platform>().GetRootPath() / "EconomyTool" / "economies"};
-		ScenarioFiles Scenarios{ServiceLocator::Get().GetRequired<Platform>().GetRootPath() / "EconomyTool" / "economies"};
 		EconomyEditor::Editor Editor{Economy{.Name = "Untitled"}};
 		std::map<size_t, EconomyEntry> Saved;
 		std::vector<GeneratorEdit> Edits;
 		std::optional<size_t> CurrentId;
+		std::optional<size_t> CurrentVariation;
 		std::optional<size_t> Selected;
 		std::optional<AnchorDrag> Drag;
 		std::optional<AnchorDrag> CurveDrag;
@@ -116,11 +116,12 @@ namespace {
 		}
 	}
 
-	bool Load(Workspace& state, size_t id) {
+	bool Load(Workspace& state, size_t id, std::optional<size_t> variation = {}) {
 		try {
-			auto economy = state.Files.Load(id);
+			auto economy = state.Files.Load(id, variation);
 			state.Editor.Reset(std::move(economy));
 			state.CurrentId = id;
+			state.CurrentVariation = variation;
 			ResetEdits(state);
 			state.Error.clear();
 			return true;
@@ -157,12 +158,12 @@ namespace {
 				throw std::runtime_error("No economy IDs are available.");
 			}
 			auto id = state.CurrentId.value_or(state.Saved.empty() ? 1 : state.Saved.rbegin()->first + 1);
-			auto outcome = state.Files.Save(id, state.Editor.GetEconomy(), state.CurrentId.has_value());
+			auto outcome = state.Files.Save(id, state.Editor.GetEconomy(), state.CurrentId.has_value(), state.CurrentVariation);
 			if(!outcome.Committed) throw std::runtime_error("Economy save did not commit.");
 			state.CurrentId = id;
 			state.Editor.MarkSaved();
 			Refresh(state);
-			Screens::Simulation::EconomySaved(id);
+			Screens::Simulation::EconomySaved(id, state.CurrentVariation);
 			if(!outcome.Warning.empty()) {
 				if(!state.Error.empty()) outcome.Warning += "; " + state.Error;
 				state.Error = std::move(outcome.Warning);
@@ -179,11 +180,12 @@ namespace {
 				GE::SerializeGenerators(state.Editor.GetEconomy(), edited);
 				bool changed = true;
 				try {
-					GE::SerializeGenerators(state.Files.Load(*state.CurrentId), saved);
+					GE::SerializeGenerators(state.Files.Load(*state.CurrentId, state.CurrentVariation), saved);
 					changed = edited.str() != saved.str();
 				} catch(const std::exception&) {}
 				if(changed) {
-					auto scenarios = state.Scenarios.ListScenarios(*state.CurrentId);
+					auto root = ServiceLocator::Get().GetRequired<Platform>().GetRootPath() / "EconomyTool" / "economies";
+					auto scenarios = ScenarioFiles(root, state.CurrentVariation).ListScenarios(*state.CurrentId);
 					if(!scenarios.empty()) {
 						state.PendingScenarioCount = scenarios.size();
 						state.PendingSaveConfirmation = true;
@@ -222,7 +224,7 @@ namespace {
 		auto vars = Variables(state.Editor.GetEconomy());
 		std::string anchorError;
 		auto& selected = state.Edits[index].SelectedThreshold;
-		if(ImPlot::BeginPlot("Production and costs", ImVec2{-1, 350}, ImPlotFlags_NoMenus)) {
+		if(ImPlot::BeginPlot("Production and costs", ImVec2{-3 * ImGui::GetFontSize(), 350}, ImPlotFlags_NoMenus)) {
 			ImPlot::SetupAxes("Count owned", "Amount");
 			ImPlot::SetupAxisScale(ImAxis_Y1, ImPlotScale_SymLog);
 			auto hoveredPlot = ImPlot::IsPlotHovered();
@@ -344,7 +346,7 @@ namespace {
 		std::array<double, PlotSize> x{}, y{};
 		auto vars = Variables(state.Editor.GetEconomy());
 		std::string anchorError;
-		if(ImPlot::BeginPlot("Curve thresholds", ImVec2{-1, 350}, ImPlotFlags_NoMenus)) {
+		if(ImPlot::BeginPlot("Curve thresholds", ImVec2{-3 * ImGui::GetFontSize(), 350}, ImPlotFlags_NoMenus)) {
 			ImPlot::SetupAxes("Count owned", "Curve value");
 			ImPlot::SetupAxisScale(ImAxis_Y1, ImPlotScale_SymLog);
 			auto mouse = ImPlot::GetPlotMousePos();
@@ -523,7 +525,7 @@ namespace {
 		if(ImGui::Button("New")) {
 			state.PendingNew = true;
 			if(HasChanges(state)) ImGui::OpenPopup("Discard changes?");
-			else { state.Editor.Reset(Economy{.Name = "Untitled"}); state.CurrentId.reset(); ResetEdits(state); state.PendingNew = false; }
+			else { state.Editor.Reset(Economy{.Name = "Untitled"}); state.CurrentId.reset(); state.CurrentVariation.reset(); ResetEdits(state); state.PendingNew = false; }
 		}
 		ImGui::SameLine();
 		ImGui::BeginDisabled(HasInvalidCurves(state) || HasPendingNames(state));
@@ -533,8 +535,8 @@ namespace {
 		auto selectedEconomy = Screens::Simulation::SelectedEconomy();
 		ImGui::BeginDisabled(!HasChanges(state) && (state.CurrentId || !selectedEconomy));
 		if(ImGui::Button("Discard changes")) {
-			if(selectedEconomy) Load(state, *selectedEconomy);
-			else { state.Editor.Reset(Economy{.Name = "Untitled"}); state.CurrentId.reset(); ResetEdits(state); }
+			if(selectedEconomy) Load(state, *selectedEconomy, Screens::Simulation::SelectedVariation());
+			else { state.Editor.Reset(Economy{.Name = "Untitled"}); state.CurrentId.reset(); state.CurrentVariation.reset(); ResetEdits(state); }
 		}
 		ImGui::EndDisabled();
 		if(HasInvalidCurves(state)) ImGui::TextWrapped("Fix invalid curves before saving.");
@@ -575,7 +577,7 @@ namespace {
 				ImGui::EndChild();
 			}
 			ImGui::TableNextColumn();
-			if(ImGui::BeginChild("Inspector")) {
+			if(ImGui::BeginChild("Inspector", ImVec2{0, 0}, ImGuiChildFlags_None, ImGuiWindowFlags_AlwaysVerticalScrollbar)) {
 				if(state.Selected && *state.Selected < state.Editor.GetEconomy().Generators.size()) RenderGenerator(state, *state.Selected);
 				else ImGui::TextDisabled("Select a generator to inspect it.");
 			}
@@ -614,7 +616,7 @@ namespace {
 		if(ImGui::BeginPopupModal("Discard changes?", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
 			ImGui::TextUnformatted("Discard unsaved changes?");
 			if(ImGui::Button("Discard")) {
-				if(state.PendingNew) { state.Editor.Reset(Economy{.Name = "Untitled"}); state.CurrentId.reset(); ResetEdits(state); }
+				if(state.PendingNew) { state.Editor.Reset(Economy{.Name = "Untitled"}); state.CurrentId.reset(); state.CurrentVariation.reset(); ResetEdits(state); }
 				state.PendingNew = false;
 				ImGui::CloseCurrentPopup();
 			}
@@ -628,9 +630,9 @@ namespace {
 namespace EconomyTool::Ui::Screens::Generators {
 	bool HasUnsavedChanges() { return HasChanges(GetWorkspace()); }
 	const std::string& Error() { return GetWorkspace().Error; }
-	bool SelectEconomy(size_t id) {
+	bool SelectEconomy(size_t id, std::optional<size_t> variation) {
 		auto& state = GetWorkspace();
-		return state.CurrentId == id || Load(state, id);
+		return (state.CurrentId == id && state.CurrentVariation == variation) || Load(state, id, variation);
 	}
 	void Render() {
 		auto& state = GetWorkspace();

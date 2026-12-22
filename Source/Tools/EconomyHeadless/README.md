@@ -25,6 +25,14 @@ Example requests, each on one line:
 {"jsonrpc":"2.0","id":4,"method":"economy.save_as","params":{"path":"C:\\Economies\\example.txt"}}
 ```
 
+## Scenarios and simulation
+
+An economy's variations are independent snapshots at `root\<economy_id>\variations\<variation_id>\economy.txt`, with their own scenarios and runs beneath that directory. `economy.variations.list(root, economy_id)` returns `variations`, each with `variation_id`, `name`, and `error`; `scenario.create`, `simulation.run`, `fitness.evaluate`, and `generation.run` accept optional `variation_id` to select one instead of the original. Editing the original invalidates only its own scenarios, not its variations.
+
+`scenario.create(root, economy_id, name, inputs)` creates a new saved scenario from `root\\economy_<economy_id>.txt`, returning `scenario_id` without replacing any existing scenario. Inputs require `goal` (`time_limit`, `resource_balance`, or `resource_income`), `targets` (resource-to-amount object), and `generators` (array in economy order, each with optional `count` and `payout_elapsed_seconds`, defaulting to zero). Optional fields are `balances`, `time_limit_seconds` (60), `max_actions` (1,000), `max_events` (100,000), `strategy` (`greedy`), `seed` (0), and `lookahead_depth` (1).
+
+`simulation.run(root, economy_id, scenario_id, strategy?, seed?, lookahead_depth?)` synchronously runs the saved scenario and saves the result, returning `run_id`, `stop`, `elapsed_seconds`, and `purchase_count`. Only strategy settings can be overridden; the economy snapshot and scenario objective remain unchanged. Incomplete runs are saved with their actual stop reason and cannot receive a fitness score; resource-balance goals measure the final wallet balance, not lifetime production. Neither method modifies the open economy session.
+
 ## Growth and fitness
 
 These methods use the same analysis code and saved profiles as the desktop tool and need no open economy session. They do not modify the active economy; apply generated expressions with the existing curve-editing methods.
@@ -41,6 +49,18 @@ Targets contain all four keys: `purchase_wait`, `streak_length`, `completion_tim
 {"jsonrpc":"2.0","id":10,"method":"growth.shuffle","params":{"seed":42,"pacing":{"horizon":100,"initial_wait":10,"minimum_wait":0.5}}}
 {"jsonrpc":"2.0","id":11,"method":"fitness.defaults"}
 {"jsonrpc":"2.0","id":12,"method":"fitness.evaluate","params":{"root":"C:\\Economies","economy_id":1,"scenario_id":1,"run_id":1}}
+```
+
+## Economy generation
+
+`generation.run(root, economy_id, scenario_id, settings?, targets?, profiles_path?, profile?)` synchronously searches magnitude variations of a saved scenario, using inline targets, a named saved profile, or defaults exactly as `fitness.evaluate` does. It returns `baseline_score`, `stop`, `workers` (effective CPU budget), `passes`, `evaluated`, `optimizer_evaluations`, `optimizer_completed_passes` (both include the original and all finalized candidates), `rejected`, `last_rejection`, and ranked `candidates`, each containing the parent `economy_id`, new `variation_id`, `scenario_id`, `source_run_id`, `optimized_run_id`, `score`, `magnitudes`, and `save_error`; check every `save_error` before treating a candidate as fully saved.
+
+Settings/defaults: `seed: 0`, `starts: 4`, `variations: 8` per start/pass, `keep: 5`, `finalists: 4` across all starts/pass, `mutation_percent: 10`, `vary_income: false` (otherwise cost and income), `distinct: true`, `strategy: "greedy"`, `lookahead_depth: 1`, `max_passes: 50`, `stalled_passes: 10`, `search_seconds: 60`, `optimizer_passes: 5`, and `optimizer_seconds: 15` per finalist. Counts must be positive; each time budget must be positive and at most 86,400 seconds. `workers: 0` (default) automatically uses available logical processors minus one, with a minimum of one; positive values are capped to available processors, and `workers: 1` is sequential. Screening variations run concurrently; finalists split the same budget with their purchase-sequence optimizers, rather than multiplying independent thread pools.
+
+The first pass seeds all magnitude dimensions over three times the log mutation range; later passes mutate one multiplier around each start's best result, preserving curve shapes, thresholds, payout intervals, and resource/cost links. Screening excludes optimization gain; final scoring includes it for resource objectives using linked runs, and the original gets the same optimizer budget for comparison. Similar retained candidates differ by less than a factor of 1.02 in every magnitude; disable `distinct` to reject exact duplicates only. Magnitudes are ordered by generator, optional income first, then costs in resource-name order. Proposals and tied results are reduced in seeded order regardless of worker completion order. A seed reproduces a pass-limited search across worker counts when wall-clock limits do not bind; per-finalist wall-clock limits can yield different optimization quality as workers change. Time limits are cooperative, and saving occurs after search. Candidates may score below the original and are saved as new variations under the source's parent economy without changing existing snapshots, scenarios, or runs. Generation from a variation creates siblings, not nested variations.
+
+```json
+{"jsonrpc":"2.0","id":20,"method":"generation.run","params":{"root":"C:\\Economies","economy_id":4,"scenario_id":1,"profiles_path":"C:\\fitness_profiles.json","profile":"Ten Minute Sprint","settings":{"seed":42,"keep":3,"max_passes":5,"search_seconds":10}}}
 ```
 
 Requests and responses use JSON-RPC 2.0; errors contain a code and message. Use IDs for operations whose success must be observed. Notification errors cannot be returned by JSON-RPC.

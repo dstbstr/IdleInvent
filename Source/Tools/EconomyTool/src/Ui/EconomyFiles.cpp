@@ -14,14 +14,20 @@
 #include <string_view>
 #include <system_error>
 #include <utility>
+#include <vector>
 
 namespace fs = std::filesystem;
 
 namespace EconomyTool::Ui {
 	EconomyFiles::EconomyFiles(fs::path directory) : m_Directory(std::move(directory)) {}
 
-	fs::path EconomyFiles::Path(size_t id) const {
-		return m_Directory / ("economy_" + std::to_string(id) + ".txt");
+	fs::path EconomyFiles::Directory(size_t id, std::optional<size_t> variation) const {
+		auto directory = m_Directory / std::to_string(id);
+		return variation ? directory / "variations" / std::to_string(*variation) : directory;
+	}
+
+	fs::path EconomyFiles::Path(size_t id, std::optional<size_t> variation) const {
+		return variation ? Directory(id, variation) / "economy.txt" : m_Directory / ("economy_" + std::to_string(id) + ".txt");
 	}
 
 	std::map<size_t, EconomyEntry> EconomyFiles::List() const {
@@ -44,8 +50,24 @@ namespace EconomyTool::Ui {
 		return entries;
 	}
 
-	GE::Economy EconomyFiles::Load(size_t id) const {
-		auto path = Path(id);
+	std::map<size_t, EconomyEntry> EconomyFiles::ListVariations(size_t id) const {
+		std::map<size_t, EconomyEntry> entries;
+		auto directory = Directory(id) / "variations";
+		if(!fs::exists(directory)) return entries;
+		for(const auto& entry : fs::directory_iterator(directory)) {
+			if(!entry.is_directory()) continue;
+			auto name = entry.path().filename().string();
+			size_t variation{};
+			auto [end, error] = std::from_chars(name.data(), name.data() + name.size(), variation);
+			if(error != std::errc{} || end != name.data() + name.size() || name != std::to_string(variation)) continue;
+			try { entries[variation].Name = Load(id, variation).Name; }
+			catch(const std::exception& e) { entries[variation].Error = e.what(); }
+		}
+		return entries;
+	}
+
+	GE::Economy EconomyFiles::Load(size_t id, std::optional<size_t> variation) const {
+		auto path = Path(id, variation);
 		std::ifstream stream(path, std::ios::binary);
 		if(!stream) throw std::runtime_error("Failed to open economy: " + path.string());
 		std::string content((std::istreambuf_iterator<char>(stream)), std::istreambuf_iterator<char>());
@@ -55,9 +77,9 @@ namespace EconomyTool::Ui {
 		return GE::DeserializeGenerators(parser);
 	}
 
-	SaveOutcome EconomyFiles::Save(size_t id, const GE::Economy& economy, bool overwrite) const {
-		fs::create_directories(m_Directory);
-		auto path = Path(id);
+	SaveOutcome EconomyFiles::Save(size_t id, const GE::Economy& economy, bool overwrite, std::optional<size_t> variation) const {
+		auto path = Path(id, variation);
+		fs::create_directories(path.parent_path());
 		auto temporary = path;
 		temporary += ".tmp";
 		if(fs::exists(temporary)) throw std::runtime_error("Temporary file already exists: " + temporary.string());
@@ -70,7 +92,7 @@ namespace EconomyTool::Ui {
 		if(overwrite && existed) {
 			try {
 				std::ostringstream previous;
-				GE::SerializeGenerators(Load(id), previous);
+				GE::SerializeGenerators(Load(id, variation), previous);
 				changed = previous.str() != serialized.str();
 			} catch(const std::exception&) {
 				changed = true;
@@ -85,24 +107,45 @@ namespace EconomyTool::Ui {
 			stream.close();
 			if(!stream) throw std::runtime_error("Failed to write temporary file: " + temporary.string());
 
-			auto scenarios = m_Directory / std::to_string(id);
-			auto backup = m_Directory / (".invalidated_" + std::to_string(id));
-			bool staged = false;
+			auto scenarios = Directory(id, variation);
+			auto backup = scenarios.parent_path() / (".invalidated_" + scenarios.filename().string());
+			std::vector<fs::path> staged;
+			bool createdBackup = false;
 			if(changed && fs::exists(backup)) throw std::runtime_error("Invalidated scenarios backup already exists: " + backup.string());
-			if(changed && fs::exists(scenarios)) {
-				if(!MoveFileExW(scenarios.c_str(), backup.c_str(), MOVEFILE_WRITE_THROUGH))
-					throw std::system_error(static_cast<int>(GetLastError()), std::system_category(), "Failed to stage saved scenarios " + scenarios.string());
-				staged = true;
+			try {
+				if(changed && fs::exists(scenarios)) {
+					std::vector<fs::path> pending;
+					for(const auto& entry : fs::directory_iterator(scenarios)) {
+						if(!entry.is_directory()) continue;
+						auto name = entry.path().filename().string();
+						size_t scenarioId{};
+						auto [end, error] = std::from_chars(name.data(), name.data() + name.size(), scenarioId);
+						if(error != std::errc{} || end != name.data() + name.size() || name != std::to_string(scenarioId)) continue;
+						pending.push_back(entry.path());
+					}
+					for(const auto& scenario : pending) {
+						fs::create_directories(backup);
+						createdBackup = true;
+						staged.push_back(scenario);
+						if(!MoveFileExW(scenario.c_str(), (backup / scenario.filename()).c_str(), MOVEFILE_WRITE_THROUGH)) {
+							staged.pop_back();
+							throw std::system_error(static_cast<int>(GetLastError()), std::system_category(), "Failed to stage saved scenario " + scenario.string());
+						}
+					}
+				}
+				auto flags = overwrite ? MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH : MOVEFILE_WRITE_THROUGH;
+				if(!MoveFileExW(temporary.c_str(), path.c_str(), flags))
+					throw std::system_error(static_cast<int>(GetLastError()), std::system_category(), "Failed to save " + path.string());
+			} catch(const std::exception& error) {
+				for(const auto& original : staged)
+					if(!MoveFileExW((backup / original.filename()).c_str(), original.c_str(), MOVEFILE_WRITE_THROUGH))
+						throw std::runtime_error(std::string(error.what()) + "; failed to restore scenario: " + original.string());
+				std::error_code cleanupError;
+				if(createdBackup) fs::remove(backup, cleanupError);
+				if(cleanupError) throw std::runtime_error(std::string(error.what()) + "; failed to remove scenario backup: " + cleanupError.message());
+				throw;
 			}
-
-			auto flags = overwrite ? MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH : MOVEFILE_WRITE_THROUGH;
-			if(!MoveFileExW(temporary.c_str(), path.c_str(), flags)) {
-				auto error = GetLastError();
-				if(staged && !MoveFileExW(backup.c_str(), scenarios.c_str(), MOVEFILE_WRITE_THROUGH))
-					throw std::system_error(static_cast<int>(GetLastError()), std::system_category(), "Failed to restore scenarios after economy save failure");
-				throw std::system_error(static_cast<int>(error), std::system_category(), "Failed to save " + path.string());
-			}
-			if(staged) {
+			if(!staged.empty()) {
 				std::error_code cleanupError;
 				fs::remove_all(backup, cleanupError);
 				if(cleanupError) return {true, "Economy was saved, but failed to delete invalidated scenarios " + backup.string() + ": " + cleanupError.message()};

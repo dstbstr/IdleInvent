@@ -54,6 +54,7 @@ namespace EconomyTool::Ui {
 				if(NavigationItem("Run", pending == Screen::Run, running)) selected = Screen::Run;
 				if(NavigationItem("Results", pending == Screen::Results, running)) selected = Screen::Results;
 				if(NavigationItem("Fitness", pending == Screen::Fitness, running)) selected = Screen::Fitness;
+				if(NavigationItem("Generation", pending == Screen::Generation, running)) selected = Screen::Generation;
 				ImGui::EndTabBar();
 			}
 			if(selected && (!pending || selected == pending)) {
@@ -62,7 +63,7 @@ namespace EconomyTool::Ui {
 			}
 			lastActive = Screens::GetActive();
 			ImGui::Separator();
-			if(ImGui::BeginChild("Screen")) {
+			if(ImGui::BeginChild("Screen", ImVec2{0, 0}, ImGuiChildFlags_None, ImGuiWindowFlags_AlwaysVerticalScrollbar)) {
 				Screens::Render();
 			}
 			ImGui::EndChild();

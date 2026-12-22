@@ -5,7 +5,7 @@
 #include <string>
 
 namespace EconomyTool::Ui {
-	enum class Screen { Economies, Scenarios, Run, Results, GrowthCurves, Fitness };
+	enum class Screen { Economies, Scenarios, Run, Results, GrowthCurves, Fitness, Generation };
 
 	namespace Screens {
 		bool Initialize();
@@ -21,16 +21,18 @@ namespace EconomyTool::Ui {
 			void Render();
 			bool HasUnsavedChanges();
 			const std::string& Error();
-			bool SelectEconomy(size_t id);
+			bool SelectEconomy(size_t id, std::optional<size_t> variation = {});
 		}
 		namespace Simulation {
 			void RenderSelection();
 			std::optional<size_t> SelectedEconomy();
-			void EconomySaved(size_t id);
+			std::optional<size_t> SelectedVariation();
+			void EconomySaved(size_t id, std::optional<size_t> variation = {});
 			void RenderScenarios();
 			void RenderRun();
 			void RenderResults();
 			void RenderFitness();
+			void RenderGeneration();
 			bool Running();
 			bool CanEditEconomies();
 			void ShutDown();
