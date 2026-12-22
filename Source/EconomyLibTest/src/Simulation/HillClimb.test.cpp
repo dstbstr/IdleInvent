@@ -132,6 +132,183 @@ namespace {
 		}
 	}
 
+	TEST(HillClimbTest, ForwardPassMatchesSequentialFullReplay) {
+		auto economy = Example();
+		economy.Generators[0].Income.Thresholds = {{3, 2}};
+		SimulationState state{.Generators = {{1, BaseTime{500}}, {}, {}}};
+		state.Resources.AddBalance("food", 2);
+		for(auto goal : {SimulationGoal::TimeLimit, SimulationGoal::ResourceBalance, SimulationGoal::ResourceIncome}) {
+			for(size_t limit : {size_t{2}, size_t{10}}) {
+				for(auto sequence : {std::vector<size_t>{}, std::vector<size_t>{0, 1, 0}, std::vector<size_t>{1, 1, 0, 1}, std::vector<size_t>{2, 0}}) {
+					SimulationOptions options{.Goal = goal, .TimeLimit = OneSecond * 5, .MaxActions = limit, .MaxEvents = 100,
+						.Targets = {{"food", 8}, {"wood", 2}}};
+					Replay replay(sequence);
+					auto initial = RunEventSimulation(economy, state, options, replay);
+					ASSERT_TRUE(initial) << initial.error();
+					auto expected = *initial;
+					auto score = GetScore(expected, options);
+					size_t position = 0;
+					for(size_t remaining = initial->Actions.size() + 1; remaining; --remaining) {
+						std::vector<size_t> purchases;
+						for(auto& action : expected.Actions) purchases.push_back(action.GeneratorIndex);
+						if(position > purchases.size()) break;
+						auto tail = position == purchases.size();
+						auto nextPosition = position + 1;
+						auto evaluate = [&](const std::vector<size_t>& candidate, size_t advance) {
+							Replay strategy(candidate);
+							auto result = RunEventSimulation(economy, state, options, strategy);
+							ASSERT_TRUE(result) << result.error();
+							auto nextScore = GetScore(*result, options);
+							if(Better(nextScore, score)) {
+								score = nextScore;
+								expected = std::move(*result);
+								nextPosition = position + advance;
+							}
+						};
+						if(position < purchases.size()) {
+							auto candidate = purchases;
+							candidate.erase(candidate.begin() + position);
+							evaluate(candidate, 0);
+							for(size_t generator = 0; generator < economy.Generators.size(); ++generator) {
+								if(generator == purchases[position]) continue;
+								candidate = purchases;
+								candidate[position] = generator;
+								evaluate(candidate, 1);
+							}
+						}
+						for(size_t generator = 0; generator < economy.Generators.size(); ++generator) {
+							auto candidate = purchases;
+							candidate.insert(candidate.begin() + position, generator);
+							evaluate(candidate, position < purchases.size() ? 2 : 1);
+						}
+						position = nextPosition;
+						if(tail) break;
+					}
+					for(size_t workers : {size_t{1}, size_t{4}}) {
+						auto actual = RunHillClimbPass(economy, state, options, sequence, {}, {}, {.Workers = workers, .Mode = HillClimbMode::ForwardPass});
+						ASSERT_TRUE(actual) << actual.error();
+						ASSERT_TRUE(*actual);
+						EXPECT_TRUE((**actual).Complete);
+						EXPECT_LE((**actual).Evaluations, initial->Actions.size() * economy.Generators.size() * 2 + economy.Generators.size());
+						ExpectSame((**actual).Best, expected);
+					}
+				}
+			}
+		}
+	}
+
+	TEST(HillClimbTest, ForwardPassAcceptsMultipleEditsWithoutRevisitingInsertions) {
+		auto economy = Example();
+		economy.Generators.resize(1);
+		economy.Generators[0].Costs = {{"food", Curve{"0"}}};
+		SimulationState state{.Generators = {{1, ZeroTime}}};
+		SimulationOptions options{.TimeLimit = OneSecond * 2, .MaxActions = 6, .Targets = {{"food", 0}}};
+		std::vector<size_t> sequence{0, 0};
+		for(auto mode : {HillClimbMode::BestNeighbor, HillClimbMode::ForwardPass}) {
+			HillClimbExecution execution{.Workers = 4, .Mode = mode, .MaxPasses = 1};
+			auto result = RunHillClimb(economy, state, options, sequence, {}, {}, execution);
+			ASSERT_TRUE(result) << result.error();
+			ASSERT_TRUE(*result);
+			EXPECT_FALSE((**result).Converged);
+			EXPECT_EQ((**result).CompletedPasses, 1);
+			EXPECT_EQ((**result).Evaluations, 5);
+			EXPECT_EQ((**result).Best.Actions.size(), mode == HillClimbMode::ForwardPass ? 5 : 3);
+			execution.MaxPasses = 0;
+			auto converged = RunHillClimb(economy, state, options, sequence, {}, {}, execution);
+			ASSERT_TRUE(converged) << converged.error();
+			ASSERT_TRUE(*converged);
+			EXPECT_TRUE((**converged).Converged);
+			EXPECT_EQ((**converged).Best.Actions.size(), 6);
+		}
+	}
+
+	TEST(HillClimbTest, ForwardPassCancellationProgressAndErrors) {
+		auto economy = Example();
+		economy.Generators.resize(1);
+		economy.Generators[0].Costs = {{"food", Curve{"0"}}};
+		SimulationState state{.Generators = {{1, ZeroTime}}};
+		SimulationOptions options{.TimeLimit = OneSecond * 2, .MaxActions = 10, .Targets = {{"food", 0}}};
+		std::vector<size_t> sequence{0, 0};
+		for(size_t workers : {size_t{1}, size_t{4}}) {
+			std::stop_source stop;
+			auto thread = std::this_thread::get_id();
+			auto report = [&](const HillClimbProgress& progress) {
+				EXPECT_EQ(std::this_thread::get_id(), thread);
+				EXPECT_LE(progress.Evaluated, progress.Total);
+				EXPECT_LE(progress.Improvements, progress.Evaluated);
+				if(progress.Evaluated) stop.request_stop();
+			};
+			HillClimbExecution execution{.Workers = workers, .Mode = HillClimbMode::ForwardPass};
+			auto interrupted = RunHillClimbPass(economy, state, options, sequence, stop.get_token(), report, execution);
+			ASSERT_TRUE(interrupted) << interrupted.error();
+			ASSERT_TRUE(*interrupted);
+			EXPECT_FALSE((**interrupted).Complete);
+			EXPECT_TRUE((**interrupted).Improved);
+			EXPECT_EQ((**interrupted).Best.Actions.size(), 3);
+			auto cancelled = RunHillClimbPass(economy, state, options, sequence, stop.get_token(), {}, execution);
+			ASSERT_TRUE(cancelled) << cancelled.error();
+			EXPECT_FALSE(*cancelled);
+			execution.Mode = static_cast<HillClimbMode>(99);
+			EXPECT_FALSE(RunHillClimbPass(economy, state, options, sequence, {}, {}, execution));
+		}
+		economy.Generators[0].PayoutIntervalMultiplier.SetExpression("2 - x");
+		auto failed = RunHillClimbPass(economy, state, options, {}, {}, {}, {.Workers = 4, .Mode = HillClimbMode::ForwardPass});
+		ASSERT_FALSE(failed);
+		EXPECT_NE(failed.error().find("interval"), std::string::npos);
+	}
+
+	TEST(HillClimbTest, ForwardPassTestsTailOnceAfterSequenceTruncation) {
+		Economy economy{.Generators = {
+			{.Name = "Farm", .OutputResource = "food", .Income = Curve{"x"}, .Costs = {{"crystal", Curve{"1"}}}, .TimePerIncome = OneSecond},
+			{.Name = "Forest", .OutputResource = "wood", .Income = Curve{"x"}, .Costs = {{"food", Curve{"1"}}}, .TimePerIncome = OneSecond},
+			{.Name = "Mine", .OutputResource = "gold", .Income = Curve{"x"}, .Costs = {{"wood", Curve{"1"}}}, .TimePerIncome = OneSecond},
+			{.Name = "Factory", .OutputResource = "food", .Income = Curve{"100*x"}, .Costs = {{"food", Curve{"1"}}}, .TimePerIncome = OneSecond}
+		}};
+		SimulationState state{.Generators = {{1, ZeroTime}, {}, {}, {}}};
+		state.Resources.AddBalance("food", 10);
+		SimulationOptions options{.TimeLimit = OneSecond * 10, .MaxActions = 10, .Targets = {{"food", 0}}};
+		std::vector<size_t> sequence{1, 2, 2, 2};
+		auto result = RunHillClimbPass(economy, state, options, sequence, {}, {}, {.Workers = 4, .Mode = HillClimbMode::ForwardPass});
+		ASSERT_TRUE(result) << result.error();
+		ASSERT_TRUE(*result);
+		EXPECT_TRUE((**result).Complete);
+		EXPECT_EQ((**result).Evaluations, 12);
+		ASSERT_EQ((**result).Best.Actions.size(), 2);
+		EXPECT_EQ((**result).Best.Actions[0].GeneratorIndex, 3);
+		EXPECT_EQ((**result).Best.Actions[1].GeneratorIndex, 3);
+	}
+
+	TEST(HillClimbTest, ForwardPassVisitsShiftedPurchasesAfterDeletion) {
+		Economy economy{.Generators = {
+			{.Name = "Farm", .OutputResource = "food", .Income = Curve{"x"}, .Costs = {{"crystal", Curve{"1"}}}, .TimePerIncome = OneSecond},
+			{.Name = "Forest", .OutputResource = "wood", .Income = Curve{"x"}, .Costs = {{"food", Curve{"1"}}}, .TimePerIncome = OneSecond}
+		}};
+		SimulationState state{.Generators = {{1, ZeroTime}, {}}};
+		state.Resources.AddBalance("food", 5);
+		SimulationOptions options{.Goal = SimulationGoal::ResourceBalance, .TimeLimit = OneSecond * 10, .Targets = {{"food", 6}}};
+		std::vector<size_t> sequence{1, 1};
+		auto removed = RunHillClimbPass(economy, state, options, sequence, {}, {}, {.Workers = 4, .Mode = HillClimbMode::ForwardPass});
+		ASSERT_TRUE(removed) << removed.error();
+		ASSERT_TRUE(*removed);
+		EXPECT_TRUE((**removed).Complete);
+		EXPECT_TRUE((**removed).Improved);
+		EXPECT_TRUE((**removed).Best.Actions.empty());
+		EXPECT_EQ((**removed).Best.Elapsed, OneSecond);
+
+		economy.Generators[0].Costs = {{"food", Curve{"0"}}};
+		economy.Generators[1].Costs = {{"food", Curve{"0"}}};
+		economy.Generators[1].OutputResource = "food";
+		economy.Generators[1].Income = Curve{"10*x"};
+		options = {.TimeLimit = OneSecond * 2, .MaxActions = 2, .Targets = {{"food", 0}}};
+		sequence = {0, 0};
+		auto replaced = RunHillClimbPass(economy, state, options, sequence, {}, {}, {.Workers = 4, .Mode = HillClimbMode::ForwardPass});
+		ASSERT_TRUE(replaced) << replaced.error();
+		ASSERT_TRUE(*replaced);
+		ASSERT_EQ((**replaced).Best.Actions.size(), 2);
+		EXPECT_EQ((**replaced).Best.Actions[0].GeneratorIndex, 1);
+		EXPECT_EQ((**replaced).Best.Actions[1].GeneratorIndex, 1);
+	}
+
 	TEST(HillClimbTest, FindsRemovalAndReplacementImprovements) {
 		Economy economy{.Generators = {
 			{.Name = "Farm", .OutputResource = "food", .Income = Curve{"x"}, .Costs = {{"crystal", Curve{"1"}}}, .TimePerIncome = OneSecond},

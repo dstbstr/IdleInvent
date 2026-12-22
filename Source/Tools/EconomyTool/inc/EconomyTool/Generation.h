@@ -16,6 +16,7 @@ namespace EconomyTool {
 		int MaxPasses{50}, StalledPasses{10}, OptimizerPasses{5};
 		double SearchSeconds{60}, OptimizerSeconds{15};
 		int Workers{0};
+		GE::HillClimbMode OptimizerMode{GE::HillClimbMode::BestNeighbor};
 	};
 
 	struct GenerationCandidate {

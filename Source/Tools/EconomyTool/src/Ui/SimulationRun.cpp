@@ -26,7 +26,7 @@ namespace EconomyTool::Ui {
 		case GE::StrategyKind::Random: strategy = "Random"; break;
 		case GE::StrategyKind::Lookahead: strategy = "Lookahead " + std::to_string(run.Inputs.LookaheadDepth); break;
 		}
-		if(run.HillClimb) strategy += " + Hill climb";
+		if(run.HillClimb) strategy += run.HillClimb->Execution.Mode == GE::HillClimbMode::ForwardPass ? " + Forward pass" : " + Hill climb";
 		return "Run " + number + ": " + strategy;
 	}
 

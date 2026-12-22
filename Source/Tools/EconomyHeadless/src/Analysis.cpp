@@ -298,6 +298,12 @@ namespace {
 			settings.SearchSeconds = Number(value, "search_seconds", settings.SearchSeconds);
 			settings.OptimizerSeconds = Number(value, "optimizer_seconds", settings.OptimizerSeconds);
 			settings.Workers = Integer(value, "workers", settings.Workers);
+			if(value.contains("optimizer")) {
+				auto optimizer = Text(value, "optimizer");
+				if(optimizer == "hill_climb") settings.OptimizerMode = GE::HillClimbMode::BestNeighbor;
+				else if(optimizer == "forward_pass") settings.OptimizerMode = GE::HillClimbMode::ForwardPass;
+				else throw std::invalid_argument("Optimizer must be hill_climb or forward_pass.");
+			}
 			for(auto [key, target] : {std::pair{"vary_income", &settings.VaryIncome}, {"distinct", &settings.Distinct}}) {
 				if(!value.contains(key)) continue;
 				if(!value.at(key).is_boolean()) throw std::invalid_argument(std::string("Expected boolean: ") + key);

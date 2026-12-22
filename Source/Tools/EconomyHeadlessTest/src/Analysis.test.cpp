@@ -5,6 +5,7 @@
 #include <EconomyTool/Ui/ScenarioFiles.h>
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <chrono>
 #include <fstream>
 
@@ -272,7 +273,13 @@ TEST_F(AnalysisRpcTest, GeneratesPlayableVariationsWithRescorableRuns) {
 	ASSERT_TRUE(economies.Save(1, Source.Economy, false).Committed);
 	params["settings"] = {{"seed", 42}, {"starts", 2}, {"variations", 3}, {"keep", 2}, {"finalists", 2}, {"workers", 2},
 		{"max_passes", 2}, {"stalled_passes", 2}, {"optimizer_passes", 1}, {"optimizer_seconds", 10}, {"search_seconds", 30}};
+	::testing::internal::CaptureStderr();
+	::testing::internal::CaptureStdout();
 	auto response = Call("generation.run", params);
+	auto output = ::testing::internal::GetCapturedStdout();
+	auto diagnostics = ::testing::internal::GetCapturedStderr();
+	EXPECT_TRUE(output.empty()) << output;
+	EXPECT_TRUE(diagnostics.empty()) << diagnostics;
 	ASSERT_TRUE(response.contains("result")) << response.dump();
 	auto& result = response["result"];
 	EXPECT_EQ(result["stop"], "Pass limit");
@@ -306,7 +313,12 @@ TEST_F(AnalysisRpcTest, GeneratesPlayableVariationsWithRescorableRuns) {
 	ASSERT_TRUE(listed.contains("result")) << listed.dump();
 	EXPECT_EQ(listed["result"]["variations"].size(), count);
 	params["settings"]["keep"] = 0;
-	EXPECT_EQ(Call("generation.run", params)["error"]["code"], -32602);
+	::testing::internal::CaptureStderr();
+	auto invalid = Call("generation.run", params);
+	auto failure = ::testing::internal::GetCapturedStderr();
+	EXPECT_EQ(invalid["error"]["code"], -32602);
+	EXPECT_FALSE(invalid["error"]["message"].get<std::string>().empty());
+	EXPECT_TRUE(failure.empty()) << failure;
 	params["settings"]["keep"] = 2.5;
 	EXPECT_EQ(Call("generation.run", params)["error"]["code"], -32602);
 	params["settings"]["keep"] = 2;
@@ -315,6 +327,11 @@ TEST_F(AnalysisRpcTest, GeneratesPlayableVariationsWithRescorableRuns) {
 	params["settings"]["vary_income"] = false;
 	for(auto invalid : {Json(-1), Json(1.5), Json("2")}) {
 		params["settings"]["workers"] = invalid;
+		EXPECT_EQ(Call("generation.run", params)["error"]["code"], -32602);
+	}
+	params["settings"]["workers"] = 1;
+	for(auto invalidOptimizer : {Json("unknown"), Json(1), Json(nullptr)}) {
+		params["settings"]["optimizer"] = invalidOptimizer;
 		EXPECT_EQ(Call("generation.run", params)["error"]["code"], -32602);
 	}
 	EXPECT_EQ(economies.ListVariations(1).size(), count);
@@ -345,7 +362,7 @@ TEST_F(AnalysisRpcTest, CreatesVariationScenariosAndGeneratesSiblingsWithoutChan
 	EXPECT_EQ(store.ListRuns(1, 1).at(1).Value->Economy.Name, variation.Name);
 	EXPECT_EQ(Ui::ScenarioFiles(Directory / "economies").ListRuns(1, 1).size(), 1u);
 	params["settings"] = {{"starts", 1}, {"variations", 2}, {"keep", 1}, {"finalists", 1}, {"max_passes", 1},
-		{"optimizer_passes", 1}, {"search_seconds", 30}, {"optimizer_seconds", 10}};
+		{"optimizer", "forward_pass"}, {"optimizer_passes", 1}, {"search_seconds", 30}, {"optimizer_seconds", 10}};
 	auto generated = Call("generation.run", params);
 	ASSERT_TRUE(generated.contains("result")) << generated.dump();
 	ASSERT_EQ(generated["result"]["candidates"].size(), 1u);
@@ -353,6 +370,12 @@ TEST_F(AnalysisRpcTest, CreatesVariationScenariosAndGeneratesSiblingsWithoutChan
 	EXPECT_EQ(candidate["save_error"], "");
 	EXPECT_EQ(candidate["economy_id"], 1);
 	EXPECT_EQ(candidate["variation_id"], 2);
+	auto optimized = Ui::ScenarioFiles(Directory / "economies", 2).ListRuns(1, 1);
+	ASSERT_TRUE(optimized.at(2).Value) << optimized.at(2).Error;
+	ASSERT_TRUE(optimized.at(2).Value->HillClimb);
+	EXPECT_EQ(optimized.at(2).Value->HillClimb->Execution.Mode, GE::HillClimbMode::ForwardPass);
+	EXPECT_EQ(optimized.at(2).Value->HillClimb->Execution.MaxPasses, 1);
+	EXPECT_LE(optimized.at(2).Value->HillClimb->CompletedPasses, 1);
 	EXPECT_EQ(economies.List().size(), 1u);
 	EXPECT_EQ(economies.ListVariations(1).size(), 2u);
 	EXPECT_EQ(economies.Load(1).Name, Source.Economy.Name);

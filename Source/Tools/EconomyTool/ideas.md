@@ -8,11 +8,13 @@ The Fitness tab saves named, economy-independent profiles of target ranges and w
 
 The Generation tab runs magnitude-only multi-start search against the selected scenario and a saved fitness profile, screening variations before equally budgeted purchase-sequence optimization and rescoring. Variations and purchase optimizers share one configurable CPU worker budget. Retained alternatives become playable variations under their parent economy, with independent snapshots, copied scenarios, and linked source/optimized runs; cancellation keeps completed candidates, while the original economy stays unchanged.
 
+Purchase optimization offers full best-neighbor hill climbing and forward sweeps that accept the best edit at each original purchase position before continuing. Results can run one or a configurable number of forward passes (zero runs until convergence); generation applies its existing pass/time limits to either optimizer. Saved runs identify the method and preserve source provenance for fitness comparisons.
+
 Rough order for future experiments:
 
 - Extend economy variations to structured curve shape parameters.
 - Refine pacing fitness targets using generated candidates and subjective playtests.
-- Test a forward-biased hill climber against the full-pass search, comparing solution quality and runtime across many starting sequences with the same total time budget.
+- Compare forward sweeps and best-neighbor search across more starting sequences with the same total time budget.
 - Explore other optimizers, such as A* and particle swarm optimization.
 - Build a Revolution Idle-inspired economy where generators produce earlier generators.
 - Add clicker mechanics, with a configurable click rate for AI strategies.

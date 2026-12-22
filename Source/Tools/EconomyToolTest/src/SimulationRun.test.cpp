@@ -18,6 +18,8 @@ namespace {
 		EXPECT_EQ(RunLabel(run, 4, 0), "Run 4: Greedy");
 		run.HillClimb = HillClimbStats{};
 		EXPECT_EQ(RunLabel(run, 4, 0), "Run 4: Greedy + Hill climb");
+		run.HillClimb->Execution.Mode = GE::HillClimbMode::ForwardPass;
+		EXPECT_EQ(RunLabel(run, 4, 0), "Run 4: Greedy + Forward pass");
 		run.Inputs.Strategy = GE::StrategyKind::Lookahead;
 		run.Inputs.LookaheadDepth = 3;
 		run.HillClimb.reset();
@@ -167,6 +169,34 @@ namespace {
 			EXPECT_GE((**completed)->Result.Samples.back().Resources.at("food").Income, original->Result.Samples.back().Resources.at("food").Income);
 			*original = std::move(***completed);
 		}
+	}
+
+	TEST(SimulationRunTest, BackgroundForwardPassKeepsHumanProvenanceAndPassBudget) {
+		auto economy = Farm();
+		economy.Generators[0].Costs = {{"food", GE::Curve{"0"}}};
+		SimulationInputs inputs{.TimeLimitSeconds = 2, .MaxActions = 6, .Generators = {{.Count = 1}}, .Targets = {{"food", 0}}};
+		auto source = ReplayHuman(economy, inputs, {.Purchases = {0, 0}, .Elapsed = OneSecond});
+		ASSERT_TRUE(source) << source.error();
+		BackgroundSimulation worker;
+		worker.StartHillClimb(*source, {.Workers = 2, .Mode = GE::HillClimbMode::ForwardPass, .MaxPasses = 1});
+		std::optional<BackgroundSimulationResult> completed;
+		auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds{10};
+		while(!(completed = worker.Poll()) && std::chrono::steady_clock::now() < deadline) std::this_thread::yield();
+		ASSERT_TRUE(completed);
+		ASSERT_TRUE(*completed) << completed->error();
+		ASSERT_TRUE(**completed);
+		auto& run = ***completed;
+		ASSERT_TRUE(run.HillClimb);
+		EXPECT_EQ(run.HillClimb->Execution.Mode, GE::HillClimbMode::ForwardPass);
+		EXPECT_EQ(run.HillClimb->Execution.MaxPasses, 1);
+		EXPECT_EQ(run.HillClimb->CompletedPasses, 1);
+		EXPECT_FALSE(run.HillClimb->Converged);
+		EXPECT_EQ(run.Result.Actions.size(), 5);
+		ASSERT_TRUE(run.HillClimb->SourceActions);
+		EXPECT_EQ(run.HillClimb->SourceActions->size(), 2);
+		EXPECT_EQ(run.HillClimb->SourceElapsed, source->Result.Elapsed);
+		ASSERT_TRUE(run.Human);
+		EXPECT_EQ(run.Human->Purchases, source->Human->Purchases);
 	}
 
 	TEST(SimulationRunTest, InterruptedHillClimbReturnsCompletedBaseline) {

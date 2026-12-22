@@ -65,6 +65,7 @@ namespace {
 		bool ManualFinished{false};
 		bool ManualReplaying{false};
 		int HillClimbBatchSize{static_cast<int>(GE::HillClimbExecution{}.BatchSize)};
+		int OptimizerChoice{0}, OptimizerPasses{1};
 		bool ObjectiveLogScale{false};
 		bool PacingLogScale{false};
 		bool RunCompleted{false};
@@ -567,7 +568,7 @@ namespace {
 				draw->PushClipRect(min, max, true);
 				draw->AddText(ImVec2{min.x + padding.x, min.y + padding.y}, ImGui::GetColorU32(ImGuiCol_Text), label.c_str());
 				draw->PopClipRect();
-				ImGui::Text("Neighbors better than pass start: %zu", progress->Improvements);
+				ImGui::Text("Improving neighbors: %zu", progress->Improvements);
 				if(progress->BestChangePosition) ImGui::Text("Best change: position %zu (zero-based)", *progress->BestChangePosition);
 				else ImGui::TextUnformatted("Best change: none");
 			}
@@ -755,11 +756,15 @@ namespace {
 		RenderProgress(state);
 		ImGui::BeginDisabled(state.Worker.Running());
 		ImGui::SeparatorText("Runs");
-		ImGui::InputInt("Optimizer batch size", &state.HillClimbBatchSize, 0);
+		ImGui::Combo("Optimizer", &state.OptimizerChoice, "Hill climb\0Forward pass\0");
+		auto mode = state.OptimizerChoice == 1 ? GE::HillClimbMode::ForwardPass : GE::HillClimbMode::BestNeighbor;
+		if(state.OptimizerChoice == 1) ImGui::InputInt("Optimizer passes (0 = until converged)", &state.OptimizerPasses, 0);
+		else ImGui::InputInt("Optimizer batch size", &state.HillClimbBatchSize, 0);
 		auto hardwareThreads = std::thread::hardware_concurrency();
 		size_t workers = hardwareThreads > 2 ? hardwareThreads - 2 : 1;
 		ImGui::TextDisabled("Optimizer workers: %zu (up to available candidates)", workers);
-		if(state.HillClimbBatchSize <= 0) ImGui::TextUnformatted("Optimizer batch size must be positive.");
+		auto invalidOptimizer = state.OptimizerChoice == 1 ? state.OptimizerPasses < 0 : state.HillClimbBatchSize <= 0;
+		if(invalidOptimizer) ImGui::TextUnformatted("Optimizer passes must be nonnegative; batch size must be positive.");
 		if(!state.SelectedScenario) ImGui::TextDisabled("Select a scenario to view its runs.");
 		bool confirmDelete = false;
 		for(size_t i = 0; i < state.Runs.size(); ++i) {
@@ -776,17 +781,18 @@ namespace {
 			if(ImGui::IsItemHovered()) ImGui::SetTooltip("Include this run in the plots");
 			ImGui::SameLine();
 			auto converged = run.HillClimb && run.HillClimb->Converged;
-			ImGui::BeginDisabled(converged || state.HillClimbBatchSize <= 0 || ScenarioDirty(state));
+			ImGui::BeginDisabled(converged || invalidOptimizer || ScenarioDirty(state));
 			if(ImGui::Button("Optimize")) {
 				try {
-					state.Worker.StartHillClimb(run, {.Workers = workers, .BatchSize = static_cast<size_t>(state.HillClimbBatchSize)});
+					state.Worker.StartHillClimb(run, {.Workers = workers, .BatchSize = state.OptimizerChoice == 1 ? 1 : static_cast<size_t>(state.HillClimbBatchSize),
+						.Mode = mode, .MaxPasses = state.OptimizerChoice == 1 ? static_cast<size_t>(state.OptimizerPasses) : 0});
 					state.Started = std::chrono::steady_clock::now();
 					state.Error.clear();
 					state.Status.clear();
 				} catch(const std::exception& error) { state.Error = std::string("Cannot start optimization: ") + error.what(); }
 			}
 			if(ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
-				auto tooltip = converged ? "This run has reached a local optimum" : state.HillClimbBatchSize <= 0 ? "Enter a positive batch size" : "Hill climb from this purchase sequence until a local optimum is reached";
+				auto tooltip = converged ? "This run has reached a local optimum" : invalidOptimizer ? "Enter valid optimizer settings" : "Optimize this purchase sequence using the selected method";
 				ImGui::SetTooltip("%s", tooltip);
 			}
 			ImGui::EndDisabled();
@@ -795,8 +801,11 @@ namespace {
 				ImGui::Text("%s, %.3f s simulated, %zu purchases", StopName(run.Result.Stop), Seconds(run.Result.Elapsed), run.Result.Actions.size());
 				ImGui::Text("Processing time: %.3f s", std::chrono::duration<double>(run.ProcessingTime).count());
 				if(run.HillClimb) {
-					ImGui::Text("%s; %zu passes completed; %zu neighbors evaluated", run.HillClimb->Converged ? "Local optimum reached" : "Hill climb interrupted", run.HillClimb->CompletedPasses, run.HillClimb->Evaluations);
-					ImGui::Text("Workers: %zu; batch size: %zu", run.HillClimb->Execution.Workers, run.HillClimb->Execution.BatchSize);
+					auto& execution = run.HillClimb->Execution;
+					auto limited = execution.MaxPasses && run.HillClimb->CompletedPasses >= execution.MaxPasses;
+					ImGui::Text("%s; %zu passes completed; %zu neighbors evaluated", run.HillClimb->Converged ? "Local optimum reached" : limited ? "Pass limit reached" : "Optimization interrupted", run.HillClimb->CompletedPasses, run.HillClimb->Evaluations);
+					ImGui::Text("Workers: %zu; %s", execution.Workers, execution.Mode == GE::HillClimbMode::ForwardPass ? "Forward pass" : "Hill climb");
+					if(execution.Mode == GE::HillClimbMode::BestNeighbor) ImGui::Text("Batch size: %zu", execution.BatchSize);
 				}
 				if(ImGui::TreeNode("Run details")) {
 					ImGui::Text("Objective: %s", GoalName(run.Options.Goal));
@@ -1222,6 +1231,11 @@ namespace EconomyTool::Ui::Screens::Simulation {
 		settings.VaryIncome = settings.CurveScope == 1;
 		ImGui::InputInt("Finalists per pass (across all starts)", &settings.Finalists, 0);
 		if(ImGui::IsItemHovered()) ImGui::SetTooltip("Top screening scores advance to purchase-sequence optimization; completed finalists are rescored with the same fitness profile.");
+		if(ImGui::BeginCombo("Purchase optimizer", settings.OptimizerMode == GE::HillClimbMode::ForwardPass ? "Forward pass" : "Hill climb")) {
+			if(ImGui::Selectable("Hill climb", settings.OptimizerMode == GE::HillClimbMode::BestNeighbor)) settings.OptimizerMode = GE::HillClimbMode::BestNeighbor;
+			if(ImGui::Selectable("Forward pass", settings.OptimizerMode == GE::HillClimbMode::ForwardPass)) settings.OptimizerMode = GE::HillClimbMode::ForwardPass;
+			ImGui::EndCombo();
+		}
 		ImGui::InputInt("Optimizer passes per finalist", &settings.OptimizerPasses, 0);
 		ImGui::InputDouble("Optimizer time per finalist (s)", &settings.OptimizerSeconds, 0, 0, "%.3g");
 		if(ImGui::IsItemHovered()) ImGui::SetTooltip("Equal limits for every finalist; stop at whichever optimizer limit is reached first.");

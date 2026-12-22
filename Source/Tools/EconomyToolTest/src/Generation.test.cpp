@@ -150,6 +150,39 @@ TEST(GenerationTest, ParallelWorkersPreserveSeededResultsAndShareOptimizerBudget
 	}
 }
 
+TEST(GenerationTest, ForwardOptimizerSharesBudgetAndPreservesScoringAndProvenance) {
+	auto settings = Settings();
+	settings.OptimizerMode = GE::HillClimbMode::ForwardPass;
+	settings.OptimizerPasses = 2;
+	auto serial = GenerateEconomies(Example(), Targets(), settings);
+	ASSERT_TRUE(serial) << serial.error();
+	ASSERT_FALSE(serial->Candidates.empty());
+	settings.Workers = 4;
+	auto parallel = GenerateEconomies(Example(), Targets(), settings);
+	ASSERT_TRUE(parallel) << parallel.error();
+	EXPECT_EQ(parallel->BaselineScore, serial->BaselineScore);
+	EXPECT_EQ(parallel->OptimizerEvaluations, serial->OptimizerEvaluations);
+	EXPECT_EQ(parallel->OptimizerCompletedPasses, serial->OptimizerCompletedPasses);
+	ASSERT_EQ(parallel->Candidates.size(), serial->Candidates.size());
+	for(size_t i = 0; i < parallel->Candidates.size(); ++i) {
+		auto& candidate = parallel->Candidates[i];
+		ASSERT_TRUE(candidate.Optimized);
+		ASSERT_TRUE(candidate.Optimized->HillClimb);
+		auto& stats = *candidate.Optimized->HillClimb;
+		EXPECT_EQ(stats.Execution.Mode, GE::HillClimbMode::ForwardPass);
+		EXPECT_EQ(stats.Execution.MaxPasses, 2);
+		EXPECT_LE(stats.CompletedPasses, 2);
+		EXPECT_EQ(stats.Execution.Workers, parallel->Workers / std::min(parallel->Workers, size_t{3}));
+		EXPECT_TRUE(IsOptimizationOf(*candidate.Optimized, candidate.Source));
+		auto rescored = EvaluateFitness(*candidate.Optimized, Targets(), &candidate.Source);
+		ASSERT_TRUE(rescored) << rescored.error();
+		EXPECT_DOUBLE_EQ(rescored->Score, candidate.Fitness.Score);
+		EXPECT_EQ(candidate.Magnitudes, serial->Candidates[i].Magnitudes);
+		EXPECT_DOUBLE_EQ(candidate.Fitness.Score, serial->Candidates[i].Fitness.Score);
+		EXPECT_EQ(candidate.Optimized->Result.Elapsed, serial->Candidates[i].Optimized->Result.Elapsed);
+	}
+}
+
 TEST(GenerationTest, ParallelProgressCancellationAndRejectionsStayOnTheCoordinator) {
 	auto settings = Settings();
 	settings.Workers = 4;
@@ -235,6 +268,8 @@ TEST(GenerationTest, RejectsInvalidSettingsProfilesAndUnscorableCandidates) {
 	settings = Settings(); settings.LookaheadDepth = 4;
 	EXPECT_FALSE(ValidateGenerationSettings(settings));
 	settings = Settings(); settings.Workers = -1;
+	EXPECT_FALSE(ValidateGenerationSettings(settings));
+	settings = Settings(); settings.OptimizerMode = static_cast<GE::HillClimbMode>(99);
 	EXPECT_FALSE(ValidateGenerationSettings(settings));
 	auto targets = Targets();
 	targets.PurchaseWait.Weight = targets.StreakLength.Weight = targets.CompletionTime.Weight = 0;

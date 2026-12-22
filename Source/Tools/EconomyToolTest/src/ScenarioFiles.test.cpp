@@ -118,7 +118,7 @@ namespace {
 		auto scenarioId = files.CreateScenario(7, scenario);
 		auto run = MakeRun(scenario);
 		run.Selected = false;
-		run.HillClimb = HillClimbStats{17, 3, true, {4, 9}, run.Result.Actions, run.Result.Elapsed};
+		run.HillClimb = HillClimbStats{17, 3, true, {4, 9, GE::HillClimbMode::ForwardPass, 5}, run.Result.Actions, run.Result.Elapsed};
 		auto runId = files.SaveRun(7, scenarioId, run);
 		auto cancelled = run;
 		cancelled.Result.Stop = GE::SimulationStop::Cancelled;
@@ -150,6 +150,8 @@ namespace {
 		ASSERT_TRUE(loaded.HillClimb);
 		EXPECT_EQ(loaded.HillClimb->Evaluations, 17);
 		EXPECT_EQ(loaded.HillClimb->Execution.BatchSize, 9);
+		EXPECT_EQ(loaded.HillClimb->Execution.Mode, GE::HillClimbMode::ForwardPass);
+		EXPECT_EQ(loaded.HillClimb->Execution.MaxPasses, 5);
 		ASSERT_TRUE(loaded.HillClimb->SourceActions);
 		ASSERT_EQ(loaded.HillClimb->SourceActions->size(), run.Result.Actions.size());
 		EXPECT_EQ(loaded.HillClimb->SourceElapsed, run.Result.Elapsed);
@@ -168,10 +170,19 @@ namespace {
 		oldFormat.erase("human");
 		oldFormat["hillClimb"].erase("sourceActions");
 		oldFormat["hillClimb"].erase("sourceElapsedMilliseconds");
+		oldFormat["hillClimb"].erase("mode");
+		oldFormat["hillClimb"].erase("maxPasses");
 		std::ofstream(path, std::ios::trunc) << oldFormat.dump(2);
 		auto legacy = files.ListRuns(7, scenarioId);
 		ASSERT_TRUE(legacy.at(runId).Value) << legacy.at(runId).Error;
 		EXPECT_FALSE(legacy.at(runId).Value->Human);
+		EXPECT_EQ(legacy.at(runId).Value->HillClimb->Execution.Mode, GE::HillClimbMode::BestNeighbor);
+		EXPECT_EQ(legacy.at(runId).Value->HillClimb->Execution.MaxPasses, 0);
+		oldFormat["hillClimb"]["mode"] = "unknown";
+		std::ofstream(path, std::ios::trunc) << oldFormat.dump(2);
+		auto invalid = files.ListRuns(7, scenarioId);
+		EXPECT_FALSE(invalid.at(runId).Value);
+		EXPECT_NE(invalid.at(runId).Error.find("optimizer mode"), std::string::npos);
 	}
 
 	TEST_F(ScenarioFilesTest, RoundTripsHumanSequenceAndElapsedTime) {

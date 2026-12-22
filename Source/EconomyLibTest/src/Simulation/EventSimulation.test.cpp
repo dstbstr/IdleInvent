@@ -28,6 +28,39 @@ namespace {
 		EXPECT_EQ(state.Generators[1].Count, 1);
 	}
 
+	TEST(EventSimulationTest, PurchasesRefreshCrossGeneratorIncomeIntervalsAndCosts) {
+		struct Purchases : SimulationStrategy {
+			size_t Position{};
+			std::expected<std::optional<size_t>, std::string> Choose(const EventStrategyContext&, std::span<const PurchaseCandidate>) override {
+				if(Position == 3) return std::optional<size_t>{};
+				return std::optional<size_t>{Position++ == 0 ? 0u : 1u};
+			}
+		} strategy;
+		Economy economy{.Generators = {
+			{.Name = "Farm", .OutputResource = "food", .Income = Curve{"x * (Forest_Count + 1)"},
+				.Costs = {{"food", Curve{"1 + Forest_Count"}}}, .TimePerIncome = OneSecond},
+			{.Name = "Forest", .OutputResource = "wood", .Income = Curve{"x"},
+				.Costs = {{"food", Curve{"Farm_Count + x"}}}, .TimePerIncome = OneSecond * 4,
+				.PayoutIntervalMultiplier = Curve{"1 / Farm_Count"}}
+		}};
+		SimulationState state{.Generators = {{1, ZeroTime}, {1, ZeroTime}}};
+		SimulationOptions options{.TimeLimit = OneSecond * 6, .Targets = {{"food", 0}, {"wood", 0}}};
+		auto result = RunEventSimulation(economy, state, options, strategy);
+		ASSERT_TRUE(result) << result.error();
+		ASSERT_EQ(result->Actions.size(), 3);
+		for(size_t i = 0; i < result->Actions.size(); ++i) {
+			EXPECT_EQ(result->Actions[i].GeneratorIndex, i == 0 ? 0 : 1);
+			EXPECT_EQ(result->Actions[i].Elapsed, OneSecond * (i + 1));
+		}
+		EXPECT_EQ(result->FinalState.Generators[0].Count, 2);
+		EXPECT_EQ(result->FinalState.Generators[1].Count, 3);
+		EXPECT_DOUBLE_EQ(result->FinalState.Resources.GetBalance("food"), 27);
+		EXPECT_DOUBLE_EQ(result->FinalState.Resources.GetBalance("wood"), 7);
+		EXPECT_DOUBLE_EQ(result->Samples.back().Resources.at("food").Income, 8);
+		EXPECT_DOUBLE_EQ(result->Samples.back().Resources.at("wood").Income, 1.5);
+		EXPECT_EQ(result->Events, 9);
+	}
+
 	TEST(EventSimulationTest, SimultaneousPayoutsCountBeforeObjectiveAndPurchase) {
 		auto economy = Example();
 		economy.Generators[0].TimePerIncome = OneSecond * 2;

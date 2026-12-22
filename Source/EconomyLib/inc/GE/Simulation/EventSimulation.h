@@ -89,19 +89,27 @@ namespace GE {
 	};
 	using HillClimbProgressCallback = std::function<void(const HillClimbProgress&)>;
 
+	enum class HillClimbMode { BestNeighbor, ForwardPass };
+
 	struct HillClimbExecution {
 		size_t Workers{1};
 		size_t BatchSize{5};
+		HillClimbMode Mode{HillClimbMode::BestNeighbor};
+		size_t MaxPasses{0};
 	};
 
+	// Forward passes accept the best edit at each original purchase position, then
+	// continue past it; inserted purchases are not revisited, and the tail is tested once.
 	// Progress is reported synchronously on the calling thread; improvements count
-	// candidates strictly better than the baseline, including duplicate candidates.
+	// candidates strictly better than the current position's baseline (the initial baseline
+	// in best-neighbor mode), including duplicate candidates.
 	// Cancellation returns the best completed run, or no result before the baseline.
 	std::expected<std::optional<HillClimbResult>, std::string> RunHillClimbPass(const Economy& economy, SimulationState start, const SimulationOptions& options, std::span<const size_t> sequence, std::stop_token stopToken = {}, const HillClimbProgressCallback& progress = {}, HillClimbExecution execution = {});
-	// Repeats passes until no neighbor improves the score, or cancellation is requested.
+	// Repeats passes until convergence, cancellation, or MaxPasses (zero means unlimited).
 	std::expected<std::optional<HillClimbSearchResult>, std::string> RunHillClimb(const Economy& economy, SimulationState start, const SimulationOptions& options, std::span<const size_t> sequence, std::stop_token stopToken = {}, const HillClimbProgressCallback& progress = {}, HillClimbExecution execution = {});
 
 	// A strategy chooses a generator index, and that choice is retained until purchased.
+	// Curve inputs are generator counts; evaluated values are reused until a purchase.
 	// Candidates are affordable without further purchases; simultaneous payouts are
 	// applied together before checking the objective or buying. Events count purchases
 	// and payout instants. Payouts at the time limit count, but purchases do not.

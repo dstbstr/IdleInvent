@@ -94,7 +94,8 @@ namespace {
 		auto prepared = Ui::PrepareSimulation(source.Economy, source.Inputs);
 		if(!prepared) return std::unexpected(prepared.error());
 		auto optimized = source;
-		optimized.HillClimb = Ui::HillClimbStats{.Execution = {.Workers = workers}, .SourceActions = source.Result.Actions, .SourceElapsed = source.Result.Elapsed};
+		optimized.HillClimb = Ui::HillClimbStats{.Execution = {.Workers = workers, .Mode = settings.OptimizerMode, .MaxPasses = static_cast<size_t>(settings.OptimizerPasses)},
+			.SourceActions = source.Result.Actions, .SourceElapsed = source.Result.Elapsed};
 		Deadline deadline(settings.OptimizerSeconds, token);
 		auto started = Clock::now();
 		for(int pass = 0; pass < settings.OptimizerPasses && !deadline.Token().stop_requested(); ++pass) {
@@ -125,6 +126,8 @@ namespace EconomyTool {
 			|| settings.MaxPasses < 1 || settings.StalledPasses < 1)
 			return std::unexpected("Search counts and pass limits must be positive.");
 		if(settings.Workers < 0) return std::unexpected("Worker budget must be nonnegative; zero selects automatically.");
+		if(settings.OptimizerMode != GE::HillClimbMode::BestNeighbor && settings.OptimizerMode != GE::HillClimbMode::ForwardPass)
+			return std::unexpected("Unknown purchase optimizer mode.");
 		if(!std::isfinite(settings.MutationPercent) || settings.MutationPercent <= 0
 			|| !std::isfinite(settings.SearchSeconds) || settings.SearchSeconds <= 0 || settings.SearchSeconds > 86400
 			|| !std::isfinite(settings.OptimizerSeconds) || settings.OptimizerSeconds <= 0 || settings.OptimizerSeconds > 86400)
