@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <stdexcept>
 
 namespace {
@@ -122,18 +123,38 @@ namespace EconomyTool::Ui {
 	}
 
 	std::expected<std::map<std::string, double>, std::string> ManualSession::IncomeRates() const {
+		return IncomeRates(std::nullopt);
+	}
+
+	std::expected<std::map<std::string, double>, std::string> ManualSession::PurchaseIncomeGain(size_t generatorIndex) const {
+		if(generatorIndex >= m_Economy.Generators.size()) return std::unexpected("Invalid generator index.");
+		if(m_State.Generators[generatorIndex].Count == std::numeric_limits<size_t>::max())
+			return std::unexpected("Generator count is too large.");
+		auto before = IncomeRates();
+		if(!before) return std::unexpected(before.error());
+		auto after = IncomeRates(generatorIndex);
+		if(!after) return std::unexpected(after.error());
+		for(auto& [resource, rate] : *after) {
+			rate -= before->at(resource);
+			if(!std::isfinite(rate)) return std::unexpected("Income change must be finite.");
+		}
+		return after;
+	}
+
+	std::expected<std::map<std::string, double>, std::string> ManualSession::IncomeRates(std::optional<size_t> purchase) const {
 		try {
+			auto count = [&](size_t i) { return m_State.Generators[i].Count + (purchase == i ? 1u : 0u); };
 			Math::VarMap vars;
 			for(size_t i = 0; i < m_Economy.Generators.size(); ++i)
-				vars[m_Economy.Generators[i].Name + "_Count"] = static_cast<f64>(m_State.Generators[i].Count);
+				vars[m_Economy.Generators[i].Name + "_Count"] = static_cast<f64>(count(i));
 			std::map<std::string, double> rates;
 			for(auto it = m_State.Resources.cbegin(); it != m_State.Resources.cend(); ++it) rates[it->first] = 0;
 			for(const auto& [resource, target] : m_Options.Targets) rates.try_emplace(resource, 0);
 			for(size_t i = 0; i < m_Economy.Generators.size(); ++i) {
 				auto& generator = m_Economy.Generators[i];
 				auto& rate = rates[generator.OutputResource];
-				if(!m_State.Generators[i].Count) continue;
-				GE::SetCount(vars, generator, m_State.Generators[i].Count);
+				if(!count(i)) continue;
+				GE::SetCount(vars, generator, count(i));
 				auto payout = generator.GetIncomePerPayout(vars);
 				auto interval = generator.GetTimePerPayout(vars);
 				if(!std::isfinite(payout) || payout < 0 || interval <= ZeroTime) return std::unexpected("Invalid generator production.");

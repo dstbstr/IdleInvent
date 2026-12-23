@@ -99,6 +99,7 @@ namespace EconomyTool::Ui {
 				case GE::StrategyKind::Greedy: return "greedy";
 				case GE::StrategyKind::Random: return "random";
 				case GE::StrategyKind::Lookahead: return "lookahead";
+				case GE::StrategyKind::Opportunist: return "opportunist";
 			}
 			throw std::invalid_argument("Unknown simulation strategy.");
 		}
@@ -107,6 +108,7 @@ namespace EconomyTool::Ui {
 			if(value == "greedy") return GE::StrategyKind::Greedy;
 			if(value == "random") return GE::StrategyKind::Random;
 			if(value == "lookahead") return GE::StrategyKind::Lookahead;
+			if(value == "opportunist") return GE::StrategyKind::Opportunist;
 			throw std::invalid_argument("Unknown simulation strategy: " + value);
 		}
 

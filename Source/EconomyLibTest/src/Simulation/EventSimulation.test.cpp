@@ -126,6 +126,73 @@ namespace {
 		EXPECT_EQ(result->Actions[0].Elapsed, BaseTime{500});
 	}
 
+	TEST(EventSimulationTest, OpportunistPrefersHigherGainAndStopsWhenPaybackIsTooLate) {
+		Economy economy{.Generators = {
+			{.Name = "Small", .OutputResource = "food", .Income = Curve{"x"}, .Costs = {{"food", Curve{"5"}}}},
+			{.Name = "Large", .OutputResource = "food", .Income = Curve{"20 * x"}, .Costs = {{"food", Curve{"9"}}}}
+		}};
+		SimulationState state{.Generators = {{1, ZeroTime}, {0, ZeroTime}}};
+		SimulationOptions options{.Goal = SimulationGoal::ResourceBalance, .Resource = "food", .Target = 100, .TimeLimit = OneSecond * 200, .MaxActions = 1};
+		auto result = RunEventSimulation(economy, state, options, StrategyKind::Opportunist, 42);
+		ASSERT_TRUE(result) << result.error();
+		ASSERT_EQ(result->Actions.size(), 1u);
+		EXPECT_EQ(result->Actions[0].GeneratorIndex, 1u);
+		EXPECT_EQ(result->Actions[0].Elapsed, OneSecond * 9);
+		options.Target = 8;
+		result = RunEventSimulation(economy, state, options, StrategyKind::Opportunist, 42);
+		ASSERT_TRUE(result) << result.error();
+		EXPECT_EQ(result->Stop, SimulationStop::ObjectiveReached);
+		EXPECT_TRUE(result->Actions.empty());
+		EXPECT_EQ(result->Elapsed, OneSecond * 8);
+	}
+
+	TEST(EventSimulationTest, OpportunistAccountsForCrossGeneratorIncomeAndThresholds) {
+		Economy economy{.Generators = {
+			{.Name = "Small", .OutputResource = "food", .Income = Curve{"x * (1 + 3 * Large_Count)"}, .Costs = {{"food", Curve{"4"}}}},
+			{.Name = "Large", .OutputResource = "food", .Income = Curve{"x"}, .Costs = {{"food", Curve{"5"}}}}
+		}};
+		SimulationState state{.Generators = {{1, ZeroTime}, {0, ZeroTime}}};
+		SimulationOptions options{.Goal = SimulationGoal::ResourceBalance, .Resource = "food", .Target = 100, .TimeLimit = OneSecond * 200, .MaxActions = 1};
+		auto result = RunEventSimulation(economy, state, options, StrategyKind::Opportunist, 0);
+		ASSERT_TRUE(result) << result.error();
+		ASSERT_EQ(result->Actions.size(), 1u);
+		EXPECT_EQ(result->Actions[0].GeneratorIndex, 1u);
+		economy.Generators[0].Income = Curve{"x"};
+		economy.Generators[1].Thresholds = {{1, 50, 1}};
+		result = RunEventSimulation(economy, state, options, StrategyKind::Opportunist, 0);
+		ASSERT_TRUE(result) << result.error();
+		ASSERT_EQ(result->Actions.size(), 1u);
+		EXPECT_EQ(result->Actions[0].GeneratorIndex, 1u);
+		economy.Generators[1].Thresholds.clear();
+		economy.Generators[0].PayoutIntervalMultiplier = Curve{"1 / (1 + 3 * Large_Count)"};
+		result = RunEventSimulation(economy, state, options, StrategyKind::Opportunist, 0);
+		ASSERT_TRUE(result) << result.error();
+		ASSERT_EQ(result->Actions.size(), 1u);
+		EXPECT_EQ(result->Actions[0].GeneratorIndex, 1u);
+	}
+
+	TEST(EventSimulationTest, OpportunistBootstrapsAndRejectsUnsupportedEconomies) {
+		Economy economy{.Generators = {{.Name = "Farm", .OutputResource = "food", .Income = Curve{"x"}, .Costs = {{"food", Curve{"1"}}}}}};
+		SimulationState state{.Generators = {{0, ZeroTime}}};
+		state.Resources.AddBalance("food", 1);
+		SimulationOptions options{.Goal = SimulationGoal::ResourceBalance, .Resource = "food", .Target = 5, .TimeLimit = OneSecond * 10, .MaxActions = 1};
+		auto result = RunEventSimulation(economy, state, options, StrategyKind::Opportunist, 0);
+		ASSERT_TRUE(result) << result.error();
+		ASSERT_EQ(result->Actions.size(), 1u);
+		EXPECT_EQ(result->Actions[0].Elapsed, ZeroTime);
+		options.Goal = SimulationGoal::TimeLimit;
+		EXPECT_FALSE(RunEventSimulation(economy, state, options, StrategyKind::Opportunist, 0));
+		options.Goal = SimulationGoal::ResourceBalance;
+		options.Targets = {{"food", 5}, {"wood", 5}};
+		EXPECT_FALSE(RunEventSimulation(economy, state, options, StrategyKind::Opportunist, 0));
+		options.Targets.clear();
+		economy.Generators[0].Costs["wood"] = Curve{"1"};
+		EXPECT_FALSE(RunEventSimulation(economy, state, options, StrategyKind::Opportunist, 0));
+		economy.Generators[0].Costs.erase("wood");
+		economy.Generators[0].OutputResource = "wood";
+		EXPECT_FALSE(RunEventSimulation(economy, state, options, StrategyKind::Opportunist, 0));
+	}
+
 	TEST(EventSimulationTest, StrategyKeepsItsChoiceUntilAffordable) {
 		struct ChooseFarm : SimulationStrategy {
 			size_t Calls = 0;

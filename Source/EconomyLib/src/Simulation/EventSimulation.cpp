@@ -89,6 +89,56 @@ namespace {
 		std::mt19937_64 m_Random;
 	};
 
+	class OpportunistStrategy : public SimulationStrategy {
+	public:
+		explicit OpportunistStrategy(std::string resource, double target) : m_Resource(std::move(resource)), m_Target(target) {}
+		std::expected<std::optional<size_t>, std::string> Choose(const EventStrategyContext& context, std::span<const PurchaseCandidate> candidates) override {
+			Math::VarMap vars;
+			for(size_t i = 0; i < context.EconomyData.Generators.size(); ++i)
+				vars[context.EconomyData.Generators[i].Name + "_Count"] = static_cast<double>(context.State.Generators[i].Count);
+			auto income = [&](std::optional<size_t> purchase) -> std::expected<double, std::string> {
+				double total = 0;
+				for(size_t i = 0; i < context.EconomyData.Generators.size(); ++i) {
+					auto count = context.State.Generators[i].Count + (purchase == i ? 1 : 0);
+					if(!count) continue;
+					auto& generator = context.EconomyData.Generators[i];
+					SetCount(vars, generator, count);
+					auto rate = generator.GetIncomePerSecond(vars);
+					if(!std::isfinite(rate) || rate < 0 || !std::isfinite(total + rate)) return std::unexpected("Opportunist requires finite nonnegative income rates.");
+					total += rate;
+				}
+				return total;
+			};
+			auto current = income(std::nullopt);
+			if(!current) return std::unexpected(current.error());
+			auto remaining = *current > 0 ? std::max(0.0, m_Target - context.State.Resources.GetBalance(m_Resource)) / *current
+				: std::numeric_limits<double>::infinity();
+			auto best = remaining;
+			std::optional<size_t> choice;
+			for(auto& candidate : candidates) {
+				if(context.StopToken.stop_requested()) return std::optional<size_t>{};
+				if(!candidate.Wait) continue;
+				auto& generator = context.EconomyData.Generators[candidate.GeneratorIndex];
+				auto count = context.State.Generators[candidate.GeneratorIndex].Count;
+				if(count == std::numeric_limits<size_t>::max()) return std::unexpected("Generator count is too large.");
+				SetCount(vars, generator, count);
+				auto cost = generator.Costs.empty() ? 0.0 : generator.Costs.at(m_Resource).Evaluate(vars);
+				vars[generator.Name + "_Count"] = static_cast<double>(count + 1);
+				auto after = income(candidate.GeneratorIndex);
+				vars[generator.Name + "_Count"] = static_cast<double>(count);
+				if(!after) return std::unexpected(after.error());
+				auto gain = *after - *current;
+				if(gain <= 0) continue;
+				auto payback = std::chrono::duration<double>(*candidate.Wait).count() + cost / gain;
+				if(payback < best) { best = payback; choice = candidate.GeneratorIndex; }
+			}
+			return choice;
+		}
+	private:
+		std::string m_Resource;
+		double m_Target;
+	};
+
 	struct SearchScore {
 		bool Reached{};
 		BaseTime Elapsed{};
@@ -674,7 +724,26 @@ namespace GE {
 		return Simulate(economy, std::move(state), options, strategy, stopToken);
 	}
 
+	std::expected<void, std::string> ValidateOpportunist(const Economy& economy, const SimulationOptions& options) {
+		if(options.Goal != SimulationGoal::ResourceBalance || options.Targets.size() > 1)
+			return std::unexpected("Opportunist requires a single resource-balance objective.");
+		auto resource = options.Targets.empty() ? options.Resource : options.Targets.begin()->first;
+		if(resource.empty()) return std::unexpected("Opportunist requires a single resource-balance objective.");
+		for(auto& generator : economy.Generators) {
+			if(generator.OutputResource != resource || (!generator.Costs.empty() && (generator.Costs.size() != 1 || !generator.Costs.contains(resource))))
+				return std::unexpected("Opportunist requires all generators and costs to use the objective resource.");
+		}
+		return {};
+	}
+
 	std::expected<EventSimulationResult, std::string> RunEventSimulation(const Economy& economy, SimulationState state, const SimulationOptions& options, StrategyKind kind, std::uint64_t seed, size_t lookaheadDepth, std::stop_token stopToken) {
+		if(kind == StrategyKind::Opportunist) {
+			if(auto valid = ValidateOpportunist(economy, options); !valid) return std::unexpected(valid.error());
+			auto resource = options.Targets.empty() ? options.Resource : options.Targets.begin()->first;
+			auto target = options.Targets.empty() ? options.Target : options.Targets.begin()->second;
+			OpportunistStrategy strategy(resource, target);
+			return RunEventSimulation(economy, std::move(state), options, strategy, stopToken);
+		}
 		if(kind == StrategyKind::Lookahead) {
 			if(lookaheadDepth == 0 || lookaheadDepth > MaxLookaheadDepth) return std::unexpected("Lookahead depth must be between 1 and 3.");
 			LookaheadStrategy strategy(lookaheadDepth, seed);

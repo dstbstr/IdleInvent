@@ -67,6 +67,24 @@ TEST_F(AnalysisRpcTest, GeneratesAllCurveFamiliesWithoutAnEconomySession) {
 	}
 }
 
+TEST_F(AnalysisRpcTest, CustomGrowthEquationsRoundTripAndDriveSampling) {
+	Json left{{"expression", "2 * x + 1"}}, right{{"expression", "12 + x ^ 2"}};
+	auto generated = Call("growth.generate", {{"curve", left}});
+	ASSERT_TRUE(generated.contains("result")) << generated.dump();
+	EXPECT_EQ(generated["result"]["expression"], left["expression"]);
+	auto sampled = Call("growth.sample", {{"left", generated["result"]}, {"right", right}, {"horizon", 3}});
+	ASSERT_TRUE(sampled.contains("result")) << sampled.dump();
+	auto samples = sampled["result"]["samples"];
+	ASSERT_EQ(samples.size(), 3u);
+	EXPECT_DOUBLE_EQ(samples[0]["seconds"].get<double>(), 6);
+	EXPECT_DOUBLE_EQ(samples[1]["seconds"].get<double>(), 13.0 / 4);
+	EXPECT_DOUBLE_EQ(samples[2]["seconds"].get<double>(), 16.0 / 6);
+	for(auto expression : {Json("x + )"), Json(""), Json(3), Json(nullptr)})
+		EXPECT_EQ(Call("growth.generate", {{"curve", {{"expression", expression}}}})["error"]["code"], -32602);
+	EXPECT_EQ(Call("growth.sample", {{"left", {{"expression", "unknown"}}}, {"right", right}})["error"]["code"], -32602);
+	EXPECT_TRUE(Call("growth.generate", {{"curve", left}}).contains("result"));
+}
+
 TEST_F(AnalysisRpcTest, SeededShuffleAndSamplingMeetPacingTargets) {
 	Json params{{"seed", 42}, {"left_family", "polynomial"}, {"right_family", "exponential"},
 		{"pacing", {{"horizon", 101}, {"turnaround_percent", 30}, {"initial_wait", 12}, {"minimum_wait", 1}, {"baseline_income", 2}}}};
@@ -110,6 +128,8 @@ TEST_F(AnalysisRpcTest, ProfilesRoundTripWithTheDesktopStoreAndRequireExplicitOv
 	EXPECT_EQ(FitnessFiles(Directory / "profiles.json").Load().at("10-minute sprint"), FitnessTargets{});
 	auto changed = defaults;
 	changed["completion_time"]["maximum"] = 600;
+	changed["purchase_wait"]["curve"] = "2 + x";
+	changed["streak_length"]["curve"] = "1 + x / 10";
 	EXPECT_TRUE(Call("fitness.profiles.save", {{"path", path}, {"name", "10-minute sprint"}, {"targets", changed}}).contains("error"));
 	EXPECT_EQ(Call("fitness.profiles.list", {{"path", path}})["result"]["profiles"]["10-minute sprint"], defaults);
 	ASSERT_TRUE(Call("fitness.profiles.save", {{"path", path}, {"name", "10-minute sprint"}, {"targets", changed}, {"overwrite", true}}).contains("result"));
@@ -121,6 +141,32 @@ TEST_F(AnalysisRpcTest, ProfilesRoundTripWithTheDesktopStoreAndRequireExplicitOv
 	EXPECT_EQ((*response)["result"]["profiles"]["10-minute sprint"], changed);
 }
 
+TEST_F(AnalysisRpcTest, FinalWaitSupportsSecondsPercentAndLegacyRequests) {
+	auto params = SaveExample();
+	auto targets = Call("fitness.defaults")["result"];
+	for(auto key : {"purchase_wait", "streak_length", "completion_time", "optimization_gain"}) targets[key]["weight"] = 0;
+	targets["final_wait"] = {{"minimum", 30}, {"maximum", 30}, {"weight", 2}, {"penalty_distance", 30}, {"unit", "seconds"}};
+	params["targets"] = targets;
+	auto scored = Call("fitness.evaluate", params);
+	ASSERT_TRUE(scored.contains("result")) << scored.dump();
+	auto elapsed = std::chrono::duration<double>(Source.Result.Elapsed).count();
+	auto tail = std::chrono::duration<double>(Source.Result.Elapsed - Source.Result.Actions.back().Elapsed).count();
+	EXPECT_DOUBLE_EQ(scored["result"]["metrics"]["final_wait"]["average"].get<double>(), tail);
+	EXPECT_EQ(scored["result"]["metrics"]["final_wait"]["unit"], "seconds");
+	params["targets"]["final_wait"]["unit"] = "completion_percent";
+	scored = Call("fitness.evaluate", params);
+	ASSERT_TRUE(scored.contains("result")) << scored.dump();
+	EXPECT_DOUBLE_EQ(scored["result"]["metrics"]["final_wait"]["average"].get<double>(), 100 * (tail / elapsed));
+	auto path = Path("profiles.json");
+	ASSERT_TRUE(Call("fitness.profiles.save", {{"path", path}, {"name", "Tail"}, {"targets", params["targets"]}}).contains("result"));
+	EXPECT_EQ(Call("fitness.profiles.list", {{"path", path}})["result"]["profiles"]["Tail"], params["targets"]);
+	params["targets"]["final_wait"]["unit"] = "unknown";
+	EXPECT_EQ(Call("fitness.evaluate", params)["error"]["code"], -32602);
+	params["targets"] = Call("fitness.defaults")["result"];
+	params["targets"].erase("final_wait");
+	EXPECT_TRUE(Call("fitness.evaluate", params).contains("result"));
+}
+
 TEST_F(AnalysisRpcTest, InvalidProfilesAndMalformedFilesAreNotOverwritten) {
 	auto path = Path("profiles.json");
 	auto defaults = Call("fitness.defaults")["result"];
@@ -128,6 +174,14 @@ TEST_F(AnalysisRpcTest, InvalidProfilesAndMalformedFilesAreNotOverwritten) {
 	bad["purchase_wait"]["penalty_distance"] = 0;
 	EXPECT_EQ(Call("fitness.profiles.save", {{"path", path}, {"name", "Bad"}, {"targets", bad}})["error"]["code"], -32602);
 	EXPECT_FALSE(std::filesystem::exists(Directory / "profiles.json"));
+	for(auto curve : {Json("unknown"), Json(1), Json(nullptr), Json("0")}) {
+		bad = defaults;
+		bad["purchase_wait"]["curve"] = curve;
+		EXPECT_EQ(Call("fitness.profiles.save", {{"path", path}, {"name", "Bad"}, {"targets", bad}})["error"]["code"], -32602);
+	}
+	bad = defaults;
+	bad["completion_time"]["curve"] = "x";
+	EXPECT_EQ(Call("fitness.profiles.save", {{"path", path}, {"name", "Bad"}, {"targets", bad}})["error"]["code"], -32602);
 	EXPECT_TRUE(Call("fitness.profiles.save", {{"path", path}, {"name", " "}, {"targets", defaults}}).contains("error"));
 	std::ofstream(Directory / "profiles.json") << "malformed";
 	EXPECT_TRUE(Call("fitness.profiles.list", {{"path", path}}).contains("error"));
@@ -168,6 +222,23 @@ TEST_F(AnalysisRpcTest, FitnessMatchesSharedScoringAndReportsContributions) {
 	params["profile"] = "Completion";
 	EXPECT_DOUBLE_EQ(Call("fitness.evaluate", params)["result"]["score"].get<double>(), 1);
 	params["targets"] = settings;
+	EXPECT_EQ(Call("fitness.evaluate", params)["error"]["code"], -32602);
+	params.erase("profile");
+	params.erase("profiles_path");
+	settings["purchase_wait"]["curve"] = "2 * x";
+	settings["purchase_wait"]["weight"] = 1;
+	params["targets"] = settings;
+	auto curved = Call("fitness.evaluate", params);
+	ASSERT_TRUE(curved.contains("result")) << curved.dump();
+	FitnessTargets curveTargets;
+	curveTargets.PurchaseWait.Curve = "2 * x";
+	curveTargets.PurchaseWait.Weight = 1;
+	curveTargets.StreakLength.Weight = 0;
+	curveTargets.CompletionTime = {0, 10000, 1, 1800};
+	auto curveScore = EvaluateFitness(Source, curveTargets);
+	ASSERT_TRUE(curveScore) << curveScore.error();
+	EXPECT_DOUBLE_EQ(curved["result"]["score"].get<double>(), curveScore->Score);
+	params["targets"]["purchase_wait"]["curve"] = "1 / (x - 2)";
 	EXPECT_EQ(Call("fitness.evaluate", params)["error"]["code"], -32602);
 }
 
@@ -241,7 +312,7 @@ TEST_F(AnalysisRpcTest, CreatesScenarioRunsAllStrategiesAndScoresWithoutEditingT
 	auto created = Call("scenario.create", setup);
 	ASSERT_TRUE(created.contains("result")) << created.dump();
 	EXPECT_EQ(created["result"]["scenario_id"], 1);
-	for(auto strategy : {"greedy", "lookahead", "random"}) {
+	for(auto strategy : {"greedy", "lookahead", "random", "opportunist"}) {
 		Json params{{"root", Path("")}, {"economy_id", 1}, {"scenario_id", 1}, {"strategy", strategy}, {"lookahead_depth", 1}, {"seed", 42}};
 		auto run = Call("simulation.run", params);
 		ASSERT_TRUE(run.contains("result")) << run.dump();
@@ -251,11 +322,14 @@ TEST_F(AnalysisRpcTest, CreatesScenarioRunsAllStrategiesAndScoresWithoutEditingT
 	}
 	Ui::ScenarioFiles store(Directory);
 	auto runs = store.ListRuns(1, 1);
-	ASSERT_EQ(runs.size(), 3u);
+	ASSERT_EQ(runs.size(), 4u);
 	ASSERT_TRUE(runs.at(2).Value);
 	EXPECT_EQ(runs.at(2).Value->Inputs.Strategy, GE::StrategyKind::Lookahead);
 	EXPECT_EQ(runs.at(2).Value->Inputs.LookaheadDepth, 1);
 	EXPECT_EQ(runs.at(3).Value->Inputs.Seed, 42u);
+	ASSERT_TRUE(runs.at(4).Value);
+	EXPECT_EQ(runs.at(4).Value->Inputs.Strategy, GE::StrategyKind::Opportunist);
+	EXPECT_EQ(Ui::RunLabel(*runs.at(4).Value, 4, 3), "Run 4: Opportunist");
 	EXPECT_EQ(Call("economy.inspect"), original);
 	EXPECT_EQ(Call("simulation.run", {{"root", Path("")}, {"economy_id", 1}, {"scenario_id", 1}, {"strategy", "bad"}})["error"]["code"], -32602);
 	EXPECT_TRUE(Call("simulation.run", {{"root", Path("")}, {"economy_id", 1}, {"scenario_id", 99}}).contains("error"));
@@ -295,6 +369,8 @@ TEST_F(AnalysisRpcTest, GeneratesPlayableVariationsWithRescorableRuns) {
 	EXPECT_EQ(store.ListRuns(1, 1).size(), 1u);
 	for(auto& candidate : result["candidates"]) {
 		EXPECT_EQ(candidate["save_error"], "");
+		EXPECT_TRUE(candidate["shapes"].empty());
+		EXPECT_TRUE(candidate["payout_intervals_seconds"].empty());
 		EXPECT_EQ(candidate["economy_id"], 1);
 		ASSERT_FALSE(candidate["variation_id"].is_null());
 		ASSERT_FALSE(candidate["optimized_run_id"].is_null());
@@ -325,6 +401,19 @@ TEST_F(AnalysisRpcTest, GeneratesPlayableVariationsWithRescorableRuns) {
 	params["settings"]["vary_income"] = "yes";
 	EXPECT_EQ(Call("generation.run", params)["error"]["code"], -32602);
 	params["settings"]["vary_income"] = false;
+	params["settings"]["vary_shapes"] = "yes";
+	EXPECT_EQ(Call("generation.run", params)["error"]["code"], -32602);
+	params["settings"]["vary_shapes"] = false;
+	params["settings"]["vary_intervals"] = "yes";
+	EXPECT_EQ(Call("generation.run", params)["error"]["code"], -32602);
+	params["settings"]["vary_intervals"] = true;
+	for(auto bounds : {Json{{"minimum_interval_seconds", 0}}, Json{{"maximum_interval_seconds", 0.01}},
+		Json{{"minimum_interval_seconds", "fast"}}, Json{{"maximum_interval_seconds", nullptr}}}) {
+		auto invalidParams = params;
+		invalidParams["settings"].update(bounds);
+		EXPECT_EQ(Call("generation.run", invalidParams)["error"]["code"], -32602);
+	}
+	params["settings"]["vary_intervals"] = false;
 	for(auto invalid : {Json(-1), Json(1.5), Json("2")}) {
 		params["settings"]["workers"] = invalid;
 		EXPECT_EQ(Call("generation.run", params)["error"]["code"], -32602);
@@ -362,7 +451,10 @@ TEST_F(AnalysisRpcTest, CreatesVariationScenariosAndGeneratesSiblingsWithoutChan
 	EXPECT_EQ(store.ListRuns(1, 1).at(1).Value->Economy.Name, variation.Name);
 	EXPECT_EQ(Ui::ScenarioFiles(Directory / "economies").ListRuns(1, 1).size(), 1u);
 	params["settings"] = {{"starts", 1}, {"variations", 2}, {"keep", 1}, {"finalists", 1}, {"max_passes", 1},
-		{"optimizer", "forward_pass"}, {"optimizer_passes", 1}, {"search_seconds", 30}, {"optimizer_seconds", 10}};
+		{"vary_income", true}, {"vary_shapes", true}, {"vary_intervals", true},
+		{"minimum_interval_seconds", 0.375}, {"maximum_interval_seconds", 0.375},
+		{"strategy", "opportunist"}, {"optimizer", "forward_pass"},
+		{"optimizer_passes", 1}, {"search_seconds", 30}, {"optimizer_seconds", 10}};
 	auto generated = Call("generation.run", params);
 	ASSERT_TRUE(generated.contains("result")) << generated.dump();
 	ASSERT_EQ(generated["result"]["candidates"].size(), 1u);
@@ -370,9 +462,22 @@ TEST_F(AnalysisRpcTest, CreatesVariationScenariosAndGeneratesSiblingsWithoutChan
 	EXPECT_EQ(candidate["save_error"], "");
 	EXPECT_EQ(candidate["economy_id"], 1);
 	EXPECT_EQ(candidate["variation_id"], 2);
+	EXPECT_EQ(candidate["payout_intervals_seconds"], Json::array({0.375}));
+	ASSERT_EQ(candidate["shapes"].size(), candidate["magnitudes"].size());
+	EXPECT_EQ(candidate["shapes"].size(), 2u);
+	for(auto& shape : candidate["shapes"])
+		if(!shape.is_null()) {
+			EXPECT_TRUE(shape["family"].is_string());
+			EXPECT_TRUE(shape["parameter"].is_number());
+		}
 	auto optimized = Ui::ScenarioFiles(Directory / "economies", 2).ListRuns(1, 1);
+	ASSERT_TRUE(optimized.at(1).Value) << optimized.at(1).Error;
+	EXPECT_EQ(optimized.at(1).Value->Inputs.Strategy, GE::StrategyKind::Opportunist);
 	ASSERT_TRUE(optimized.at(2).Value) << optimized.at(2).Error;
 	ASSERT_TRUE(optimized.at(2).Value->HillClimb);
+	EXPECT_EQ(optimized.at(1).Value->Economy.Generators[0].TimePerIncome, BaseTime{375});
+	EXPECT_EQ(optimized.at(2).Value->Economy.Generators[0].TimePerIncome, BaseTime{375});
+	EXPECT_EQ(optimized.at(2).Value->Inputs.Strategy, GE::StrategyKind::Opportunist);
 	EXPECT_EQ(optimized.at(2).Value->HillClimb->Execution.Mode, GE::HillClimbMode::ForwardPass);
 	EXPECT_EQ(optimized.at(2).Value->HillClimb->Execution.MaxPasses, 1);
 	EXPECT_LE(optimized.at(2).Value->HillClimb->CompletedPasses, 1);

@@ -6,6 +6,7 @@
 #include <cmath>
 #include <fstream>
 #include <limits>
+#include <set>
 #include <sstream>
 
 using namespace EconomyTool;
@@ -34,6 +35,13 @@ namespace {
 	}
 
 	std::string Text(const GE::Economy& economy) { std::ostringstream text; GE::SerializeGenerators(economy, text); return text.str(); }
+
+	std::string Playthrough(const GE::EventSimulationResult& result) {
+		std::ostringstream text;
+		text << static_cast<int>(result.Stop) << ':' << result.Elapsed.count();
+		for(auto& action : result.Actions) text << ';' << action.GeneratorIndex << ':' << action.Elapsed.count();
+		return text.str();
+	}
 }
 
 TEST(GenerationTest, PreservesShapesResourcesThresholdsAndOriginalAndRanksRescoredCandidates) {
@@ -63,6 +71,7 @@ TEST(GenerationTest, PreservesShapesResourcesThresholdsAndOriginalAndRanksRescor
 		ASSERT_TRUE(rescored) << rescored.error();
 		EXPECT_DOUBLE_EQ(rescored->Score, candidate.Fitness.Score);
 		ASSERT_EQ(candidate.Magnitudes.size(), 2u);
+		EXPECT_TRUE(candidate.PayoutIntervals.empty());
 		for(size_t i = 0; i < scenario.Economy.Generators.size(); ++i) {
 			auto& before = scenario.Economy.Generators[i];
 			auto& after = candidate.Source.Economy.Generators[i];
@@ -80,6 +89,7 @@ TEST(GenerationTest, PreservesShapesResourcesThresholdsAndOriginalAndRanksRescor
 	}
 	for(size_t i = 0; i < result->Candidates.size(); ++i) {
 		for(size_t j = i + 1; j < result->Candidates.size(); ++j) {
+			EXPECT_NE(Playthrough(result->Candidates[i].Optimized->Result), Playthrough(result->Candidates[j].Optimized->Result));
 			double difference = 0;
 			for(size_t k = 0; k < result->Candidates[i].Magnitudes.size(); ++k)
 				difference = std::max(difference, std::abs(std::log(result->Candidates[i].Magnitudes[k] / result->Candidates[j].Magnitudes[k])));
@@ -88,11 +98,79 @@ TEST(GenerationTest, PreservesShapesResourcesThresholdsAndOriginalAndRanksRescor
 	}
 }
 
+TEST(GenerationTest, IdenticalScreenedPlaythroughsDoNotFillFinalistOrOutputSlots) {
+	auto scenario = Example();
+	for(auto& generator : scenario.Economy.Generators) generator.Costs.at("clicks") = GE::Curve{"1000000"};
+	for(auto distinct : {false, true}) {
+		auto settings = Settings();
+		settings.Starts = settings.Finalists = settings.Keep = 6;
+		settings.Variations = 8;
+		settings.Strategy = GE::StrategyKind::Opportunist;
+		settings.Distinct = distinct;
+		settings.Workers = distinct ? 4 : 1;
+		auto targets = Targets();
+		targets.PurchaseWait.Weight = targets.StreakLength.Weight = targets.OptimizationGain.Weight = 0;
+		auto result = GenerateEconomies(scenario, targets, settings);
+		ASSERT_TRUE(result) << result.error();
+		ASSERT_EQ(result->Candidates.size(), 1u);
+		EXPECT_TRUE(result->Candidates.front().Source.Result.Actions.empty());
+		ASSERT_TRUE(result->Candidates.front().Optimized);
+		EXPECT_EQ(result->Candidates.front().Optimized->HillClimb->Execution.Workers, result->Workers);
+		EXPECT_EQ(result->OptimizerCompletedPasses, 1 + result->Passes);
+		EXPECT_EQ(result->Evaluated, 1 + result->Passes * 48);
+		EXPECT_EQ(result->Rejected, 0u);
+	}
+}
+
+TEST(GenerationTest, DifferentScreenedPlaythroughsThatOptimizeIdenticallyAreCollapsed) {
+	auto scenario = Example();
+	scenario.Economy.Generators.resize(1);
+	scenario.Economy.Generators[0].Income = GE::Curve{"1"};
+	scenario.Economy.Generators[0].Costs.at("clicks") = GE::Curve{"2 * 2 ^ x"};
+	scenario.Inputs.Generators.resize(1);
+	scenario.Inputs.Targets = {{"clicks", 20}};
+	auto settings = Settings();
+	settings.Starts = settings.Finalists = settings.Keep = 6;
+	settings.Variations = 8;
+	settings.OptimizerPasses = 20;
+	auto targets = Targets();
+	targets.PurchaseWait.Weight = targets.StreakLength.Weight = targets.OptimizationGain.Weight = 0;
+	auto result = GenerateEconomies(scenario, targets, settings);
+	ASSERT_TRUE(result) << result.error();
+	ASSERT_EQ(result->Candidates.size(), 1u);
+	auto& candidate = result->Candidates.front();
+	EXPECT_FALSE(candidate.Source.Result.Actions.empty());
+	ASSERT_TRUE(candidate.Optimized);
+	EXPECT_TRUE(candidate.Optimized->Result.Actions.empty());
+	EXPECT_EQ(candidate.Optimized->Result.Elapsed, 20 * OneSecond);
+	EXPECT_GT(result->OptimizerCompletedPasses, 1 + result->Passes);
+}
+
+TEST(GenerationTest, EqualFitnessDoesNotCollapseDifferentPlaythroughs) {
+	auto settings = Settings();
+	settings.Starts = settings.Finalists = settings.Keep = 6;
+	settings.Variations = 8;
+	auto targets = Targets();
+	targets.PurchaseWait.Weight = targets.StreakLength.Weight = targets.OptimizationGain.Weight = 0;
+	targets.CompletionTime = {0, 120, 1, 120};
+	auto result = GenerateEconomies(Example(), targets, settings);
+	ASSERT_TRUE(result) << result.error();
+	ASSERT_EQ(result->Candidates.size(), 6u);
+	for(size_t i = 0; i < result->Candidates.size(); ++i) {
+		EXPECT_DOUBLE_EQ(result->Candidates[i].Fitness.Score, 1);
+		for(size_t j = i + 1; j < result->Candidates.size(); ++j)
+			EXPECT_NE(Playthrough(result->Candidates[i].Optimized->Result), Playthrough(result->Candidates[j].Optimized->Result));
+	}
+}
+
 TEST(GenerationTest, ReproducesPassLimitedSearchWithSeedAndCanVaryIncome) {
 	auto settings = Settings();
 	settings.VaryIncome = true;
-	auto first = GenerateEconomies(Example(), Targets(), settings);
-	auto second = GenerateEconomies(Example(), Targets(), settings);
+	auto targets = Targets();
+	targets.PurchaseWait.Curve = "1 + x / 2";
+	targets.StreakLength.Curve = "1 + x / 10";
+	auto first = GenerateEconomies(Example(), targets, settings);
+	auto second = GenerateEconomies(Example(), targets, settings);
 	ASSERT_TRUE(first) << first.error();
 	ASSERT_TRUE(second) << second.error();
 	ASSERT_EQ(first->Candidates.size(), second->Candidates.size());
@@ -105,11 +183,282 @@ TEST(GenerationTest, ReproducesPassLimitedSearchWithSeedAndCanVaryIncome) {
 		EXPECT_EQ(Text(a.Source.Economy), Text(b.Source.Economy));
 		EXPECT_EQ(a.Magnitudes.size(), 4u);
 		EXPECT_NE(a.Source.Economy.Generators[0].Income.GetExpression(), Example().Economy.Generators[0].Income.GetExpression());
+		ASSERT_TRUE(a.Optimized);
+		auto rescored = EvaluateFitness(*a.Optimized, targets, &a.Source);
+		ASSERT_TRUE(rescored) << rescored.error();
+		EXPECT_DOUBLE_EQ(rescored->Score, a.Fitness.Score);
 	}
 }
 
+TEST(GenerationTest, ShapeSearchPreservesAnchorsThresholdsAndScopeAndExploresFamilies) {
+	for(auto income : {false, true}) {
+		auto scenario = Example();
+		scenario.Economy.Generators[0].Income.Thresholds = {{3, 2}};
+		auto original = Text(scenario.Economy);
+		auto settings = Settings();
+		settings.VaryIncome = income;
+		settings.VaryShapes = true;
+		settings.MaxPasses = 1;
+		settings.Variations = 32;
+		settings.Finalists = settings.Keep = 64;
+		auto result = GenerateEconomies(scenario, Targets(), settings);
+		ASSERT_TRUE(result) << result.error();
+		ASSERT_FALSE(result->Candidates.empty());
+		EXPECT_EQ(Text(scenario.Economy), original);
+		std::set<GrowthFamily> families;
+		for(auto& candidate : result->Candidates) {
+			ASSERT_EQ(candidate.Shapes.size(), income ? 4u : 2u);
+			size_t index = 0;
+			auto check = [&](const GE::Curve& before, const GE::Curve& after, bool isIncome) {
+				auto shape = candidate.Shapes[index];
+				if(shape) {
+					families.insert(shape->Family);
+					if(shape->Family == GrowthFamily::Polynomial) {
+						EXPECT_GE(shape->Parameter, 2);
+						EXPECT_LE(shape->Parameter, 4);
+						EXPECT_EQ(shape->Parameter, std::floor(shape->Parameter));
+					} else if(shape->Family == GrowthFamily::FractionalPower) {
+						EXPECT_GE(shape->Parameter, 0.25);
+						EXPECT_LE(shape->Parameter, 0.95);
+					} else if(shape->Family == GrowthFamily::Exponential) {
+						EXPECT_GE(shape->Parameter, 1.01);
+						EXPECT_LE(shape->Parameter, 1.3);
+					}
+				}
+				auto anchor = isIncome ? 1.0 : 0.0;
+				EXPECT_NEAR(after.Evaluate({{"x", anchor}}), before.Evaluate({{"x", anchor}}) * candidate.Magnitudes[index], 1e-8);
+				ASSERT_EQ(after.Thresholds.size(), before.Thresholds.size());
+				for(size_t i = 0; i < before.Thresholds.size(); ++i) {
+					EXPECT_EQ(after.Thresholds[i].Index, before.Thresholds[i].Index);
+					EXPECT_EQ(after.Thresholds[i].Multiplier, before.Thresholds[i].Multiplier);
+				}
+				for(double x : {0.0, 1.0, 3.0, 10.0}) {
+					auto value = after.Evaluate({{"x", x}});
+					EXPECT_TRUE(std::isfinite(value));
+					EXPECT_GE(value, 0);
+					if(isIncome && shape && x == 0) EXPECT_NEAR(value, 0, 1e-10);
+				}
+				++index;
+			};
+			for(size_t i = 0; i < scenario.Economy.Generators.size(); ++i) {
+				auto& before = scenario.Economy.Generators[i];
+				auto& after = candidate.Source.Economy.Generators[i];
+				EXPECT_EQ(after.Name, before.Name);
+				EXPECT_EQ(after.OutputResource, before.OutputResource);
+				EXPECT_EQ(after.TimePerIncome, before.TimePerIncome);
+				EXPECT_EQ(after.PayoutIntervalMultiplier.GetExpression(), before.PayoutIntervalMultiplier.GetExpression());
+				if(income) check(before.Income, after.Income, true);
+				else EXPECT_EQ(after.Income.GetExpression(), before.Income.GetExpression());
+				check(before.Costs.at("clicks"), after.Costs.at("clicks"), false);
+			}
+			ASSERT_TRUE(candidate.Optimized);
+			auto score = EvaluateFitness(*candidate.Optimized, Targets(), &candidate.Source);
+			ASSERT_TRUE(score) << score.error();
+			EXPECT_DOUBLE_EQ(score->Score, candidate.Fitness.Score);
+		}
+		EXPECT_EQ(families.size(), 5u);
+	}
+}
+
+TEST(GenerationTest, ShapeSearchRejectsUnsupportedAnchorsAndDependentExpressions) {
+	auto settings = Settings();
+	settings.VaryShapes = true;
+	for(auto expression : {"x", "0", "-1", "5 + Students"}) {
+		auto scenario = Example();
+		scenario.Economy.Generators[0].Costs.at("clicks").SetExpression(expression);
+		auto result = GenerateEconomies(scenario, Targets(), settings);
+		ASSERT_FALSE(result) << expression;
+		EXPECT_NE(result.error().find("Cannot vary curve shapes"), std::string::npos) << result.error();
+	}
+	auto scenario = Example();
+	scenario.Economy.Generators[0].Income.SetExpression("0");
+	settings.VaryIncome = true;
+	auto result = GenerateEconomies(scenario, Targets(), settings);
+	ASSERT_FALSE(result);
+	EXPECT_NE(result.error().find("positive finite income"), std::string::npos);
+}
+
+TEST(GenerationTest, ShapeSearchInheritsParametersAndReproducesAcrossWorkerCounts) {
+	auto settings = Settings();
+	settings.VaryShapes = settings.VaryIncome = true;
+	settings.Variations = 8;
+	auto serial = GenerateEconomies(Example(), Targets(), settings);
+	ASSERT_TRUE(serial) << serial.error();
+	settings.Workers = 4;
+	auto parallel = GenerateEconomies(Example(), Targets(), settings);
+	ASSERT_TRUE(parallel) << parallel.error();
+	EXPECT_EQ(parallel->Evaluated, serial->Evaluated);
+	EXPECT_EQ(parallel->Rejected, serial->Rejected);
+	EXPECT_EQ(parallel->OptimizerEvaluations, serial->OptimizerEvaluations);
+	ASSERT_EQ(parallel->Candidates.size(), serial->Candidates.size());
+	ASSERT_FALSE(serial->Candidates.empty());
+	for(size_t i = 0; i < serial->Candidates.size(); ++i) {
+		auto& a = serial->Candidates[i];
+		auto& b = parallel->Candidates[i];
+		EXPECT_EQ(a.Shapes, b.Shapes);
+		EXPECT_EQ(a.Magnitudes, b.Magnitudes);
+		EXPECT_EQ(Text(a.Source.Economy), Text(b.Source.Economy));
+		EXPECT_DOUBLE_EQ(a.Fitness.Score, b.Fitness.Score);
+		EXPECT_EQ(Playthrough(a.Optimized->Result), Playthrough(b.Optimized->Result));
+	}
+}
+
+TEST(GenerationTest, ShapeDiversityIsNotCollapsedByNearlyEqualMagnitudes) {
+	auto settings = Settings();
+	settings.VaryShapes = true;
+	settings.MutationPercent = 1e-10;
+	settings.MaxPasses = 1;
+	settings.Variations = 16;
+	settings.Finalists = settings.Keep = 8;
+	auto targets = Targets();
+	targets.PurchaseWait.Weight = targets.StreakLength.Weight = targets.OptimizationGain.Weight = 0;
+	targets.CompletionTime = {0, 120, 1, 120};
+	auto result = GenerateEconomies(Example(), targets, settings);
+	ASSERT_TRUE(result) << result.error();
+	ASSERT_GT(result->Candidates.size(), 1u);
+	for(size_t i = 0; i < result->Candidates.size(); ++i) {
+		auto& a = result->Candidates[i];
+		for(auto magnitude : a.Magnitudes) EXPECT_NEAR(magnitude, 1, 1e-10);
+		for(size_t j = i + 1; j < result->Candidates.size(); ++j) {
+			auto& b = result->Candidates[j];
+			EXPECT_NE(a.Shapes, b.Shapes);
+			EXPECT_NE(Playthrough(a.Optimized->Result), Playthrough(b.Optimized->Result));
+		}
+	}
+}
+
+TEST(GenerationTest, IntervalMutationPreservesPayoutsAndCurvesWithinMillisecondBounds) {
+	auto scenario = Example();
+	scenario.Economy.Generators[0].PayoutIntervalMultiplier.SetExpression("1 + x / 10");
+	scenario.Economy.Generators[0].Thresholds = {{2, 3, 2}};
+	auto original = Text(scenario.Economy);
+	auto settings = Settings();
+	auto baseline = GenerateEconomies(scenario, Targets(), settings);
+	ASSERT_TRUE(baseline) << baseline.error();
+	ASSERT_TRUE(baseline->BaselineScore);
+	settings.VaryIntervals = true;
+	settings.MinimumIntervalSeconds = 0.2501;
+	settings.MaximumIntervalSeconds = 0.2519;
+	auto result = GenerateEconomies(scenario, Targets(), settings);
+	ASSERT_TRUE(result) << result.error();
+	EXPECT_EQ(result->BaselineScore, baseline->BaselineScore);
+	EXPECT_EQ(Text(scenario.Economy), original);
+	ASSERT_FALSE(result->Candidates.empty());
+	for(auto& candidate : result->Candidates) {
+		ASSERT_EQ(candidate.PayoutIntervals.size(), scenario.Economy.Generators.size());
+		for(size_t i = 0; i < candidate.PayoutIntervals.size(); ++i) {
+			auto& before = scenario.Economy.Generators[i];
+			auto& after = candidate.Source.Economy.Generators[i];
+			EXPECT_EQ(candidate.PayoutIntervals[i], BaseTime{251});
+			EXPECT_EQ(after.TimePerIncome, BaseTime{251});
+			EXPECT_EQ(after.Income.GetExpression(), before.Income.GetExpression());
+			EXPECT_EQ(after.PayoutIntervalMultiplier.GetExpression(), before.PayoutIntervalMultiplier.GetExpression());
+			ASSERT_EQ(after.Thresholds.size(), before.Thresholds.size());
+			for(size_t t = 0; t < before.Thresholds.size(); ++t) {
+				EXPECT_EQ(after.Thresholds[t].Index, before.Thresholds[t].Index);
+				EXPECT_EQ(after.Thresholds[t].IncomeMultiplier, before.Thresholds[t].IncomeMultiplier);
+				EXPECT_EQ(after.Thresholds[t].SpeedMultiplier, before.Thresholds[t].SpeedMultiplier);
+			}
+			auto vars = Math::VarMap{{"x", 1}};
+			EXPECT_DOUBLE_EQ(after.GetIncomePerPayout(vars), before.GetIncomePerPayout(vars));
+			EXPECT_GT(after.GetIncomePerSecond(vars), before.GetIncomePerSecond(vars));
+		}
+		ASSERT_TRUE(candidate.Optimized);
+		auto score = EvaluateFitness(*candidate.Optimized, Targets(), &candidate.Source);
+		ASSERT_TRUE(score) << score.error();
+		EXPECT_DOUBLE_EQ(score->Score, candidate.Fitness.Score);
+	}
+}
+
+TEST(GenerationTest, IntervalMutationReproducesAcrossWorkersWithAndWithoutShapes) {
+	for(auto shapes : {false, true}) {
+		auto settings = Settings();
+		settings.VaryIntervals = true;
+		settings.VaryShapes = settings.VaryIncome = shapes;
+		settings.Variations = 8;
+		settings.MinimumIntervalSeconds = 0.4;
+		settings.MaximumIntervalSeconds = 2;
+		auto serial = GenerateEconomies(Example(), Targets(), settings);
+		ASSERT_TRUE(serial) << serial.error();
+		settings.Workers = 4;
+		auto parallel = GenerateEconomies(Example(), Targets(), settings);
+		ASSERT_TRUE(parallel) << parallel.error();
+		EXPECT_EQ(parallel->Evaluated, serial->Evaluated);
+		EXPECT_EQ(parallel->Rejected, serial->Rejected);
+		EXPECT_EQ(parallel->OptimizerEvaluations, serial->OptimizerEvaluations);
+		ASSERT_EQ(parallel->Candidates.size(), serial->Candidates.size());
+		ASSERT_FALSE(serial->Candidates.empty());
+		for(size_t i = 0; i < serial->Candidates.size(); ++i) {
+			auto& a = serial->Candidates[i];
+			auto& b = parallel->Candidates[i];
+			EXPECT_EQ(a.PayoutIntervals, b.PayoutIntervals);
+			EXPECT_EQ(a.Shapes, b.Shapes);
+			EXPECT_EQ(a.Magnitudes, b.Magnitudes);
+			EXPECT_EQ(Text(a.Source.Economy), Text(b.Source.Economy));
+			EXPECT_DOUBLE_EQ(a.Fitness.Score, b.Fitness.Score);
+			EXPECT_EQ(Playthrough(a.Optimized->Result), Playthrough(b.Optimized->Result));
+			for(auto interval : a.PayoutIntervals) {
+				EXPECT_GE(interval, BaseTime{400});
+				EXPECT_LE(interval, BaseTime{2000});
+			}
+		}
+	}
+}
+
+TEST(GenerationTest, IntervalMutationSupportsEconomiesWithoutSelectedCurves) {
+	auto scenario = Example();
+	scenario.Economy.Generators.resize(1);
+	scenario.Economy.Generators[0].Costs.clear();
+	scenario.Economy.Generators[0].Income.SetExpression("1");
+	scenario.Inputs.Generators.resize(1);
+	scenario.Inputs.Targets = {{"clicks", 5}};
+	auto settings = Settings();
+	settings.Strategy = GE::StrategyKind::Opportunist;
+	settings.VaryIntervals = true;
+	settings.MinimumIntervalSeconds = settings.MaximumIntervalSeconds = 0.4;
+	auto targets = Targets();
+	targets.PurchaseWait.Weight = targets.StreakLength.Weight = targets.OptimizationGain.Weight = 0;
+	auto result = GenerateEconomies(scenario, targets, settings);
+	ASSERT_TRUE(result) << result.error();
+	ASSERT_FALSE(result->Candidates.empty());
+	for(auto& candidate : result->Candidates) {
+		EXPECT_TRUE(candidate.Magnitudes.empty());
+		EXPECT_EQ(candidate.PayoutIntervals, std::vector<BaseTime>{BaseTime{400}});
+		EXPECT_EQ(candidate.Source.Result.Stop, GE::SimulationStop::ObjectiveReached);
+	}
+	settings.MaximumIntervalSeconds = 2;
+	auto varied = GenerateEconomies(scenario, targets, settings);
+	ASSERT_TRUE(varied) << varied.error();
+	ASSERT_GT(varied->Candidates.size(), 1u);
+	for(size_t i = 1; i < varied->Candidates.size(); ++i) {
+		EXPECT_TRUE(varied->Candidates[i].Magnitudes.empty());
+		EXPECT_NE(varied->Candidates[i].PayoutIntervals, varied->Candidates.front().PayoutIntervals);
+		EXPECT_NE(Playthrough(varied->Candidates[i].Optimized->Result), Playthrough(varied->Candidates.front().Optimized->Result));
+	}
+}
+
+TEST(GenerationTest, IntervalMutationRejectsInvalidEnabledBounds) {
+	auto settings = Settings();
+	settings.VaryIntervals = true;
+	for(auto bounds : {std::pair{0.0, 10.0}, {0.0009, 10.0}, {1.0, 0.5}, {0.1, 86401.0},
+		{0.2501, 0.2509}, {std::numeric_limits<double>::quiet_NaN(), 10.0}, {0.1, std::numeric_limits<double>::infinity()}}) {
+		settings.MinimumIntervalSeconds = bounds.first;
+		settings.MaximumIntervalSeconds = bounds.second;
+		auto result = GenerateEconomies(Example(), Targets(), settings);
+		ASSERT_FALSE(result);
+		EXPECT_NE(result.error().find("Payout interval bounds"), std::string::npos) << result.error();
+	}
+	for(auto interval : {0.001, 1.001, 1.003, 86400.0}) {
+		settings.MinimumIntervalSeconds = settings.MaximumIntervalSeconds = interval;
+		EXPECT_TRUE(ValidateGenerationSettings(settings)) << interval;
+	}
+	settings.VaryIntervals = false;
+	settings.MinimumIntervalSeconds = -1;
+	EXPECT_TRUE(ValidateGenerationSettings(settings));
+}
+
 TEST(GenerationTest, ParallelWorkersPreserveSeededResultsAndShareOptimizerBudget) {
-	for(auto strategy : {GE::StrategyKind::Greedy, GE::StrategyKind::Random, GE::StrategyKind::Lookahead}) {
+	for(auto strategy : {GE::StrategyKind::Greedy, GE::StrategyKind::Random, GE::StrategyKind::Lookahead, GE::StrategyKind::Opportunist}) {
 		auto settings = Settings();
 		settings.Strategy = strategy;
 		settings.VaryIncome = true;
@@ -130,7 +479,8 @@ TEST(GenerationTest, ParallelWorkersPreserveSeededResultsAndShareOptimizerBudget
 			EXPECT_EQ(parallel->BaselineScore, serial->BaselineScore);
 			EXPECT_EQ(parallel->OptimizerEvaluations, serial->OptimizerEvaluations);
 			EXPECT_EQ(parallel->OptimizerCompletedPasses, serial->OptimizerCompletedPasses);
-			EXPECT_EQ(parallel->OptimizerCompletedPasses, 1 + serial->Passes * 3);
+			EXPECT_GE(parallel->OptimizerCompletedPasses, 1 + serial->Passes);
+			EXPECT_LE(parallel->OptimizerCompletedPasses, 1 + serial->Passes * 3);
 			ASSERT_EQ(parallel->Candidates.size(), serial->Candidates.size());
 			for(size_t i = 0; i < serial->Candidates.size(); ++i) {
 				auto& a = serial->Candidates[i];
@@ -144,7 +494,11 @@ TEST(GenerationTest, ParallelWorkersPreserveSeededResultsAndShareOptimizerBudget
 					EXPECT_EQ(a.Optimized->Result.Actions[j].GeneratorIndex, b.Optimized->Result.Actions[j].GeneratorIndex);
 					EXPECT_EQ(a.Optimized->Result.Actions[j].Elapsed, b.Optimized->Result.Actions[j].Elapsed);
 				}
-				EXPECT_EQ(b.Optimized->HillClimb->Execution.Workers, parallel->Workers / std::min(parallel->Workers, size_t{3}));
+				auto allocated = b.Optimized->HillClimb->Execution.Workers;
+				bool shared = false;
+				for(size_t finalists = 1; finalists <= 3; ++finalists)
+					shared |= allocated == parallel->Workers / std::min(parallel->Workers, finalists);
+				EXPECT_TRUE(shared);
 			}
 		}
 	}
@@ -220,6 +574,21 @@ TEST(GenerationTest, ParallelProgressCancellationAndRejectionsStayOnTheCoordinat
 	ASSERT_TRUE(timed) << timed.error();
 	EXPECT_EQ(timed->Stop, "Time budget");
 	EXPECT_LT(std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count(), 2);
+}
+
+TEST(GenerationTest, OpportunistRejectsUnsupportedScenariosBeforeSearch) {
+	auto settings = Settings();
+	settings.Strategy = GE::StrategyKind::Opportunist;
+	auto scenario = Example();
+	scenario.Economy.Generators[1].OutputResource = "wood";
+	auto result = GenerateEconomies(scenario, Targets(), settings);
+	ASSERT_FALSE(result);
+	EXPECT_NE(result.error().find("Opportunist requires"), std::string::npos);
+	scenario = Example();
+	scenario.Inputs.Goal = GE::SimulationGoal::TimeLimit;
+	result = GenerateEconomies(scenario, Targets(), settings);
+	ASSERT_FALSE(result);
+	EXPECT_NE(result.error().find("Opportunist requires"), std::string::npos);
 }
 
 TEST(GenerationTest, AutomaticAndExplicitWorkerBudgetsAreHardwareBounded) {
@@ -322,7 +691,9 @@ TEST(GenerationTest, CancellationTimeLimitAndStallLimitKeepOnlyCompletedCandidat
 TEST(GenerationTest, SavesPlayableVariationsAndRetriesPartialSavesWithoutDuplicatingRecords) {
 	auto root = std::filesystem::temp_directory_path() / ("GenerationFiles_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
 	std::filesystem::create_directory(root);
-	auto result = GenerateEconomies(Example(), Targets(), Settings());
+	auto settings = Settings();
+	settings.VaryShapes = settings.VaryIncome = settings.VaryIntervals = true;
+	auto result = GenerateEconomies(Example(), Targets(), settings);
 	ASSERT_TRUE(result) << result.error();
 	ASSERT_FALSE(result->Candidates.empty());
 	Ui::EconomyFiles economies(root);
@@ -353,6 +724,13 @@ TEST(GenerationTest, SavesPlayableVariationsAndRetriesPartialSavesWithoutDuplica
 	ASSERT_TRUE(runs.at(*saved.OptimizedRunId).Value) << runs.at(*saved.OptimizedRunId).Error;
 	auto& source = *runs.at(*saved.SourceRunId).Value;
 	auto& optimized = *runs.at(*saved.OptimizedRunId).Value;
+	EXPECT_EQ(Text(source.Economy), Text(economies.Load(1, saved.VariationId)));
+	for(size_t i = 0; i < source.Economy.Generators.size(); ++i) {
+		EXPECT_EQ(source.Economy.Generators[i].TimePerIncome, result->Candidates.front().PayoutIntervals[i]);
+		EXPECT_EQ(optimized.Economy.Generators[i].TimePerIncome, result->Candidates.front().PayoutIntervals[i]);
+		EXPECT_EQ(source.Economy.Generators[i].Income.GetExpression(), result->Candidates.front().Source.Economy.Generators[i].Income.GetExpression());
+		EXPECT_EQ(source.Economy.Generators[i].Costs.at("clicks").GetExpression(), result->Candidates.front().Source.Economy.Generators[i].Costs.at("clicks").GetExpression());
+	}
 	EXPECT_TRUE(IsOptimizationOf(optimized, source));
 	auto rescored = EvaluateFitness(optimized, Targets(), &source);
 	ASSERT_TRUE(rescored) << rescored.error();
@@ -396,6 +774,25 @@ TEST(GenerationTest, ScoresFixedDurationScenariosWithoutOptimizationGain) {
 		ASSERT_TRUE(score) << score.error();
 		EXPECT_DOUBLE_EQ(score->Score, candidate.Fitness.Score);
 		EXPECT_FALSE(candidate.Fitness.Measurements[3].Value);
+	}
+}
+
+TEST(GenerationTest, FinalWaitAloneCanScreenOptimizeAndRescoreInBothUnits) {
+	for(auto unit : {FinalWaitUnit::Seconds, FinalWaitUnit::CompletionPercent}) {
+		auto targets = Targets();
+		targets.PurchaseWait.Weight = targets.StreakLength.Weight = targets.CompletionTime.Weight = targets.OptimizationGain.Weight = 0;
+		targets.FinalWait = {5, 5, 2, 5};
+		targets.FinalWaitUnits = unit;
+		auto result = GenerateEconomies(Example(), targets, Settings());
+		ASSERT_TRUE(result) << result.error();
+		ASSERT_FALSE(result->Candidates.empty());
+		for(auto& candidate : result->Candidates) {
+			ASSERT_TRUE(candidate.Optimized);
+			auto rescored = EvaluateFitness(*candidate.Optimized, targets, &candidate.Source);
+			ASSERT_TRUE(rescored) << rescored.error();
+			EXPECT_DOUBLE_EQ(rescored->Score, candidate.Fitness.Score);
+			EXPECT_DOUBLE_EQ(candidate.Fitness.Measurements[4].WeightFraction, 1);
+		}
 	}
 }
 

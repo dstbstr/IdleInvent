@@ -3,6 +3,7 @@
 #include <GE/Curve.h>
 
 #include <expected>
+#include <optional>
 #include <random>
 #include <string>
 #include <vector>
@@ -18,6 +19,7 @@ namespace EconomyTool {
 		double Base{1.1};
 		double Power{0.5};
 		double Shift{0};
+		std::optional<std::string> Expression;
 
 		std::expected<GE::Curve, std::string> Generate() const;
 	};

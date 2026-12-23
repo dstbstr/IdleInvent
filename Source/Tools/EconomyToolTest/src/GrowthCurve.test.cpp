@@ -39,6 +39,37 @@ TEST(GrowthCurveTest, PreservesSmallAndLargeCoefficientsWithoutScientificNotatio
 	}
 }
 
+TEST(GrowthCurveTest, CustomEquationOverridesComponentsWithoutDiscardingThem) {
+	GrowthCurve parameters{.Scale = 2, .Degree = 3, .Expression = "1.235 * (x + 1) ^ 2 - x / 2"};
+	auto curve = parameters.Generate();
+	ASSERT_TRUE(curve) << curve.error();
+	EXPECT_EQ(curve->GetExpression(), *parameters.Expression);
+	EXPECT_DOUBLE_EQ(curve->Evaluate({{"x", 2}}), 1.235 * 9 - 1);
+	parameters.Expression.reset();
+	curve = parameters.Generate();
+	ASSERT_TRUE(curve) << curve.error();
+	EXPECT_DOUBLE_EQ(curve->Evaluate({{"x", 2}}), 16);
+	parameters.Scale = -1;
+	parameters.Expression = "x + 1";
+	EXPECT_TRUE(parameters.Generate());
+}
+
+TEST(GrowthCurveTest, CustomEquationsDrivePurchasePacingAndReportErrors) {
+	GrowthCurvePair curves{.Left = {.Expression = "2 * x + 1"}, .Right = {.Expression = "12 + x ^ 2"}};
+	auto waits = SamplePurchaseTimes(curves, 3, 1);
+	ASSERT_TRUE(waits) << waits.error();
+	ASSERT_EQ(waits->size(), 3u);
+	EXPECT_DOUBLE_EQ((*waits)[0].Seconds, 6);
+	EXPECT_DOUBLE_EQ((*waits)[1].Seconds, 13.0 / 4);
+	EXPECT_DOUBLE_EQ((*waits)[2].Seconds, 16.0 / 6);
+	for(auto expression : {"", "x + )", "missing + 1", "1 / (x - 1)", "0 - 1"}) {
+		curves.Left.Expression = expression;
+		waits = SamplePurchaseTimes(curves, 3, 1);
+		ASSERT_FALSE(waits) << expression;
+		EXPECT_FALSE(waits.error().empty());
+	}
+}
+
 TEST(GrowthCurveTest, RejectsParametersOutsideTheSelectedFamily) {
 	GrowthCurve parameters;
 	for(auto value : {0.0, -1.0, std::numeric_limits<double>::infinity(), std::numeric_limits<double>::quiet_NaN()}) {

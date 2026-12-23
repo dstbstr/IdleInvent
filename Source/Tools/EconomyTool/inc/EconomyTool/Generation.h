@@ -1,6 +1,7 @@
 #pragma once
 
 #include <EconomyTool/Fitness.h>
+#include <EconomyTool/GrowthCurve.h>
 #include <EconomyTool/Ui/ScenarioFiles.h>
 
 #include <functional>
@@ -17,6 +18,14 @@ namespace EconomyTool {
 		double SearchSeconds{60}, OptimizerSeconds{15};
 		int Workers{0};
 		GE::HillClimbMode OptimizerMode{GE::HillClimbMode::BestNeighbor};
+		bool VaryShapes{false}, VaryIntervals{false};
+		double MinimumIntervalSeconds{0.1}, MaximumIntervalSeconds{10};
+	};
+
+	struct GenerationShape {
+		GrowthFamily Family{GrowthFamily::Linear};
+		double Parameter{1};
+		bool operator==(const GenerationShape&) const = default;
 	};
 
 	struct GenerationCandidate {
@@ -24,6 +33,8 @@ namespace EconomyTool {
 		Ui::SimulationRun Source;
 		std::optional<Ui::SimulationRun> Optimized;
 		FitnessProfile Fitness;
+		std::vector<std::optional<GenerationShape>> Shapes;
+		std::vector<BaseTime> PayoutIntervals;
 	};
 
 	struct GenerationResult {

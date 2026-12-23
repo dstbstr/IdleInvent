@@ -27,6 +27,8 @@ TEST_F(FitnessFilesTest, RoundTripsNamedProfilesAndEveryTargetField) {
 	sprint.StreakLength = {2, 4, 0, 3};
 	sprint.CompletionTime = {500, 600, 4, 60};
 	sprint.OptimizationGain = {-20, 200, 1, 10};
+	sprint.FinalWait = {5, 5, 2, 5};
+	sprint.FinalWaitUnits = FinalWaitUnit::CompletionPercent;
 	day.CompletionTime = {80000, 90000, 2, 86400};
 	store.Save({{"10-minute sprint", sprint}, {"1-day run", day}});
 	auto loaded = FitnessFiles(Root / "profiles.json").Load();
@@ -37,6 +39,22 @@ TEST_F(FitnessFilesTest, RoundTripsNamedProfilesAndEveryTargetField) {
 	store.Save(loaded);
 	EXPECT_EQ(store.Load(), loaded);
 	EXPECT_FALSE(std::filesystem::exists(Root / "profiles.json.tmp"));
+	loaded.at("10-minute sprint").PurchaseWait.Curve = "2 + x ^ 1.2";
+	loaded.at("10-minute sprint").StreakLength.Curve = "1 + x / 100";
+	store.Save(loaded);
+	EXPECT_EQ(store.Load(), loaded);
+	EXPECT_NE(store.Load().at("10-minute sprint"), sprint);
+}
+
+TEST_F(FitnessFilesTest, LoadsLegacyFourMetricProfilesWithFinalWaitDisabled) {
+	auto metric = R"({"minimum":1,"maximum":2,"weight":1,"penaltyDistance":5})";
+	std::ofstream(Root / "profiles.json") << "{\"version\":1,\"profiles\":{\"Legacy\":[" << metric << ',' << metric << ',' << metric << ',' << metric << "]}}";
+	FitnessFiles store(Root / "profiles.json");
+	auto loaded = store.Load();
+	EXPECT_EQ(loaded.at("Legacy").FinalWait, FitnessTargets{}.FinalWait);
+	EXPECT_EQ(loaded.at("Legacy").FinalWaitUnits, FinalWaitUnit::Seconds);
+	store.Save(loaded);
+	EXPECT_EQ(store.Load(), loaded);
 }
 
 TEST_F(FitnessFilesTest, RejectsInvalidProfilesWithoutReplacingSavedData) {
@@ -49,6 +67,9 @@ TEST_F(FitnessFilesTest, RejectsInvalidProfilesWithoutReplacingSavedData) {
 	EXPECT_THROW(store.Save(invalid), std::invalid_argument);
 	invalid = original;
 	invalid.at("Sprint").StreakLength.PenaltyDistance = 0;
+	EXPECT_THROW(store.Save(invalid), std::invalid_argument);
+	invalid = original;
+	invalid.at("Sprint").PurchaseWait.Curve = "unknown";
 	EXPECT_THROW(store.Save(invalid), std::invalid_argument);
 	EXPECT_EQ(store.Load(), original);
 	std::ofstream(Root / "profiles.json.tmp") << "occupied";

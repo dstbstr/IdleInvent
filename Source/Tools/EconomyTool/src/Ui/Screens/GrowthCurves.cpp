@@ -4,9 +4,11 @@
 #include <imgui.h>
 #include <implot.h>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <stdexcept>
+#include <vector>
 
 namespace {
 	struct Workspace {
@@ -34,22 +36,46 @@ namespace {
 		static constexpr const char* names[]{"Constant", "Logarithmic", "Fractional power", "Linear", "Polynomial", "Exponential"};
 		ImGui::PushID(label);
 		ImGui::SeparatorText(label);
-		auto family = static_cast<int>(curve.Family);
-		auto changed = ImGui::Combo("Family", &family, names, static_cast<int>(std::size(names)));
+		auto custom = curve.Expression.has_value();
+		auto changed = ImGui::Checkbox("Custom equation", &custom);
 		if(changed) {
-			curve.Family = static_cast<GrowthFamily>(family);
-			if(curve.Family == GrowthFamily::Logarithmic && curve.Shift < 1) curve.Shift = 1;
+			if(custom) {
+				auto generated = curve.Generate();
+				curve.Expression = generated ? generated->GetExpression() : "";
+			} else curve.Expression.reset();
 		}
-		changed |= ImGui::InputDouble("Scale", &curve.Scale, 0, 0, "%.6g");
-		if(curve.Family == GrowthFamily::Polynomial) changed |= ImGui::InputInt("Degree", &curve.Degree, 0);
-		if(curve.Family == GrowthFamily::FractionalPower) changed |= ImGui::InputDouble("Power", &curve.Power, 0, 0, "%.6g");
-		if(curve.Family == GrowthFamily::Exponential) changed |= ImGui::InputDouble("Base", &curve.Base, 0, 0, "%.6g");
-		if(curve.Family != GrowthFamily::Constant) changed |= ImGui::InputDouble("X shift", &curve.Shift, 0, 0, "%.6g");
-		changed |= ImGui::InputDouble("Offset", &curve.Offset, 0, 0, "%.6g");
+		if(custom) {
+			std::vector<char> buffer(std::max(size_t{4096}, curve.Expression->size() + 1), '\0');
+			std::copy(curve.Expression->begin(), curve.Expression->end(), buffer.begin());
+			if(ImGui::InputTextMultiline("Equation", buffer.data(), buffer.size(), {-1, 3 * ImGui::GetTextLineHeight()})) {
+				curve.Expression = buffer.data();
+				changed = true;
+			}
+			ImGui::TextDisabled("Switching back restores component values.");
+		} else {
+			auto family = static_cast<int>(curve.Family);
+			if(ImGui::Combo("Family", &family, names, static_cast<int>(std::size(names)))) {
+				curve.Family = static_cast<GrowthFamily>(family);
+				if(curve.Family == GrowthFamily::Logarithmic && curve.Shift < 1) curve.Shift = 1;
+				changed = true;
+			}
+			changed |= ImGui::InputDouble("Scale", &curve.Scale, 0, 0, "%.6g");
+			if(curve.Family == GrowthFamily::Polynomial) changed |= ImGui::InputInt("Degree", &curve.Degree, 0);
+			if(curve.Family == GrowthFamily::FractionalPower) changed |= ImGui::InputDouble("Power", &curve.Power, 0, 0, "%.6g");
+			if(curve.Family == GrowthFamily::Exponential) changed |= ImGui::InputDouble("Base", &curve.Base, 0, 0, "%.6g");
+			if(curve.Family != GrowthFamily::Constant) changed |= ImGui::InputDouble("X shift", &curve.Shift, 0, 0, "%.6g");
+			changed |= ImGui::InputDouble("Offset", &curve.Offset, 0, 0, "%.6g");
+			if(ImGui::SmallButton("Round coefficients to 3 decimals")) {
+				for(auto* value : {&curve.Scale, &curve.Offset, &curve.Base, &curve.Power, &curve.Shift})
+					*value = std::round(*value * 1000) / 1000;
+				changed = true;
+			}
+			ImGui::TextDisabled("Rounding can change pacing or zero small coefficients.");
+		}
 		auto generated = curve.Generate();
 		if(!generated) ImGui::TextWrapped("%s", generated.error().c_str());
 		else {
-			ImGui::TextWrapped("%s", generated->GetExpression().c_str());
+			if(!custom) ImGui::TextWrapped("%s", generated->GetExpression().c_str());
 			if(ImGui::SmallButton("Copy equation")) ImGui::SetClipboardText(generated->GetExpression().c_str());
 		}
 		ImGui::PopID();

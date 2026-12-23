@@ -54,6 +54,57 @@ TEST(FitnessTest, MeasuresIntervalsAndMaximalStreaksIncludingFirstAndLast) {
 	EXPECT_DOUBLE_EQ(result->Measurements[3].Contribution, 0);
 }
 
+TEST(FitnessTest, FinalWaitIsSeparateFromPurchaseWaitsAndSupportsBothUnits) {
+	auto targets = Targets();
+	targets.FinalWait = {30, 30, 2, 30};
+	auto run = Example();
+	run.Result.Elapsed = 50 * OneSecond;
+	auto seconds = EvaluateFitness(run, targets);
+	ASSERT_TRUE(seconds) << seconds.error();
+	EXPECT_DOUBLE_EQ(*seconds->Measurements[0].Value, 5);
+	EXPECT_DOUBLE_EQ(*seconds->Measurements[4].Value, 30);
+	EXPECT_DOUBLE_EQ(*seconds->Measurements[4].Penalty, 0);
+	EXPECT_DOUBLE_EQ(seconds->Measurements[4].WeightFraction, 1.0 / 3);
+	targets.FinalWaitUnits = FinalWaitUnit::CompletionPercent;
+	targets.FinalWait = {60, 60, 2, 10};
+	auto percent = EvaluateFitness(run, targets);
+	ASSERT_TRUE(percent) << percent.error();
+	EXPECT_DOUBLE_EQ(*percent->Measurements[4].Value, 60);
+	EXPECT_DOUBLE_EQ(*percent->Measurements[4].Penalty, 0);
+	targets.FinalWait = {50, 50, 2, 10};
+	percent = EvaluateFitness(run, targets);
+	ASSERT_TRUE(percent);
+	EXPECT_DOUBLE_EQ(*percent->Measurements[4].Penalty, 0.5);
+}
+
+TEST(FitnessTest, FinalWaitHandlesNoPurchasesImmediateFinishAndInvalidTargets) {
+	auto targets = Targets();
+	targets.PurchaseWait.Weight = targets.StreakLength.Weight = targets.CompletionTime.Weight = 0;
+	targets.FinalWait = {40, 40, 2, 30};
+	auto run = Example();
+	run.Result.Actions.clear();
+	auto result = EvaluateFitness(run, targets);
+	ASSERT_TRUE(result) << result.error();
+	EXPECT_DOUBLE_EQ(result->Score, 1);
+	EXPECT_DOUBLE_EQ(*result->Measurements[4].Value, 40);
+	targets.FinalWaitUnits = FinalWaitUnit::CompletionPercent;
+	targets.FinalWait = {100, 100, 2, 5};
+	result = EvaluateFitness(run, targets);
+	ASSERT_TRUE(result);
+	EXPECT_DOUBLE_EQ(*result->Measurements[4].Value, 100);
+	run.Result.Elapsed = ZeroTime;
+	result = EvaluateFitness(run, targets);
+	ASSERT_TRUE(result);
+	EXPECT_DOUBLE_EQ(*result->Measurements[4].Value, 0);
+	targets.FinalWait.Maximum = 101;
+	EXPECT_FALSE(ValidateFitnessTargets(targets));
+	targets.FinalWait = {-1, 30, 2, 30};
+	EXPECT_FALSE(ValidateFitnessTargets(targets));
+	targets.FinalWait = {30, 30, 2, 30};
+	targets.FinalWaitUnits = static_cast<FinalWaitUnit>(99);
+	EXPECT_FALSE(ValidateFitnessTargets(targets));
+}
+
 TEST(FitnessTest, PenalizesEachWaitInsteadOfHidingOutliersInTheMean) {
 	auto targets = Targets();
 	targets.PurchaseWait = {5, 5, 1, 3};
@@ -234,4 +285,93 @@ TEST(FitnessTest, ScoresRealSimulationRunsIncludingFixedDurationCompletion) {
 	ASSERT_TRUE(result) << result.error();
 	EXPECT_DOUBLE_EQ(*result->Measurements[2].Value, 10);
 	EXPECT_FALSE(EvaluateFitness(*run, targets, &*run));
+}
+
+TEST(FitnessTest, CurveTargetsMatchOrderedOneBasedWaitsAndPenalizeReordering) {
+	auto targets = Targets();
+	targets.PurchaseWait.Curve = "2 * x";
+	targets.PurchaseWait.PenaltyDistance = 100;
+	targets.StreakLength.Weight = targets.CompletionTime.Weight = 0;
+	auto run = Example();
+	auto exact = EvaluateFitness(run, targets);
+	ASSERT_TRUE(exact) << exact.error();
+	EXPECT_DOUBLE_EQ(exact->Score, 1);
+	EXPECT_DOUBLE_EQ(*exact->Measurements[0].Value, 5);
+	run.Result.Actions = {{0, OneSecond * 8}, {0, OneSecond * 14}, {1, OneSecond * 18}, {0, OneSecond * 20}};
+	auto reordered = EvaluateFitness(run, targets);
+	ASSERT_TRUE(reordered) << reordered.error();
+	auto relativeError = std::sqrt((9 + 0.25 + 1.0 / 9 + 0.5625) / 4);
+	EXPECT_NEAR(*reordered->Measurements[0].Penalty, relativeError / (1 + relativeError), 1e-12);
+	EXPECT_LT(reordered->Score, exact->Score);
+	EXPECT_DOUBLE_EQ(*reordered->Measurements[0].Value, 5);
+}
+
+TEST(FitnessTest, CurveDistanceIsRelativeAndIncludesZeroWaits) {
+	auto targets = Targets();
+	targets.PurchaseWait.Curve = "2";
+	targets.PurchaseWait.PenaltyDistance = 100;
+	targets.StreakLength.Weight = targets.CompletionTime.Weight = 0;
+	auto run = Example();
+	run.Result.Actions = {{0, OneSecond * 4}};
+	auto small = EvaluateFitness(run, targets);
+	ASSERT_TRUE(small) << small.error();
+	EXPECT_DOUBLE_EQ(small->Score, 0.5);
+	targets.PurchaseWait.Curve = "20";
+	run.Result.Actions = {{0, OneSecond * 22}};
+	auto large = EvaluateFitness(run, targets);
+	ASSERT_TRUE(large) << large.error();
+	EXPECT_NEAR(large->Score, 1 / 1.1, 1e-12);
+	run.Result.Actions = {{0, ZeroTime}};
+	auto zero = EvaluateFitness(run, targets);
+	ASSERT_TRUE(zero) << zero.error();
+	EXPECT_DOUBLE_EQ(zero->Score, 0.5);
+}
+
+TEST(FitnessTest, CurveErrorDoesNotDiluteALongOpeningWaitWithManyExactPurchases) {
+	auto run = Example();
+	run.Result.Actions.clear();
+	run.Result.Elapsed = OneSecond * 500;
+	for(int i = 0; i < 100; ++i) run.Result.Actions.push_back({0, OneSecond * (185 + 2 * i)});
+	auto targets = Targets();
+	targets.PurchaseWait.Curve = "2";
+	targets.PurchaseWait.PenaltyDistance = 100;
+	targets.StreakLength.Weight = targets.CompletionTime.Weight = 0;
+	auto result = EvaluateFitness(run, targets);
+	ASSERT_TRUE(result) << result.error();
+	EXPECT_NEAR(*result->Measurements[0].Penalty, 915.0 / 1015, 1e-12);
+	EXPECT_LT(result->Score, 0.1);
+}
+
+TEST(FitnessTest, StreakCurvesUseTheFirstPurchaseOfEachMaximalStreakIncludingTheLast) {
+	auto targets = Targets();
+	targets.StreakLength.Curve = "1 + (x - 3) * (x - 4) / 6";
+	targets.PurchaseWait.Weight = targets.CompletionTime.Weight = 0;
+	auto result = EvaluateFitness(Example(), targets);
+	ASSERT_TRUE(result) << result.error();
+	EXPECT_DOUBLE_EQ(result->Score, 1);
+	EXPECT_DOUBLE_EQ(*result->Measurements[1].Value, 4.0 / 3);
+}
+
+TEST(FitnessTest, RejectsInvalidAndLaterUndefinedCurveTargetsAndScalarCurves) {
+	for(auto expression : {"", "x +", "other + x", "0", "0 - x", "1 / (x - 1)"}) {
+		auto targets = Targets();
+		targets.PurchaseWait.Curve = expression;
+		EXPECT_FALSE(ValidateFitnessTargets(targets)) << expression;
+	}
+	auto targets = Targets();
+	targets.PurchaseWait.Curve = "3 - x";
+	ASSERT_TRUE(ValidateFitnessTargets(targets));
+	auto later = EvaluateFitness(Example(), targets);
+	ASSERT_FALSE(later);
+	EXPECT_NE(later.error().find("purchase 3"), std::string::npos);
+	for(auto* target : {&targets.CompletionTime, &targets.OptimizationGain, &targets.FinalWait}) {
+		target->Curve = "2";
+		EXPECT_FALSE(ValidateFitnessTargets(targets));
+		target->Curve.reset();
+	}
+	targets = Targets();
+	targets.PurchaseWait.Curve = "2 * x";
+	auto empty = Example();
+	empty.Result.Actions.clear();
+	EXPECT_FALSE(EvaluateFitness(empty, targets));
 }

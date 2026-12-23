@@ -19,10 +19,11 @@ namespace {
 
 namespace EconomyTool {
 	std::expected<GE::Curve, std::string> GrowthCurve::Generate() const {
-		if(!std::isfinite(Scale) || Scale <= 0) return std::unexpected("Scale must be finite and positive.");
-		if(!std::isfinite(Offset) || Offset < 0) return std::unexpected("Offset must be finite and nonnegative.");
-		if(!std::isfinite(Shift) || Shift < 0) return std::unexpected("Shift must be finite and nonnegative.");
 		try {
+			if(Expression) return GE::Curve(*Expression);
+			if(!std::isfinite(Scale) || Scale <= 0) return std::unexpected("Scale must be finite and positive.");
+			if(!std::isfinite(Offset) || Offset < 0) return std::unexpected("Offset must be finite and nonnegative.");
+			if(!std::isfinite(Shift) || Shift < 0) return std::unexpected("Shift must be finite and nonnegative.");
 			auto x = std::format("(x + {})", Number(Shift));
 			std::string expression;
 			switch(Family) {

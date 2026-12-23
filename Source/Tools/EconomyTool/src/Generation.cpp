@@ -45,21 +45,115 @@ namespace {
 		curve.SetExpression("(" + curve.GetExpression() + ") * " + std::string(buffer, end));
 	}
 
-	GE::Economy Apply(const GE::Economy& original, const std::vector<double>& magnitudes, bool income) {
+	double ShapeAnchor(const GE::Curve& curve, bool income) {
+		auto value = GE::Curve(curve.GetExpression()).Evaluate({{"x", income ? 1.0 : 0.0}});
+		if(!std::isfinite(value) || value <= 0)
+			throw std::invalid_argument("Shape search requires positive finite income at x=1 and cost at x=0.");
+		return value;
+	}
+
+	void Reshape(GE::Curve& curve, const GenerationShape& shape, bool income) {
+		auto anchor = ShapeAnchor(curve, income);
+		GrowthCurve growth{.Family = shape.Family};
+		growth.Shift = !income || shape.Family == GrowthFamily::Logarithmic ? 1 : 0;
+		if(!income && shape.Family == GrowthFamily::Logarithmic) growth.Offset = 1;
+		if(shape.Family == GrowthFamily::Polynomial) growth.Degree = static_cast<int>(shape.Parameter);
+		else if(shape.Family == GrowthFamily::FractionalPower) growth.Power = shape.Parameter;
+		else if(shape.Family == GrowthFamily::Exponential) growth.Base = shape.Parameter;
+		auto generated = growth.Generate();
+		if(!generated) throw std::invalid_argument(generated.error());
+		if(income && shape.Family == GrowthFamily::Exponential)
+			generated->SetExpression("(" + generated->GetExpression() + ") - 1");
+		Scale(*generated, anchor / generated->Evaluate({{"x", income ? 1.0 : 0.0}}));
+		curve.SetExpression(generated->GetExpression());
+	}
+
+	std::optional<GenerationShape> MutateShape(std::optional<GenerationShape> shape, std::mt19937_64& random, double change) {
+		if(!shape || std::bernoulli_distribution(0.5)(random)
+			|| shape->Family == GrowthFamily::Linear || shape->Family == GrowthFamily::Logarithmic) {
+			auto family = std::uniform_int_distribution<int>(0, 5)(random);
+			if(family == 0) return std::nullopt;
+			shape = GenerationShape{static_cast<GrowthFamily>(family)};
+			switch(shape->Family) {
+			case GrowthFamily::FractionalPower: shape->Parameter = std::uniform_real_distribution<double>(0.25, 0.95)(random); break;
+			case GrowthFamily::Polynomial: shape->Parameter = std::uniform_int_distribution<int>(2, 4)(random); break;
+			case GrowthFamily::Exponential: shape->Parameter = std::uniform_real_distribution<double>(1.01, 1.3)(random); break;
+			default: break;
+			}
+		} else {
+			switch(shape->Family) {
+			case GrowthFamily::FractionalPower: shape->Parameter = std::clamp(shape->Parameter * std::exp(change), 0.25, 0.95); break;
+			case GrowthFamily::Polynomial: shape->Parameter = std::uniform_int_distribution<int>(2, 4)(random); break;
+			case GrowthFamily::Exponential: shape->Parameter = 1 + std::clamp((shape->Parameter - 1) * std::exp(change), 0.01, 0.3); break;
+			default: break;
+			}
+		}
+		return shape;
+	}
+
+	std::pair<double, double> IntervalBounds(const GenerationSettings& settings) {
+		return {std::ceil(std::nextafter(settings.MinimumIntervalSeconds * OneSecond.count(), 0.0)),
+			std::floor(std::nextafter(settings.MaximumIntervalSeconds * OneSecond.count(), std::numeric_limits<double>::infinity()))};
+	}
+
+	BaseTime MutateInterval(BaseTime interval, double change, const GenerationSettings& settings) {
+		auto [minimum, maximum] = IntervalBounds(settings);
+		auto ticks = std::clamp(std::round(interval.count() * std::exp(change)), minimum, maximum);
+		return BaseTime{static_cast<BaseTime::rep>(ticks)};
+	}
+
+	GE::Economy Apply(const GE::Economy& original, const std::vector<double>& magnitudes,
+		const std::vector<std::optional<GenerationShape>>& shapes, const std::vector<BaseTime>& intervals, bool income) {
 		auto economy = original;
 		size_t index = 0;
-		for(auto& generator : economy.Generators) {
-			if(income) Scale(generator.Income, magnitudes[index++]);
-			for(auto& [resource, curve] : generator.Costs) Scale(curve, magnitudes[index++]);
+		auto apply = [&](GE::Curve& curve, bool isIncome) {
+			if(!shapes.empty() && shapes[index]) Reshape(curve, *shapes[index], isIncome);
+			Scale(curve, magnitudes[index++]);
+		};
+		for(size_t i = 0; i < economy.Generators.size(); ++i) {
+			auto& generator = economy.Generators[i];
+			if(income) apply(generator.Income, true);
+			for(auto& [resource, curve] : generator.Costs) apply(curve, false);
+			if(!intervals.empty()) generator.TimePerIncome = intervals[i];
 		}
 		return economy;
 	}
 
-	bool Similar(const GenerationCandidate& left, const GenerationCandidate& right, bool distinct) {
+	bool SamePlaythrough(const GE::EventSimulationResult& left, const GE::EventSimulationResult& right) {
+		if(left.Stop != right.Stop || left.Elapsed != right.Elapsed || left.Actions.size() != right.Actions.size()) return false;
+		for(size_t i = 0; i < left.Actions.size(); ++i)
+			if(left.Actions[i].GeneratorIndex != right.Actions[i].GeneratorIndex || left.Actions[i].Elapsed != right.Actions[i].Elapsed) return false;
+		return true;
+	}
+
+	bool SimilarMagnitudes(const std::vector<double>& left, const std::vector<double>& right, bool distinct) {
 		double difference = 0;
-		for(size_t i = 0; i < left.Magnitudes.size(); ++i)
-			difference = std::max(difference, std::abs(std::log(left.Magnitudes[i]) - std::log(right.Magnitudes[i])));
+		for(size_t i = 0; i < left.size(); ++i)
+			difference = std::max(difference, std::abs(std::log(left[i]) - std::log(right[i])));
 		return difference < (distinct ? std::log(1.02) : 1e-12);
+	}
+
+	bool SimilarIntervals(const std::vector<BaseTime>& left, const std::vector<BaseTime>& right, bool distinct) {
+		double difference = 0;
+		for(size_t i = 0; i < left.size(); ++i)
+			difference = std::max(difference, std::abs(std::log(static_cast<double>(left[i].count())) - std::log(static_cast<double>(right[i].count()))));
+		return difference < (distinct ? std::log(1.02) : 1e-12);
+	}
+
+	bool Retain(std::vector<GenerationCandidate>& kept, GenerationCandidate candidate, size_t limit, bool distinct) {
+		auto duplicate = [&](const GenerationCandidate& existing) {
+			return (existing.Shapes == candidate.Shapes && SimilarMagnitudes(existing.Magnitudes, candidate.Magnitudes, distinct)
+				&& SimilarIntervals(existing.PayoutIntervals, candidate.PayoutIntervals, distinct))
+				|| SamePlaythrough(existing.Optimized ? existing.Optimized->Result : existing.Source.Result,
+					candidate.Optimized ? candidate.Optimized->Result : candidate.Source.Result);
+		};
+		if(std::any_of(kept.begin(), kept.end(), [&](auto& existing) { return duplicate(existing) && existing.Fitness.Score >= candidate.Fitness.Score; })) return false;
+		if(kept.size() == limit && candidate.Fitness.Score <= kept.back().Fitness.Score) return false;
+		std::erase_if(kept, duplicate);
+		kept.push_back(std::move(candidate));
+		std::stable_sort(kept.begin(), kept.end(), [](auto& left, auto& right) { return left.Fitness.Score > right.Fitness.Score; });
+		if(kept.size() > limit) kept.pop_back();
+		return true;
 	}
 
 	template<typename TWork>
@@ -90,6 +184,7 @@ namespace {
 	}
 
 	std::expected<GenerationCandidate, std::string> Finalize(Ui::SimulationRun source, std::vector<double> magnitudes,
+		std::vector<std::optional<GenerationShape>> shapes, std::vector<BaseTime> intervals,
 		const FitnessTargets& targets, const GenerationSettings& settings, size_t workers, std::stop_token token) {
 		auto prepared = Ui::PrepareSimulation(source.Economy, source.Inputs);
 		if(!prepared) return std::unexpected(prepared.error());
@@ -116,7 +211,7 @@ namespace {
 		if(source.Options.Goal == GE::SimulationGoal::TimeLimit) effective.OptimizationGain.Weight = 0;
 		auto score = EvaluateFitness(optimized, effective, source.Options.Goal == GE::SimulationGoal::TimeLimit ? nullptr : &source);
 		if(!score) return std::unexpected(score.error());
-		return GenerationCandidate{std::move(magnitudes), std::move(source), std::move(optimized), *score};
+		return GenerationCandidate{std::move(magnitudes), std::move(source), std::move(optimized), *score, std::move(shapes), std::move(intervals)};
 	}
 }
 
@@ -132,10 +227,19 @@ namespace EconomyTool {
 			|| !std::isfinite(settings.SearchSeconds) || settings.SearchSeconds <= 0 || settings.SearchSeconds > 86400
 			|| !std::isfinite(settings.OptimizerSeconds) || settings.OptimizerSeconds <= 0 || settings.OptimizerSeconds > 86400)
 			return std::unexpected("Mutation size must be positive and finite; time budgets must be in (0, 86400] seconds.");
-		if(settings.Strategy != GE::StrategyKind::Greedy && settings.Strategy != GE::StrategyKind::Random && settings.Strategy != GE::StrategyKind::Lookahead)
+		if(settings.Strategy != GE::StrategyKind::Greedy && settings.Strategy != GE::StrategyKind::Random && settings.Strategy != GE::StrategyKind::Lookahead
+			&& settings.Strategy != GE::StrategyKind::Opportunist)
 			return std::unexpected("Unknown screening strategy.");
 		if(settings.LookaheadDepth < 1 || settings.LookaheadDepth > static_cast<int>(GE::MaxLookaheadDepth))
 			return std::unexpected("Lookahead depth must be between 1 and 3.");
+		if(settings.VaryIntervals) {
+			if(!std::isfinite(settings.MinimumIntervalSeconds) || !std::isfinite(settings.MaximumIntervalSeconds)
+				|| settings.MinimumIntervalSeconds < 0.001 || settings.MaximumIntervalSeconds > 86400
+				|| settings.MinimumIntervalSeconds > settings.MaximumIntervalSeconds)
+				return std::unexpected("Payout interval bounds must be finite, ordered, and within [0.001, 86400] seconds.");
+			auto [minimum, maximum] = IntervalBounds(settings);
+			if(minimum > maximum) return std::unexpected("Payout interval bounds must contain a whole millisecond.");
+		}
 		return {};
 	}
 
@@ -146,11 +250,28 @@ namespace EconomyTool {
 		auto screeningTargets = targets;
 		screeningTargets.OptimizationGain.Weight = 0;
 		if(auto valid = ValidateFitnessTargets(screeningTargets); !valid)
-			return std::unexpected("Screening needs a positive wait, streak, or completion weight.");
-		if(auto prepared = Ui::PrepareSimulation(scenario.Economy, scenario.Inputs); !prepared) return std::unexpected(prepared.error());
+			return std::unexpected("Screening needs a positive purchase wait, streak, completion, or final wait weight.");
+		auto prepared = Ui::PrepareSimulation(scenario.Economy, scenario.Inputs);
+		if(!prepared) return std::unexpected(prepared.error());
+		if(settings.Strategy == GE::StrategyKind::Opportunist)
+			if(auto valid = GE::ValidateOpportunist(scenario.Economy, prepared->second); !valid) return std::unexpected(valid.error());
 		size_t dimensions = 0;
 		for(auto& generator : scenario.Economy.Generators) dimensions += generator.Costs.size() + (settings.VaryIncome ? 1u : 0u);
-		if(dimensions == 0) return std::unexpected("The selected economy has no curves to vary.");
+		if(dimensions == 0 && (!settings.VaryIntervals || scenario.Economy.Generators.empty()))
+			return std::unexpected("The selected economy has no curves or payout intervals to vary.");
+		if(settings.VaryIntervals)
+			for(auto& generator : scenario.Economy.Generators)
+				if(generator.TimePerIncome <= ZeroTime) return std::unexpected("Payout interval mutation requires positive base intervals.");
+		if(settings.VaryShapes) {
+			try {
+				for(auto& generator : scenario.Economy.Generators) {
+					if(settings.VaryIncome) ShapeAnchor(generator.Income, true);
+					for(auto& [resource, curve] : generator.Costs) ShapeAnchor(curve, false);
+				}
+			} catch(const std::logic_error& error) {
+				return std::unexpected(std::string("Cannot vary curve shapes; selected expressions must use only x: ") + error.what());
+			}
+		}
 		Deadline deadline(settings.SearchSeconds, token);
 		auto inputs = scenario.Inputs;
 		inputs.Strategy = settings.Strategy;
@@ -176,12 +297,13 @@ namespace EconomyTool {
 			std::string Error;
 			bool Evaluated{false};
 		};
-		auto screen = [&](const std::vector<double>& magnitudes) {
+		auto screen = [&](const std::vector<double>& magnitudes, const std::vector<std::optional<GenerationShape>>& shapes,
+			const std::vector<BaseTime>& intervals) {
 			Screening result;
 			if(deadline.Token().stop_requested()) return result;
 			result.Evaluated = true;
 			try {
-				auto run = Ui::RunSimulation(Apply(scenario.Economy, magnitudes, settings.VaryIncome), inputs, deadline.Token());
+				auto run = Ui::RunSimulation(Apply(scenario.Economy, magnitudes, shapes, intervals, settings.VaryIncome), inputs, deadline.Token());
 				if(!run) { if(!deadline.Token().stop_requested()) result.Error = run.error(); return result; }
 				if(deadline.Token().stop_requested()) return result;
 				auto fitness = EvaluateFitness(*run, screeningTargets);
@@ -196,45 +318,72 @@ namespace EconomyTool {
 			if(!screened.Error.empty()) reject(screened.Error);
 		};
 		std::vector<double> original(dimensions, 1);
-		std::vector<std::vector<double>> parents(static_cast<size_t>(settings.Starts), original);
-		std::vector<double> scores(static_cast<size_t>(settings.Starts), -1);
-		auto baseline = screen(original);
+		std::vector<std::optional<GenerationShape>> originalShapes(settings.VaryShapes ? dimensions : 0);
+		std::vector<BaseTime> originalIntervals;
+		if(settings.VaryIntervals)
+			for(auto& generator : scenario.Economy.Generators) originalIntervals.push_back(generator.TimePerIncome);
+		std::vector<GenerationCandidate> parents;
+		auto baseline = screen(original, originalShapes, originalIntervals);
 		record(baseline);
 		if(baseline.Run) {
-			auto finalized = Finalize(std::move(*baseline.Run), original, targets, settings, output.Workers, deadline.Token());
+			auto finalized = Finalize(std::move(*baseline.Run), original, originalShapes, originalIntervals, targets, settings, output.Workers, deadline.Token());
 			if(finalized) { output.BaselineScore = finalized->Fitness.Score; recordOptimization(*finalized); }
 			else if(!deadline.Token().stop_requested()) reject(finalized.error());
 		}
 		std::mt19937_64 random(settings.Seed);
 		auto step = std::log1p(settings.MutationPercent / 100);
 		std::uniform_real_distribution<double> change(-step, step);
-		std::uniform_int_distribution<size_t> dimension(0, dimensions - 1);
-		struct Proposal { size_t Start; std::vector<double> Magnitudes; Screening Screened; };
+		std::uniform_int_distribution<size_t> dimension(0, std::max(size_t{1}, dimensions) - 1);
+		struct Proposal {
+			std::vector<double> Magnitudes;
+			std::vector<std::optional<GenerationShape>> Shapes;
+			std::vector<BaseTime> PayoutIntervals;
+			Screening Screened;
+		};
 		size_t stalled = 0;
 		for(int pass = 0; pass < settings.MaxPasses && !deadline.Token().stop_requested(); ++pass) {
 			std::vector<Proposal> finalists, batch;
 			auto evaluate = [&] {
-				RunBatch(batch.size(), output.Workers, [&](size_t i) { batch[i].Screened = screen(batch[i].Magnitudes); });
+				RunBatch(batch.size(), output.Workers, [&](size_t i) { batch[i].Screened = screen(batch[i].Magnitudes, batch[i].Shapes, batch[i].PayoutIntervals); });
 				for(auto& proposal : batch) {
 					record(proposal.Screened);
 					if(proposal.Screened.Run) {
-						finalists.push_back(std::move(proposal));
-						std::stable_sort(finalists.begin(), finalists.end(), [](auto& left, auto& right) { return left.Screened.Score > right.Screened.Score; });
-						if(finalists.size() > static_cast<size_t>(settings.Finalists)) finalists.pop_back();
+						auto duplicate = [&](const Proposal& existing) {
+							return (existing.Shapes == proposal.Shapes && SimilarMagnitudes(existing.Magnitudes, proposal.Magnitudes, settings.Distinct)
+								&& SimilarIntervals(existing.PayoutIntervals, proposal.PayoutIntervals, settings.Distinct))
+								|| SamePlaythrough(existing.Screened.Run->Result, proposal.Screened.Run->Result);
+						};
+						if(std::none_of(finalists.begin(), finalists.end(), [&](auto& existing) { return duplicate(existing) && existing.Screened.Score >= proposal.Screened.Score; })) {
+							std::erase_if(finalists, duplicate);
+							finalists.push_back(std::move(proposal));
+							std::stable_sort(finalists.begin(), finalists.end(), [](auto& left, auto& right) { return left.Screened.Score > right.Screened.Score; });
+							if(finalists.size() > static_cast<size_t>(settings.Finalists)) finalists.pop_back();
+						}
 					}
 					report();
 				}
 				batch.clear();
 			};
-			for(size_t start = 0; start < parents.size() && !deadline.Token().stop_requested(); ++start) {
+			for(size_t start = 0; start < static_cast<size_t>(settings.Starts) && !deadline.Token().stop_requested(); ++start) {
 				for(int variant = 0; variant < settings.Variations && !deadline.Token().stop_requested(); ++variant) {
-					auto magnitudes = parents[start];
-					if(pass == 0) for(auto& magnitude : magnitudes) magnitude *= std::exp(change(random) * 3);
-					else magnitudes[dimension(random)] *= std::exp(change(random));
+					auto magnitudes = start < parents.size() ? parents[start].Magnitudes : original;
+					auto shapes = start < parents.size() ? parents[start].Shapes : originalShapes;
+					auto intervals = start < parents.size() ? parents[start].PayoutIntervals : originalIntervals;
+					if(start >= parents.size()) {
+						for(auto& magnitude : magnitudes) magnitude *= std::exp(change(random) * 3);
+						for(auto& shape : shapes) shape = MutateShape(shape, random, change(random));
+						for(auto& interval : intervals) interval = MutateInterval(interval, change(random) * 3, settings);
+					} else if(settings.VaryIntervals && (dimensions == 0 || std::bernoulli_distribution(0.5)(random))) {
+						auto index = std::uniform_int_distribution<size_t>(0, intervals.size() - 1)(random);
+						intervals[index] = MutateInterval(intervals[index], change(random), settings);
+					} else if(settings.VaryShapes && std::bernoulli_distribution(0.5)(random)) {
+						auto index = dimension(random);
+						shapes[index] = MutateShape(shapes[index], random, change(random));
+					} else magnitudes[dimension(random)] *= std::exp(change(random));
 					if(std::any_of(magnitudes.begin(), magnitudes.end(), [](double value) { return !std::isfinite(value) || value <= 0; })) {
 						reject("Curve magnitude overflow or underflow."); continue;
 					}
-					batch.push_back({start, std::move(magnitudes), {}});
+					batch.push_back({std::move(magnitudes), std::move(shapes), std::move(intervals), {}});
 					if(batch.size() == output.Workers) evaluate();
 				}
 			}
@@ -245,27 +394,17 @@ namespace EconomyTool {
 			RunBatch(finalists.size(), output.Workers, [&](size_t i) {
 				if(deadline.Token().stop_requested()) return;
 				auto& proposal = finalists[i];
-				results[i] = Finalize(std::move(*proposal.Screened.Run), std::move(proposal.Magnitudes), targets, settings, optimizerWorkers, deadline.Token());
+				results[i] = Finalize(std::move(*proposal.Screened.Run), std::move(proposal.Magnitudes), std::move(proposal.Shapes),
+					std::move(proposal.PayoutIntervals), targets, settings, optimizerWorkers, deadline.Token());
 			});
 			bool improved = false;
 			for(size_t i = 0; i < finalists.size(); ++i) {
 				if(!results[i]) continue;
-				auto& proposal = finalists[i];
 				auto& candidate = *results[i];
 				if(!candidate) { if(!deadline.Token().stop_requested()) reject(candidate.error()); continue; }
 				recordOptimization(*candidate);
-				if(candidate->Fitness.Score > scores[proposal.Start]) {
-					scores[proposal.Start] = candidate->Fitness.Score;
-					parents[proposal.Start] = candidate->Magnitudes;
-					improved = true;
-				}
-				auto& kept = output.Candidates;
-				auto duplicate = std::find_if(kept.begin(), kept.end(), [&](auto& existing) { return Similar(existing, *candidate, settings.Distinct); });
-				if(duplicate != kept.end() && duplicate->Fitness.Score >= candidate->Fitness.Score) continue;
-				std::erase_if(kept, [&](auto& existing) { return Similar(existing, *candidate, settings.Distinct); });
-				kept.push_back(std::move(*candidate));
-				std::stable_sort(kept.begin(), kept.end(), [](auto& left, auto& right) { return left.Fitness.Score > right.Fitness.Score; });
-				if(kept.size() > static_cast<size_t>(settings.Keep)) kept.pop_back();
+				improved |= Retain(parents, *candidate, static_cast<size_t>(settings.Starts), settings.Distinct);
+				Retain(output.Candidates, std::move(*candidate), static_cast<size_t>(settings.Keep), settings.Distinct);
 			}
 			++output.Passes;
 			stalled = improved ? 0 : stalled + 1;

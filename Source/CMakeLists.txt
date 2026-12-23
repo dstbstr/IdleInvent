@@ -61,7 +61,6 @@ if ("${CMAKE_CXX_COMPILER_ID}" STREQUAL "GNU" OR
 elseif ("${CMAKE_CXX_COMPILER_ID}" STREQUAL "MSVC")
     set(warnings "/W4 /WX /EHsc")
     list(APPEND compiler_definitions MSVC)
-    add_compile_options($<$<CXX_COMPILER_ID:MSVC>:/std:c++latest>)
 endif()
 if (NOT CONFIGURED_ONCE)
     set(CMAKE_CXX_FLAGS "${warnings}"

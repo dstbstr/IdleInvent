@@ -127,6 +127,69 @@ namespace {
 		EXPECT_DOUBLE_EQ(rates->at("food"), 5);
 	}
 
+	TEST(ManualSessionTest, PurchaseIncomeGainUsesMarginalProductionAndDoesNotMutateSession) {
+		auto economy = Farm();
+		economy.Generators[0].Income.SetExpression("3.25 * x ^ 2");
+		economy.Generators[0].TimePerIncome = OneSecond * 2;
+		auto session = ManualSession::Create(economy, Start(), Options());
+		ASSERT_TRUE(session) << session.error();
+		auto gain = session->PurchaseIncomeGain(0);
+		ASSERT_TRUE(gain) << gain.error();
+		EXPECT_DOUBLE_EQ(gain->at("food"), 4.875);
+		EXPECT_EQ(session->State().Generators[0].Count, 1u);
+		EXPECT_EQ(session->State().Resources.GetBalance("food"), 0);
+		EXPECT_EQ(session->Elapsed(), ZeroTime);
+		EXPECT_TRUE(session->Actions().empty());
+		EXPECT_FALSE(session->Stop());
+		EXPECT_FALSE(session->PurchaseIncomeGain(1));
+		ASSERT_TRUE(session->Advance(OneSecond * 2));
+		ASSERT_EQ(session->Purchase(0), true);
+		gain = session->PurchaseIncomeGain(0);
+		ASSERT_TRUE(gain) << gain.error();
+		EXPECT_DOUBLE_EQ(gain->at("food"), 8.125);
+	}
+
+	TEST(ManualSessionTest, PurchaseIncomeGainIncludesIntervalsThresholdsAndCrossResourceEffects) {
+		GE::Economy economy{.Generators = {
+			{.Name = "Farm", .OutputResource = "food", .Income = GE::Curve{"x"}, .TimePerIncome = OneSecond * 4,
+				.PayoutIntervalMultiplier = GE::Curve{"1 / x"}, .Thresholds = {{.Index = 2, .IncomeMultiplier = 3, .SpeedMultiplier = 2}}},
+			{.Name = "Mill", .OutputResource = "flour", .Income = GE::Curve{"Farm_Count * x"}, .TimePerIncome = OneSecond},
+			{.Name = "Mine", .OutputResource = "stone", .Income = GE::Curve{"3.25 * x"}, .TimePerIncome = OneSecond * 2}
+		}};
+		economy.Generators[0].Income.Thresholds = {{2, 2}};
+		economy.Generators[1].PayoutIntervalMultiplier.SetExpression("Farm_Count");
+		GE::SimulationState start{.Generators = {{1, ZeroTime}, {1, ZeroTime}, {0, ZeroTime}}};
+		auto session = ManualSession::Create(economy, start, Options());
+		ASSERT_TRUE(session) << session.error();
+		auto gain = session->PurchaseIncomeGain(0);
+		ASSERT_TRUE(gain) << gain.error();
+		EXPECT_DOUBLE_EQ(gain->at("food"), 11.75);
+		EXPECT_DOUBLE_EQ(gain->at("flour"), 0);
+		EXPECT_DOUBLE_EQ(gain->at("stone"), 0);
+		gain = session->PurchaseIncomeGain(2);
+		ASSERT_TRUE(gain) << gain.error();
+		EXPECT_DOUBLE_EQ(gain->at("stone"), 1.625);
+		economy.Generators[1].PayoutIntervalMultiplier.SetExpression("1");
+		economy.Generators[1].Income.SetExpression("x / Farm_Count");
+		session = ManualSession::Create(economy, start, Options());
+		ASSERT_TRUE(session) << session.error();
+		gain = session->PurchaseIncomeGain(0);
+		ASSERT_TRUE(gain) << gain.error();
+		EXPECT_DOUBLE_EQ(gain->at("flour"), -0.5);
+	}
+
+	TEST(ManualSessionTest, PurchaseIncomeGainReportsInvalidHypotheticalProduction) {
+		auto economy = Farm();
+		economy.Generators[0].Income.SetExpression("x / (2 - x)");
+		auto session = ManualSession::Create(economy, Start(), Options());
+		ASSERT_TRUE(session) << session.error();
+		auto gain = session->PurchaseIncomeGain(0);
+		ASSERT_FALSE(gain);
+		EXPECT_NE(gain.error().find("Division by zero"), std::string::npos);
+		EXPECT_EQ(session->State().Generators[0].Count, 1u);
+		EXPECT_TRUE(session->IncomeRates());
+	}
+
 	TEST(ManualSessionTest, InitialStatePayoutsAndPurchases) {
 		auto session = ManualSession::Create(Farm(), Start(), Options());
 		ASSERT_TRUE(session) << session.error();

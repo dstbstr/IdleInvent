@@ -41,7 +41,7 @@ namespace GE {
 		virtual std::expected<std::optional<size_t>, std::string> Choose(const EventStrategyContext& context, std::span<const PurchaseCandidate> candidates) = 0;
 	};
 
-	enum class StrategyKind { Greedy, Random, Lookahead };
+	enum class StrategyKind { Greedy, Random, Lookahead, Opportunist };
 	inline constexpr size_t MaxLookaheadDepth = 3;
 
 	struct ResourceSample {
@@ -115,6 +115,8 @@ namespace GE {
 	// and payout instants. Payouts at the time limit count, but purchases do not.
 	// Cancelled runs have no partial results.
 	std::expected<EventSimulationResult, std::string> RunEventSimulation(const Economy& economy, SimulationState start, const SimulationOptions& options, SimulationStrategy& strategy, std::stop_token stopToken = {});
+	// Opportunist estimates wait plus marginal-income payback for one-resource balance goals.
+	std::expected<void, std::string> ValidateOpportunist(const Economy& economy, const SimulationOptions& options);
 	// Lookahead compares stopping with up to lookaheadDepth purchases. Time-limit
 	// scores sum tracked income rates; resource goals prefer earlier completion,
 	// then the sum of target-normalized progress (each capped at one). Zero targets

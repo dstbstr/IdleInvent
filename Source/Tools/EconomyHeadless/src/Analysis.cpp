@@ -16,7 +16,7 @@ namespace {
 	using namespace EconomyTool;
 
 	constexpr std::array Families{"constant", "logarithmic", "fractional_power", "linear", "polynomial", "exponential"};
-	constexpr std::array Metrics{"purchase_wait", "streak_length", "completion_time", "optimization_gain"};
+	constexpr std::array Metrics{"purchase_wait", "streak_length", "completion_time", "optimization_gain", "final_wait"};
 
 	const Json& Object(const Json& params, const char* key) {
 		auto& value = params.at(key);
@@ -83,6 +83,7 @@ namespace {
 		result.Base = Number(value, "base", result.Base);
 		result.Power = Number(value, "power", result.Power);
 		result.Shift = Number(value, "shift", result.Shift);
+		if(value.contains("expression")) result.Expression = Text(value, "expression");
 		return result;
 	}
 
@@ -95,22 +96,31 @@ namespace {
 
 	Json Describe(const FitnessTargets& targets) {
 		Json result = Json::object();
-		std::array settings{targets.PurchaseWait, targets.StreakLength, targets.CompletionTime, targets.OptimizationGain};
+		std::array settings{targets.PurchaseWait, targets.StreakLength, targets.CompletionTime, targets.OptimizationGain, targets.FinalWait};
 		for(size_t i = 0; i < settings.size(); ++i) {
 			auto& target = settings[i];
 			result[Metrics[i]] = {{"minimum", target.Minimum}, {"maximum", target.Maximum}, {"weight", target.Weight}, {"penalty_distance", target.PenaltyDistance}};
+			if(target.Curve) result[Metrics[i]]["curve"] = *target.Curve;
 		}
+		result["final_wait"]["unit"] = targets.FinalWaitUnits == FinalWaitUnit::Seconds ? "seconds" : "completion_percent";
 		return result;
 	}
 
 	FitnessTargets Targets(const Json& value) {
 		FitnessTargets result;
-		std::array settings{&result.PurchaseWait, &result.StreakLength, &result.CompletionTime, &result.OptimizationGain};
+		std::array settings{&result.PurchaseWait, &result.StreakLength, &result.CompletionTime, &result.OptimizationGain, &result.FinalWait};
 		for(size_t i = 0; i < settings.size(); ++i) {
+			if(i == 4 && !value.contains(Metrics[i])) continue;
 			auto& target = Object(value, Metrics[i]);
 			for(auto key : {"minimum", "maximum", "weight", "penalty_distance"})
 				if(!target.contains(key)) throw std::invalid_argument(std::string("Missing metric field: ") + key);
 			*settings[i] = {Number(target, "minimum", 0), Number(target, "maximum", 0), Number(target, "weight", 0), Number(target, "penalty_distance", 0)};
+			if(target.contains("curve")) settings[i]->Curve = Text(target, "curve");
+		}
+		if(value.contains("final_wait") && Object(value, "final_wait").contains("unit")) {
+			auto unit = Text(Object(value, "final_wait"), "unit");
+			if(unit == "completion_percent") result.FinalWaitUnits = FinalWaitUnit::CompletionPercent;
+			else if(unit != "seconds") throw std::invalid_argument("Unknown final wait unit: " + unit);
 		}
 		auto valid = ValidateFitnessTargets(result);
 		if(!valid) throw std::invalid_argument(valid.error());
@@ -189,6 +199,7 @@ namespace {
 				{"maximum", i < 2 ? optional(metric.Maximum) : Json(nullptr)}, {"penalty", optional(metric.Penalty)},
 				{"weight_fraction", metric.WeightFraction}, {"contribution", metric.Contribution}};
 		}
+		metrics["final_wait"]["unit"] = targets.FinalWaitUnits == FinalWaitUnit::Seconds ? "seconds" : "completion_percent";
 		auto goal = runs[index].Options.Goal;
 		return {{"score", scored->Score}, {"metrics", std::move(metrics)}, {"purchase_count", scored->Purchases},
 			{"objective_type", goal == GE::SimulationGoal::TimeLimit ? "time_limit" : goal == GE::SimulationGoal::ResourceBalance ? "resource_balance" : "resource_income"},
@@ -202,7 +213,8 @@ namespace {
 			if(strategy == "greedy") inputs.Strategy = GE::StrategyKind::Greedy;
 			else if(strategy == "lookahead") inputs.Strategy = GE::StrategyKind::Lookahead;
 			else if(strategy == "random") inputs.Strategy = GE::StrategyKind::Random;
-			else throw std::invalid_argument("Strategy must be greedy, lookahead, or random.");
+			else if(strategy == "opportunist") inputs.Strategy = GE::StrategyKind::Opportunist;
+			else throw std::invalid_argument("Strategy must be greedy, lookahead, random, or opportunist.");
 		}
 		if(params.contains("seed")) inputs.Seed = Unsigned(params, "seed");
 		inputs.LookaheadDepth = Integer(params, "lookahead_depth", inputs.LookaheadDepth);
@@ -298,13 +310,16 @@ namespace {
 			settings.SearchSeconds = Number(value, "search_seconds", settings.SearchSeconds);
 			settings.OptimizerSeconds = Number(value, "optimizer_seconds", settings.OptimizerSeconds);
 			settings.Workers = Integer(value, "workers", settings.Workers);
+			settings.MinimumIntervalSeconds = Number(value, "minimum_interval_seconds", settings.MinimumIntervalSeconds);
+			settings.MaximumIntervalSeconds = Number(value, "maximum_interval_seconds", settings.MaximumIntervalSeconds);
 			if(value.contains("optimizer")) {
 				auto optimizer = Text(value, "optimizer");
 				if(optimizer == "hill_climb") settings.OptimizerMode = GE::HillClimbMode::BestNeighbor;
 				else if(optimizer == "forward_pass") settings.OptimizerMode = GE::HillClimbMode::ForwardPass;
 				else throw std::invalid_argument("Optimizer must be hill_climb or forward_pass.");
 			}
-			for(auto [key, target] : {std::pair{"vary_income", &settings.VaryIncome}, {"distinct", &settings.Distinct}}) {
+			for(auto [key, target] : {std::pair{"vary_income", &settings.VaryIncome}, {"vary_shapes", &settings.VaryShapes},
+				{"vary_intervals", &settings.VaryIntervals}, {"distinct", &settings.Distinct}}) {
 				if(!value.contains(key)) continue;
 				if(!value.at(key).is_boolean()) throw std::invalid_argument(std::string("Expected boolean: ") + key);
 				*target = value.at(key).get<bool>();
@@ -324,9 +339,15 @@ namespace {
 			try { SaveGenerationCandidate(root, economyId, scenario.Name, candidate, saved); }
 			catch(const std::exception& failure) { error = failure.what(); }
 			auto id = [](std::optional<size_t> value) { return value ? Json(*value) : Json(nullptr); };
+			Json shapes = Json::array();
+			for(auto& shape : candidate.Shapes)
+				shapes.push_back(shape ? Json{{"family", Families.at(static_cast<size_t>(shape->Family))}, {"parameter", shape->Parameter}} : Json(nullptr));
+			Json intervals = Json::array();
+			for(auto interval : candidate.PayoutIntervals) intervals.push_back(std::chrono::duration<double>(interval).count());
 			candidates.push_back({{"economy_id", id(saved.EconomyId)}, {"variation_id", id(saved.VariationId)}, {"scenario_id", id(saved.ScenarioId)},
 				{"source_run_id", id(saved.SourceRunId)}, {"optimized_run_id", id(saved.OptimizedRunId)},
-				{"score", candidate.Fitness.Score}, {"magnitudes", candidate.Magnitudes}, {"save_error", error}});
+				{"score", candidate.Fitness.Score}, {"magnitudes", candidate.Magnitudes}, {"shapes", std::move(shapes)},
+				{"payout_intervals_seconds", std::move(intervals)}, {"save_error", error}});
 		}
 		return {{"stop", generated->Stop}, {"passes", generated->Passes}, {"evaluated", generated->Evaluated}, {"workers", generated->Workers},
 			{"optimizer_evaluations", generated->OptimizerEvaluations}, {"optimizer_completed_passes", generated->OptimizerCompletedPasses},

@@ -16,8 +16,10 @@ namespace EconomyTool::Ui {
 		const std::vector<size_t>& Actions() const { return m_Actions; }
 		std::expected<std::map<std::string, double>, std::string> Costs(size_t generatorIndex) const;
 		std::expected<std::map<std::string, double>, std::string> IncomeRates() const;
+		std::expected<std::map<std::string, double>, std::string> PurchaseIncomeGain(size_t generatorIndex) const;
 
 	private:
+		std::expected<std::map<std::string, double>, std::string> IncomeRates(std::optional<size_t> purchase) const;
 		ManualSession(GE::Economy economy, GE::SimulationState start, GE::SimulationOptions options);
 		GE::Economy m_Economy;
 		GE::SimulationState m_State;

@@ -14,18 +14,24 @@ namespace EconomyTool {
 		double Maximum;
 		double Weight;
 		double PenaltyDistance;
+		std::optional<std::string> Curve{};
 		bool operator==(const FitnessTarget&) const = default;
 	};
+
+	enum class FinalWaitUnit { Seconds, CompletionPercent };
 
 	struct FitnessTargets {
 		FitnessTarget PurchaseWait{0.5, 10, 2, 10};
 		FitnessTarget StreakLength{1, 5, 1, 5};
 		FitnessTarget CompletionTime{300, 1800, 1, 1800};
 		FitnessTarget OptimizationGain{0, 100, 0, 100};
+		FitnessTarget FinalWait{30, 30, 0, 30};
+		FinalWaitUnit FinalWaitUnits{FinalWaitUnit::Seconds};
 		bool operator==(const FitnessTargets&) const = default;
 	};
 
 	std::expected<void, std::string> ValidateFitnessTargets(const FitnessTargets& targets);
+	std::expected<double, std::string> EvaluateFitnessCurve(const GE::Curve& curve, size_t purchase);
 
 	struct FitnessMeasurement {
 		std::optional<double> Value;
@@ -38,7 +44,7 @@ namespace EconomyTool {
 
 	struct FitnessProfile {
 		double Score;
-		std::array<FitnessMeasurement, 4> Measurements;
+		std::array<FitnessMeasurement, 5> Measurements;
 		size_t Purchases;
 		double LongestWait;
 		size_t LongestStreak;

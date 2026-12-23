@@ -19,18 +19,29 @@ namespace {
 
 	json Encode(const EconomyTool::FitnessTargets& targets) {
 		json result = json::array();
-		for(auto target : {targets.PurchaseWait, targets.StreakLength, targets.CompletionTime, targets.OptimizationGain})
-			result.push_back({{"minimum", target.Minimum}, {"maximum", target.Maximum}, {"weight", target.Weight}, {"penaltyDistance", target.PenaltyDistance}});
+		for(auto& target : {targets.PurchaseWait, targets.StreakLength, targets.CompletionTime, targets.OptimizationGain, targets.FinalWait}) {
+			json value{{"minimum", target.Minimum}, {"maximum", target.Maximum}, {"weight", target.Weight}, {"penaltyDistance", target.PenaltyDistance}};
+			if(target.Curve) value["curve"] = *target.Curve;
+			result.push_back(std::move(value));
+		}
+		result.back()["unit"] = targets.FinalWaitUnits == EconomyTool::FinalWaitUnit::Seconds ? "seconds" : "completion_percent";
 		return result;
 	}
 
 	EconomyTool::FitnessTargets Decode(const json& values) {
-		if(!values.is_array() || values.size() != 4) throw std::invalid_argument("Invalid fitness profile metrics.");
+		if(!values.is_array() || (values.size() != 4 && values.size() != 5)) throw std::invalid_argument("Invalid fitness profile metrics.");
 		EconomyTool::FitnessTargets targets;
 		size_t i = 0;
-		for(auto* target : {&targets.PurchaseWait, &targets.StreakLength, &targets.CompletionTime, &targets.OptimizationGain}) {
+		for(auto* target : {&targets.PurchaseWait, &targets.StreakLength, &targets.CompletionTime, &targets.OptimizationGain, &targets.FinalWait}) {
+			if(i == values.size()) break;
 			auto& value = values.at(i++);
 			*target = {value.at("minimum").get<double>(), value.at("maximum").get<double>(), value.at("weight").get<double>(), value.at("penaltyDistance").get<double>()};
+			if(value.contains("curve")) target->Curve = value.at("curve").get<std::string>();
+		}
+		if(values.size() == 5) {
+			auto unit = values.back().value("unit", std::string{"seconds"});
+			if(unit == "completion_percent") targets.FinalWaitUnits = EconomyTool::FinalWaitUnit::CompletionPercent;
+			else if(unit != "seconds") throw std::invalid_argument("Unknown final wait unit: " + unit);
 		}
 		return targets;
 	}
