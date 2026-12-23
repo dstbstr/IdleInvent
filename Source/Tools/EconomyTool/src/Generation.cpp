@@ -8,6 +8,8 @@
 #include <condition_variable>
 #include <limits>
 #include <random>
+#include <ranges>
+#include <span>
 #include <stdexcept>
 
 namespace {
@@ -68,27 +70,52 @@ namespace {
 		curve.SetExpression(generated->GetExpression());
 	}
 
-	std::optional<GenerationShape> MutateShape(std::optional<GenerationShape> shape, std::mt19937_64& random, double change) {
-		if(!shape || std::bernoulli_distribution(0.5)(random)
-			|| shape->Family == GrowthFamily::Linear || shape->Family == GrowthFamily::Logarithmic) {
-			auto family = std::uniform_int_distribution<int>(0, 5)(random);
-			if(family == 0) return std::nullopt;
-			shape = GenerationShape{static_cast<GrowthFamily>(family)};
-			switch(shape->Family) {
-			case GrowthFamily::FractionalPower: shape->Parameter = std::uniform_real_distribution<double>(0.25, 0.95)(random); break;
-			case GrowthFamily::Polynomial: shape->Parameter = std::uniform_int_distribution<int>(2, 4)(random); break;
-			case GrowthFamily::Exponential: shape->Parameter = std::uniform_real_distribution<double>(1.01, 1.3)(random); break;
-			default: break;
-			}
-		} else {
-			switch(shape->Family) {
-			case GrowthFamily::FractionalPower: shape->Parameter = std::clamp(shape->Parameter * std::exp(change), 0.25, 0.95); break;
-			case GrowthFamily::Polynomial: shape->Parameter = std::uniform_int_distribution<int>(2, 4)(random); break;
-			case GrowthFamily::Exponential: shape->Parameter = 1 + std::clamp((shape->Parameter - 1) * std::exp(change), 0.01, 0.3); break;
-			default: break;
-			}
+	GrowthFamily SampleFamily(std::mt19937_64& random, bool allowOriginal) {
+		return static_cast<GrowthFamily>(std::uniform_int_distribution<int>(
+			static_cast<int>(allowOriginal ? GrowthFamily::Constant : GrowthFamily::Logarithmic),
+			static_cast<int>(GrowthFamily::Exponential))(random));
+	}
+
+	GenerationShape SampleShape(GrowthFamily family, std::mt19937_64& random) {
+		switch(family) {
+		case GrowthFamily::FractionalPower: return {family, std::uniform_real_distribution<double>(0.25, 0.95)(random)};
+		case GrowthFamily::Polynomial: return {family, static_cast<double>(std::uniform_int_distribution<int>(2, 4)(random))};
+		case GrowthFamily::Exponential: return {family, std::uniform_real_distribution<double>(1.01, 1.3)(random)};
+		default: return {family};
 		}
-		return shape;
+	}
+
+	bool ResampleFamily(const std::optional<GenerationShape>& shape, std::mt19937_64& random) {
+		return !shape || std::bernoulli_distribution(0.5)(random)
+			|| shape->Family == GrowthFamily::Linear || shape->Family == GrowthFamily::Logarithmic;
+	}
+
+	void MutateShapeParameter(GenerationShape& shape, std::mt19937_64& random, double change) {
+		switch(shape.Family) {
+		case GrowthFamily::FractionalPower: shape.Parameter = std::clamp(shape.Parameter * std::exp(change), 0.25, 0.95); break;
+		case GrowthFamily::Polynomial: shape = SampleShape(shape.Family, random); break;
+		case GrowthFamily::Exponential: shape.Parameter = 1 + std::clamp((shape.Parameter - 1) * std::exp(change), 0.01, 0.3); break;
+		default: break;
+		}
+	}
+
+	void ResampleSharedShapes(std::vector<std::optional<GenerationShape>>& shapes, std::span<const size_t> group, std::mt19937_64& random) {
+		if(group.empty()) return;
+		auto family = SampleFamily(random, false);
+		for(auto index : group) shapes[index] = SampleShape(family, random);
+	}
+
+	void MutateShape(std::vector<std::optional<GenerationShape>>& shapes, size_t index, std::span<const size_t> group,
+		std::mt19937_64& random, double change) {
+		auto& shape = shapes[index];
+		if(!ResampleFamily(shape, random)) {
+			MutateShapeParameter(*shape, random, change);
+		} else if(!group.empty()) {
+			ResampleSharedShapes(shapes, group, random);
+		} else {
+			auto family = SampleFamily(random, true);
+			shape = family == GrowthFamily::Constant ? std::nullopt : std::optional{SampleShape(family, random)};
+		}
 	}
 
 	std::pair<double, double> IntervalBounds(const GenerationSettings& settings) {
@@ -118,6 +145,164 @@ namespace {
 		}
 		return economy;
 	}
+
+	std::optional<GrowthFamily> ClassifyFamily(const GE::Curve& curve) {
+		using enum GrowthFamily;
+		using enum Math::ExpressionTokenType;
+		struct Term {
+			GrowthFamily Family;
+			size_t Start;
+			double Value{};
+		};
+		auto tokens = Math::ToPostfix(Math::Normalize(Math::Tokenize(curve.GetExpression())));
+		std::vector<Term> stack;
+		auto pop = [&] {
+			auto term = stack.back();
+			stack.pop_back();
+			return term;
+		};
+		for(size_t i = 0; i < tokens.size(); ++i) {
+			auto& token = tokens[i];
+			if(token.Type == Number) stack.push_back({Constant, i, Math::Eval(std::span(tokens).subspan(i, 1))});
+			else if(token.Type == Variable && token.Text == "x") stack.push_back({Linear, i});
+			else if((token.Type == UnaryOperator || token.Type == Function) && !stack.empty()) {
+				auto term = pop();
+				if(term.Family == Constant) term.Value = Math::Eval(std::span(tokens).subspan(term.Start, i - term.Start + 1));
+				else if(token.Type == Function && term.Family == Linear && token.Text == "log") term.Family = Logarithmic;
+				else if(token.Type == Function && term.Family == Linear && token.Text == "sqrt") term.Family = FractionalPower;
+				else if(token.Type != UnaryOperator || token.Text != "+") return std::nullopt;
+				stack.push_back(term);
+			} else if(token.Type == BinaryOperator && stack.size() >= 2) {
+				auto right = pop();
+				auto left = pop();
+				if(left.Family == Constant && right.Family == Constant) {
+					left.Value = Math::Eval(std::span(tokens).subspan(left.Start, i - left.Start + 1));
+				} else if((token.Text == "+" || token.Text == "*") && left.Family == Constant && right.Family != Constant) {
+					if(token.Text == "*" && left.Value <= 0) return std::nullopt;
+					left.Family = right.Family;
+				} else if(right.Family == Constant && (token.Text == "+" || token.Text == "-"
+					|| ((token.Text == "*" || token.Text == "/") && right.Value > 0))) {
+					// Scaling and offsets do not change the family.
+				} else if(token.Text == "^" && left.Family == Linear && right.Family == Constant && right.Value > 0) {
+					left.Family = right.Value < 1 ? FractionalPower : right.Value == 1 ? Linear : Polynomial;
+				} else if(token.Text == "^" && left.Family == Constant && left.Value > 1 && right.Family == Linear) {
+					left.Family = Exponential;
+				} else return std::nullopt;
+				stack.push_back(left);
+			} else return std::nullopt;
+		}
+		return stack.size() == 1 ? std::optional{stack.back().Family} : std::nullopt;
+	}
+
+	class FamilyOrder {
+	public:
+		explicit FamilyOrder(const GE::Economy& economy, bool varyIncome) : m_Economy(economy), m_VaryIncome(varyIncome) {
+			auto classify = [](const GE::Curve& curve) {
+				try { return ClassifyFamily(curve); }
+				catch(const std::logic_error&) { return std::optional<GrowthFamily>{}; }
+			};
+			for(auto& generator : economy.Generators) {
+				m_Original.push_back(generator.Costs.empty() ? std::nullopt : classify(generator.Income));
+				for(auto& [resource, curve] : generator.Costs) m_Original.push_back(classify(curve));
+			}
+		}
+
+		std::string Rejection(std::span<const std::optional<GenerationShape>> shapes) const {
+			size_t original = 0, selected = 0;
+			auto family = [&](bool varied) {
+				auto retained = m_Original[original++];
+				if(!varied || shapes.empty()) return retained;
+				auto& shape = shapes[selected++];
+				return shape ? std::optional{shape->Family} : retained;
+			};
+			for(auto& generator : m_Economy.Generators) {
+				auto income = family(m_VaryIncome);
+				if(!generator.Costs.empty() && !income)
+					return "Cannot identify the income growth family for " + generator.Name + ".";
+				for(auto& [resource, curve] : generator.Costs) {
+					auto cost = family(true);
+					if(!cost) return "Cannot identify the " + resource + " cost growth family for " + generator.Name + ".";
+					if(*cost <= *income)
+						return "Growth family order: " + generator.Name + " " + resource + " cost must grow faster than its income.";
+				}
+			}
+			return {};
+		}
+	private:
+		const GE::Economy& m_Economy;
+		bool m_VaryIncome;
+		std::vector<std::optional<GrowthFamily>> m_Original;
+	};
+
+	class TierOrder {
+	public:
+		explicit TierOrder(const GE::Economy& economy) {
+			auto& generators = economy.Generators;
+			std::vector<bool> compared(generators.size());
+			for(size_t later = 0; later < generators.size(); ++later) {
+				auto& tier = generators[later];
+				for(size_t earlier = later; earlier > 0;) {
+					auto& previous = generators[--earlier];
+					if(previous.OutputResource != tier.OutputResource
+						|| !std::ranges::equal(previous.Costs | std::views::keys, tier.Costs | std::views::keys)) continue;
+					m_Pairs.emplace_back(earlier, later);
+					compared[earlier] = compared[later] = true;
+					break;
+				}
+			}
+			if(m_Pairs.empty()) return;
+			m_Counts = {0, 1, 4, 9, 24, 49, 99};
+			auto addThresholds = [&](const auto& thresholds) {
+				for(auto& threshold : thresholds) {
+					if(threshold.Index <= 0) continue;
+					auto count = static_cast<size_t>(threshold.Index);
+					m_Counts.push_back(count - 1);
+					m_Counts.push_back(count);
+				}
+			};
+			for(size_t i = 0; i < generators.size(); ++i) {
+				auto& generator = generators[i];
+				m_CountKeys.push_back(generator.Name + "_Count");
+				if(!compared[i]) continue;
+				m_Compared.push_back(i);
+				addThresholds(generator.Income.Thresholds);
+				addThresholds(generator.PayoutIntervalMultiplier.Thresholds);
+				addThresholds(generator.Thresholds);
+			}
+			std::ranges::sort(m_Counts);
+			m_Counts.erase(std::ranges::unique(m_Counts).begin(), m_Counts.end());
+		}
+
+		std::string Rejection(const GE::Economy& economy) const {
+			if(m_Pairs.empty()) return {};
+			Math::VarMap vars{{"x", 0}};
+			for(auto& key : m_CountKeys) vars.emplace(key, 0);
+			std::vector<double> gains(economy.Generators.size());
+			for(auto count : m_Counts) {
+				auto owned = static_cast<double>(count);
+				for(auto& [key, value] : vars) value = owned;
+				for(auto i : m_Compared) {
+					auto& generator = economy.Generators[i];
+					auto& namedCount = vars.at(m_CountKeys[i]);
+					auto before = count == 0 ? 0.0 : generator.GetIncomePerSecond(vars);
+					vars.at("x") = namedCount = owned + 1;
+					auto after = generator.GetIncomePerSecond(vars);
+					vars.at("x") = namedCount = owned;
+					gains[i] = after - before;
+				}
+				for(auto [earlier, later] : m_Pairs) {
+					if(std::isfinite(gains[earlier]) && std::isfinite(gains[later]) && gains[later] > gains[earlier]) continue;
+					return "Tier order: buying " + economy.Generators[later].Name + " must add more income/sec than buying "
+						+ economy.Generators[earlier].Name + " at " + std::to_string(count) + " owned.";
+				}
+			}
+			return {};
+		}
+	private:
+		std::vector<std::pair<size_t, size_t>> m_Pairs;
+		std::vector<size_t> m_Counts, m_Compared;
+		std::vector<std::string> m_CountKeys;
+	};
 
 	bool SamePlaythrough(const GE::EventSimulationResult& left, const GE::EventSimulationResult& right) {
 		if(left.Stop != right.Stop || left.Elapsed != right.Elapsed || left.Actions.size() != right.Actions.size()) return false;
@@ -256,7 +441,19 @@ namespace EconomyTool {
 		if(settings.Strategy == GE::StrategyKind::Opportunist)
 			if(auto valid = GE::ValidateOpportunist(scenario.Economy, prepared->second); !valid) return std::unexpected(valid.error());
 		size_t dimensions = 0;
-		for(auto& generator : scenario.Economy.Generators) dimensions += generator.Costs.size() + (settings.VaryIncome ? 1u : 0u);
+		std::vector<size_t> sharedIncome, sharedCosts;
+		for(auto& generator : scenario.Economy.Generators) {
+			if(settings.VaryIncome) {
+				if(settings.VaryShapes && settings.ShareIncomeFamily) sharedIncome.push_back(dimensions);
+				++dimensions;
+			}
+			if(settings.VaryShapes && settings.ShareCostFamily)
+				for(size_t i = 0; i < generator.Costs.size(); ++i) sharedCosts.push_back(dimensions + i);
+			dimensions += generator.Costs.size();
+		}
+		std::vector<std::span<const size_t>> shapeGroups(settings.VaryShapes ? dimensions : 0);
+		for(auto index : sharedIncome) shapeGroups[index] = sharedIncome;
+		for(auto index : sharedCosts) shapeGroups[index] = sharedCosts;
 		if(dimensions == 0 && (!settings.VaryIntervals || scenario.Economy.Generators.empty()))
 			return std::unexpected("The selected economy has no curves or payout intervals to vary.");
 		if(settings.VaryIntervals)
@@ -272,6 +469,8 @@ namespace EconomyTool {
 				return std::unexpected(std::string("Cannot vary curve shapes; selected expressions must use only x: ") + error.what());
 			}
 		}
+		FamilyOrder familyOrder(scenario.Economy, settings.VaryIncome);
+		TierOrder tierOrder(scenario.Economy);
 		Deadline deadline(settings.SearchSeconds, token);
 		auto inputs = scenario.Inputs;
 		inputs.Strategy = settings.Strategy;
@@ -298,12 +497,21 @@ namespace EconomyTool {
 			bool Evaluated{false};
 		};
 		auto screen = [&](const std::vector<double>& magnitudes, const std::vector<std::optional<GenerationShape>>& shapes,
-			const std::vector<BaseTime>& intervals) {
+			const std::vector<BaseTime>& intervals, bool baseline = false) {
 			Screening result;
 			if(deadline.Token().stop_requested()) return result;
 			result.Evaluated = true;
 			try {
-				auto run = Ui::RunSimulation(Apply(scenario.Economy, magnitudes, shapes, intervals, settings.VaryIncome), inputs, deadline.Token());
+				if(!baseline) {
+					result.Error = familyOrder.Rejection(shapes);
+					if(!result.Error.empty()) return result;
+				}
+				auto economy = Apply(scenario.Economy, magnitudes, shapes, intervals, settings.VaryIncome);
+				if(!baseline) {
+					result.Error = tierOrder.Rejection(economy);
+					if(!result.Error.empty()) return result;
+				}
+				auto run = Ui::RunSimulation(economy, inputs, deadline.Token());
 				if(!run) { if(!deadline.Token().stop_requested()) result.Error = run.error(); return result; }
 				if(deadline.Token().stop_requested()) return result;
 				auto fitness = EvaluateFitness(*run, screeningTargets);
@@ -323,7 +531,7 @@ namespace EconomyTool {
 		if(settings.VaryIntervals)
 			for(auto& generator : scenario.Economy.Generators) originalIntervals.push_back(generator.TimePerIncome);
 		std::vector<GenerationCandidate> parents;
-		auto baseline = screen(original, originalShapes, originalIntervals);
+		auto baseline = screen(original, originalShapes, originalIntervals, true);
 		record(baseline);
 		if(baseline.Run) {
 			auto finalized = Finalize(std::move(*baseline.Run), original, originalShapes, originalIntervals, targets, settings, output.Workers, deadline.Token());
@@ -371,14 +579,17 @@ namespace EconomyTool {
 					auto intervals = start < parents.size() ? parents[start].PayoutIntervals : originalIntervals;
 					if(start >= parents.size()) {
 						for(auto& magnitude : magnitudes) magnitude *= std::exp(change(random) * 3);
-						for(auto& shape : shapes) shape = MutateShape(shape, random, change(random));
+						ResampleSharedShapes(shapes, sharedIncome, random);
+						ResampleSharedShapes(shapes, sharedCosts, random);
+						for(size_t i = 0; i < shapes.size(); ++i)
+							if(shapeGroups[i].empty()) MutateShape(shapes, i, {}, random, change(random));
 						for(auto& interval : intervals) interval = MutateInterval(interval, change(random) * 3, settings);
 					} else if(settings.VaryIntervals && (dimensions == 0 || std::bernoulli_distribution(0.5)(random))) {
 						auto index = std::uniform_int_distribution<size_t>(0, intervals.size() - 1)(random);
 						intervals[index] = MutateInterval(intervals[index], change(random), settings);
 					} else if(settings.VaryShapes && std::bernoulli_distribution(0.5)(random)) {
 						auto index = dimension(random);
-						shapes[index] = MutateShape(shapes[index], random, change(random));
+						MutateShape(shapes, index, shapeGroups[index], random, change(random));
 					} else magnitudes[dimension(random)] *= std::exp(change(random));
 					if(std::any_of(magnitudes.begin(), magnitudes.end(), [](double value) { return !std::isfinite(value) || value <= 0; })) {
 						reject("Curve magnitude overflow or underflow."); continue;

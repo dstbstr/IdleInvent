@@ -1236,9 +1236,16 @@ namespace EconomyTool::Ui::Screens::Simulation {
 		ImGui::Checkbox("Keep distinct alternatives", &settings.Distinct);
 		if(ImGui::IsItemHovered()) ImGui::SetTooltip("Also require a shape difference or a factor of 1.02 difference in one magnitude or payout interval. Identical purchase sequences, purchase times, and completion times are always deduplicated in finalists, parents, and results.");
 		ImGui::SeparatorText("Variation");
+		ImGui::TextDisabled("Cost curves must outgrow the generator's income family.");
 		ImGui::Combo("Vary curves", &settings.CurveScope, "Costs only\0Income and costs\0");
 		ImGui::Checkbox("Vary curve shapes", &settings.VaryShapes);
 		if(ImGui::IsItemHovered()) ImGui::SetTooltip("Also vary logarithmic, fractional-power, linear, polynomial, and exponential families and parameters within the selected scope. Replaces expressions using only x; preserves income at x=1 and cost at x=0 before magnitude changes.");
+		ImGui::BeginDisabled(!settings.VaryShapes || settings.CurveScope != 1);
+		ImGui::Checkbox("Share income curve family", &settings.ShareIncomeFamily);
+		ImGui::EndDisabled();
+		ImGui::BeginDisabled(!settings.VaryShapes);
+		ImGui::Checkbox("Share cost curve family", &settings.ShareCostFamily);
+		ImGui::EndDisabled();
 		ImGui::Checkbox("Vary payout intervals", &settings.VaryIntervals);
 		if(ImGui::IsItemHovered()) ImGui::SetTooltip("Vary each generator's base payout interval independently of the income/cost scope. Payout amounts are not compensated, so average income changes; interval curves and thresholds stay fixed.");
 		if(settings.VaryIntervals) {

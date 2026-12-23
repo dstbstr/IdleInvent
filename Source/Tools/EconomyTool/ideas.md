@@ -14,7 +14,6 @@ Purchase optimization offers full best-neighbor hill climbing and forward sweeps
 
 Rough order for future experiments:
 
-- Try sharing one income growth family across all generators in a variation, while letting the search choose different families across variations and keeping per-generator income magnitudes independent.
 - Explore a hybrid strategy that compares buying nothing with up to three planned purchases followed by an Opportunist rollout, ranking branches by total time to the goal.
 - Add independently selectable threshold variations.
 - Refine pacing fitness targets using generated candidates and subjective playtests.

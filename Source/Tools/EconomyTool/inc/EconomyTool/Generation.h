@@ -19,6 +19,7 @@ namespace EconomyTool {
 		int Workers{0};
 		GE::HillClimbMode OptimizerMode{GE::HillClimbMode::BestNeighbor};
 		bool VaryShapes{false}, VaryIntervals{false};
+		bool ShareIncomeFamily{true}, ShareCostFamily{true};
 		double MinimumIntervalSeconds{0.1}, MaximumIntervalSeconds{10};
 	};
 

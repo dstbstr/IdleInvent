@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <chrono>
 #include <fstream>
+#include <thread>
 
 using Rpc::Json;
 using namespace EconomyTool;
@@ -26,6 +27,7 @@ namespace {
 			ASSERT_TRUE(Session.Register(Server));
 		}
 		void TearDown() override {
+			Server = {};
 			std::error_code error;
 			std::filesystem::remove_all(Directory, error);
 			EXPECT_FALSE(error) << error.message();
@@ -35,13 +37,23 @@ namespace {
 			EXPECT_TRUE(response);
 			return response.value_or(Json{});
 		}
+		Json PollGeneration(const Json& job, auto ready) {
+			auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+			do {
+				auto response = Call("generation.status", job);
+				if(!response.contains("result") || ready(response["result"])) return response;
+				std::this_thread::sleep_for(std::chrono::milliseconds(5));
+			} while(std::chrono::steady_clock::now() < deadline);
+			ADD_FAILURE() << "Timed out waiting for generation status";
+			return Json::object();
+		}
 		std::string Path(const char* name) {
 			auto path = (Directory / name).u8string();
 			return {path.begin(), path.end()};
 		}
-		Json SaveExample() {
+		Json SaveExample(const std::string& cost = "2 + x") {
 			Ui::Scenario scenario{"Starter", {.Name = "Example", .Generators = {
-				{.Name = "Farm", .OutputResource = "food", .Income = GE::Curve{"x"}, .Costs = {{"food", GE::Curve{"2 + x"}}}, .TimePerIncome = OneSecond}}},
+				{.Name = "Farm", .OutputResource = "food", .Income = GE::Curve{"x"}, .Costs = {{"food", GE::Curve{cost}}}, .TimePerIncome = OneSecond}}},
 				{.Goal = GE::SimulationGoal::ResourceBalance, .TimeLimitSeconds = 300, .Generators = {{.Count = 1}}, .Targets = {{"food", 20}}}};
 			auto run = Ui::RunSimulation(scenario.Economy, scenario.Inputs);
 			if(!run) throw std::runtime_error(run.error());
@@ -341,7 +353,7 @@ TEST_F(AnalysisRpcTest, CreatesScenarioRunsAllStrategiesAndScoresWithoutEditingT
 }
 
 TEST_F(AnalysisRpcTest, GeneratesPlayableVariationsWithRescorableRuns) {
-	auto params = SaveExample();
+	auto params = SaveExample("2 + x ^ 2");
 	params.erase("run_id");
 	Ui::EconomyFiles economies(Directory / "economies");
 	ASSERT_TRUE(economies.Save(1, Source.Economy, false).Committed);
@@ -404,6 +416,11 @@ TEST_F(AnalysisRpcTest, GeneratesPlayableVariationsWithRescorableRuns) {
 	params["settings"]["vary_shapes"] = "yes";
 	EXPECT_EQ(Call("generation.run", params)["error"]["code"], -32602);
 	params["settings"]["vary_shapes"] = false;
+	for(auto key : {"share_income_family", "share_cost_family"}) {
+		auto invalidParams = params;
+		invalidParams["settings"][key] = "yes";
+		EXPECT_EQ(Call("generation.run", invalidParams)["error"]["code"], -32602);
+	}
 	params["settings"]["vary_intervals"] = "yes";
 	EXPECT_EQ(Call("generation.run", params)["error"]["code"], -32602);
 	params["settings"]["vary_intervals"] = true;
@@ -424,6 +441,47 @@ TEST_F(AnalysisRpcTest, GeneratesPlayableVariationsWithRescorableRuns) {
 		EXPECT_EQ(Call("generation.run", params)["error"]["code"], -32602);
 	}
 	EXPECT_EQ(economies.ListVariations(1).size(), count);
+}
+
+TEST_F(AnalysisRpcTest, AsynchronousGenerationReturnsSavedResultsAndCanBeCancelled) {
+	auto params = SaveExample("2 + x ^ 2");
+	Ui::EconomyFiles economies(Directory / "economies");
+	ASSERT_TRUE(economies.Save(1, Source.Economy, false).Committed);
+	params["settings"] = {{"starts", 1}, {"variations", 4}, {"keep", 1}, {"max_passes", 1}, {"workers", 1}};
+	auto invalid = params;
+	invalid["settings"]["keep"] = 0;
+	EXPECT_EQ(Call("generation.start", invalid)["error"]["code"], -32602);
+
+	auto started = Call("generation.start", params);
+	ASSERT_TRUE(started.contains("result")) << started.dump();
+	auto job = started["result"];
+	auto done = PollGeneration(job, [](const Json& status) { return status.value("done", false); });
+	ASSERT_EQ(done["result"]["state"], "completed") << done.dump();
+	auto& result = done["result"]["result"];
+	EXPECT_EQ(result["evaluated"], 5);
+	ASSERT_EQ(result["candidates"].size(), 1u);
+	EXPECT_EQ(result["candidates"][0]["save_error"], "");
+	EXPECT_EQ(economies.ListVariations(1).size(), 1u);
+	EXPECT_EQ(Call("generation.status", job), done);
+	EXPECT_EQ(Call("generation.cancel", job), done);
+
+	params["settings"]["variations"] = 100000;
+	auto next = Call("generation.start", params);
+	ASSERT_TRUE(next.contains("result")) << next.dump();
+	EXPECT_NE(next["result"], job);
+	EXPECT_EQ(Call("generation.status", job)["error"]["code"], -32602);
+	job = next["result"];
+	auto running = PollGeneration(job, [](const Json& status) {
+		return status.value("done", false) || status.at("progress").at("evaluated").get<size_t>() > 1;
+	});
+	ASSERT_EQ(running["result"]["state"], "running") << running.dump();
+	EXPECT_TRUE(Call("fitness.defaults").contains("result"));
+	EXPECT_TRUE(Call("generation.start", params).contains("error"));
+	EXPECT_TRUE(Call("generation.run", params).contains("error"));
+	EXPECT_EQ(Call("generation.cancel", job)["result"]["state"], "cancelling");
+	auto cancelled = PollGeneration(job, [](const Json& status) { return status.value("done", false); });
+	ASSERT_EQ(cancelled["result"]["state"], "cancelled") << cancelled.dump();
+	EXPECT_EQ(cancelled["result"]["result"]["stop"], "Cancelled");
 }
 
 TEST_F(AnalysisRpcTest, CreatesVariationScenariosAndGeneratesSiblingsWithoutChangingTheOriginal) {
@@ -465,11 +523,11 @@ TEST_F(AnalysisRpcTest, CreatesVariationScenariosAndGeneratesSiblingsWithoutChan
 	EXPECT_EQ(candidate["payout_intervals_seconds"], Json::array({0.375}));
 	ASSERT_EQ(candidate["shapes"].size(), candidate["magnitudes"].size());
 	EXPECT_EQ(candidate["shapes"].size(), 2u);
-	for(auto& shape : candidate["shapes"])
-		if(!shape.is_null()) {
-			EXPECT_TRUE(shape["family"].is_string());
-			EXPECT_TRUE(shape["parameter"].is_number());
-		}
+	for(auto& shape : candidate["shapes"]) {
+		EXPECT_TRUE(shape.is_object());
+		EXPECT_TRUE(shape.value("family", Json{}).is_string());
+		EXPECT_TRUE(shape.value("parameter", Json{}).is_number());
+	}
 	auto optimized = Ui::ScenarioFiles(Directory / "economies", 2).ListRuns(1, 1);
 	ASSERT_TRUE(optimized.at(1).Value) << optimized.at(1).Error;
 	EXPECT_EQ(optimized.at(1).Value->Inputs.Strategy, GE::StrategyKind::Opportunist);

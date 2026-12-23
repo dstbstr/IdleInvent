@@ -100,7 +100,7 @@ TEST(GenerationTest, PreservesShapesResourcesThresholdsAndOriginalAndRanksRescor
 
 TEST(GenerationTest, IdenticalScreenedPlaythroughsDoNotFillFinalistOrOutputSlots) {
 	auto scenario = Example();
-	for(auto& generator : scenario.Economy.Generators) generator.Costs.at("clicks") = GE::Curve{"1000000"};
+	for(auto& generator : scenario.Economy.Generators) generator.Costs.at("clicks") = GE::Curve{"1000000 * 1.15 ^ x"};
 	for(auto distinct : {false, true}) {
 		auto settings = Settings();
 		settings.Starts = settings.Finalists = settings.Keep = 6;
@@ -256,7 +256,8 @@ TEST(GenerationTest, ShapeSearchPreservesAnchorsThresholdsAndScopeAndExploresFam
 			ASSERT_TRUE(score) << score.error();
 			EXPECT_DOUBLE_EQ(score->Score, candidate.Fitness.Score);
 		}
-		EXPECT_EQ(families.size(), 5u);
+		if(income) EXPECT_GT(families.size(), 1u);
+		else EXPECT_EQ(families, (std::set{GrowthFamily::Exponential}));
 	}
 }
 
@@ -276,6 +277,58 @@ TEST(GenerationTest, ShapeSearchRejectsUnsupportedAnchorsAndDependentExpressions
 	auto result = GenerateEconomies(scenario, Targets(), settings);
 	ASSERT_FALSE(result);
 	EXPECT_NE(result.error().find("positive finite income"), std::string::npos);
+}
+
+TEST(GenerationTest, ShapeSearchSharesFamiliesIndependentlyWithoutSharingParameters) {
+	auto scenario = Example();
+	scenario.Economy.Generators[1].Income.SetExpression("10 * x");
+	scenario.Economy.Generators[1].Costs.at("clicks").SetExpression("50 * (1 + x)");
+	auto original = Text(scenario.Economy);
+	for(auto shareIncome : {false, true}) {
+		for(auto shareCosts : {false, true}) {
+			auto settings = Settings();
+			settings.VaryIncome = settings.VaryShapes = true;
+			settings.ShareIncomeFamily = shareIncome;
+			settings.ShareCostFamily = shareCosts;
+			settings.Variations = 32;
+			settings.Finalists = settings.Keep = 64;
+			auto result = GenerateEconomies(scenario, Targets(), settings);
+			ASSERT_TRUE(result) << result.error();
+			ASSERT_GT(result->Candidates.size(), 1u);
+			std::set<GrowthFamily> incomeFamilies, costFamilies;
+			bool differentIncome = false, differentCosts = false;
+			bool independentIncomeParameters = false, independentCostParameters = false;
+			auto family = [](const auto& shape) { return shape ? std::optional{shape->Family} : std::nullopt; };
+			for(auto& candidate : result->Candidates) {
+				ASSERT_EQ(candidate.Shapes.size(), 4u);
+				auto& incomeA = candidate.Shapes[0];
+				auto& costA = candidate.Shapes[1];
+				auto& incomeB = candidate.Shapes[2];
+				auto& costB = candidate.Shapes[3];
+				if(shareIncome) {
+					ASSERT_TRUE(incomeA && incomeB);
+					EXPECT_EQ(incomeA->Family, incomeB->Family);
+					incomeFamilies.insert(incomeA->Family);
+					independentIncomeParameters |= incomeA->Parameter != incomeB->Parameter;
+				} else differentIncome |= family(incomeA) != family(incomeB);
+				if(shareCosts) {
+					ASSERT_TRUE(costA && costB);
+					EXPECT_EQ(costA->Family, costB->Family);
+					costFamilies.insert(costA->Family);
+					independentCostParameters |= costA->Parameter != costB->Parameter;
+				} else differentCosts |= family(costA) != family(costB);
+			}
+			if(shareIncome) {
+				EXPECT_GT(incomeFamilies.size(), 1u);
+				EXPECT_TRUE(independentIncomeParameters);
+			} else EXPECT_TRUE(differentIncome);
+			if(shareCosts) {
+				EXPECT_GT(costFamilies.size(), 1u);
+				EXPECT_TRUE(independentCostParameters);
+			} else EXPECT_TRUE(differentCosts);
+		}
+	}
+	EXPECT_EQ(Text(scenario.Economy), original);
 }
 
 TEST(GenerationTest, ShapeSearchInheritsParametersAndReproducesAcrossWorkerCounts) {
@@ -323,6 +376,70 @@ TEST(GenerationTest, ShapeDiversityIsNotCollapsedByNearlyEqualMagnitudes) {
 			auto& b = result->Candidates[j];
 			EXPECT_NE(a.Shapes, b.Shapes);
 			EXPECT_NE(Playthrough(a.Optimized->Result), Playthrough(b.Optimized->Result));
+		}
+	}
+}
+
+TEST(GenerationTest, RejectsTierInversionsFromPayoutIntervalsAndThresholds) {
+	auto settings = Settings();
+	auto scenario = Example();
+	auto& earlier = scenario.Economy.Generators[0];
+	auto& later = scenario.Economy.Generators[1];
+	later.PayoutIntervalMultiplier.SetExpression("10");
+	auto tied = GenerateEconomies(scenario, Targets(), settings);
+	ASSERT_FALSE(tied);
+	EXPECT_NE(tied.error().find("Tier order: buying Classes must add more income/sec than buying Students at 0 owned"), std::string::npos);
+
+	later.PayoutIntervalMultiplier.SetExpression("1");
+	earlier.Income.Thresholds = {{7, 100}};
+	auto inverted = GenerateEconomies(scenario, Targets(), settings);
+	ASSERT_FALSE(inverted);
+	EXPECT_NE(inverted.error().find("at 6 owned"), std::string::npos);
+
+	earlier.Income.Thresholds.clear();
+	earlier.Costs.at("clicks").SetExpression("1000 * 1.15 ^ x");
+	auto priceInversion = GenerateEconomies(scenario, Targets(), settings);
+	ASSERT_TRUE(priceInversion) << priceInversion.error();
+	EXPECT_FALSE(priceInversion->Candidates.empty());
+}
+
+TEST(GenerationTest, DoesNotCompareGeneratorsWithDifferentOutputOrCostResources) {
+	for(auto differentOutput : {false, true}) {
+		auto scenario = Example();
+		auto& later = scenario.Economy.Generators[1];
+		later.Income.SetExpression("0.1 * x");
+		if(differentOutput) later.OutputResource = "books";
+		else later.Costs.emplace("books", GE::Curve{"50 * 1.15 ^ x"});
+		auto result = GenerateEconomies(scenario, Targets(), Settings());
+		ASSERT_TRUE(result) << result.error();
+		EXPECT_FALSE(result->Candidates.empty());
+	}
+}
+
+TEST(GenerationTest, EveryCostMustOutgrowIncomeEvenInAnotherResource) {
+	auto scenario = Example();
+	auto& costs = scenario.Economy.Generators[0].Costs;
+	costs.emplace("books", GE::Curve{"1 + x ^ 4"});
+	auto settings = Settings();
+	auto sameFamily = GenerateEconomies(scenario, Targets(), settings);
+	ASSERT_FALSE(sameFamily);
+	EXPECT_NE(sameFamily.error().find("Students books cost must grow faster"), std::string::npos);
+
+	costs.at("books").SetExpression("1 + sin(x)");
+	auto unknown = GenerateEconomies(scenario, Targets(), settings);
+	ASSERT_FALSE(unknown);
+	EXPECT_NE(unknown.error().find("Cannot identify the books cost growth family"), std::string::npos);
+
+	settings.VaryShapes = true;
+	settings.Variations = 32;
+	auto reshaped = GenerateEconomies(scenario, Targets(), settings);
+	ASSERT_TRUE(reshaped) << reshaped.error();
+	ASSERT_FALSE(reshaped->Candidates.empty());
+	for(auto& candidate : reshaped->Candidates) {
+		ASSERT_EQ(candidate.Shapes.size(), 3u);
+		for(auto& shape : candidate.Shapes) {
+			ASSERT_TRUE(shape);
+			EXPECT_EQ(shape->Family, GrowthFamily::Exponential);
 		}
 	}
 }

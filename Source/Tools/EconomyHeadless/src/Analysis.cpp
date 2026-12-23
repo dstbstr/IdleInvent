@@ -9,7 +9,10 @@
 #include <array>
 #include <cmath>
 #include <limits>
+#include <memory>
+#include <mutex>
 #include <stdexcept>
+#include <thread>
 
 namespace {
 	using Rpc::Json;
@@ -287,7 +290,15 @@ namespace {
 			{"purchase_count", run->Result.Actions.size()}};
 	}
 
-	Json Generate(const Json& params) {
+	struct GenerationRequest {
+		std::filesystem::path Root;
+		size_t EconomyId;
+		Ui::Scenario Scenario;
+		FitnessTargets Targets;
+		GenerationSettings Settings;
+	};
+
+	GenerationRequest ReadGenerationRequest(const Json& params) {
 		auto root = Path(params, "root");
 		auto economyId = Unsigned(params, "economy_id");
 		Ui::ScenarioFiles store(root, Variation(params));
@@ -319,6 +330,7 @@ namespace {
 				else throw std::invalid_argument("Optimizer must be hill_climb or forward_pass.");
 			}
 			for(auto [key, target] : {std::pair{"vary_income", &settings.VaryIncome}, {"vary_shapes", &settings.VaryShapes},
+				{"share_income_family", &settings.ShareIncomeFamily}, {"share_cost_family", &settings.ShareCostFamily},
 				{"vary_intervals", &settings.VaryIntervals}, {"distinct", &settings.Distinct}}) {
 				if(!value.contains(key)) continue;
 				if(!value.at(key).is_boolean()) throw std::invalid_argument(std::string("Expected boolean: ") + key);
@@ -329,14 +341,18 @@ namespace {
 			settings.Strategy = inputs.Strategy;
 			settings.LookaheadDepth = inputs.LookaheadDepth;
 		}
-		auto& scenario = *found->second.Value;
-		auto generated = GenerateEconomies(scenario, ResolveTargets(params), settings);
-		if(!generated) throw std::invalid_argument(generated.error());
+		auto targets = ResolveTargets(params);
+		if(auto valid = ValidateGenerationSettings(settings); !valid) throw std::invalid_argument(valid.error());
+		if(auto valid = ValidateFitnessTargets(targets); !valid) throw std::invalid_argument(valid.error());
+		return {std::move(root), economyId, std::move(*found->second.Value), std::move(targets), settings};
+	}
+
+	Json SaveGeneration(const GenerationRequest& request, const GenerationResult& generated) {
 		Json candidates = Json::array();
-		for(auto& candidate : generated->Candidates) {
+		for(auto& candidate : generated.Candidates) {
 			SavedGenerationCandidate saved;
 			std::string error;
-			try { SaveGenerationCandidate(root, economyId, scenario.Name, candidate, saved); }
+			try { SaveGenerationCandidate(request.Root, request.EconomyId, request.Scenario.Name, candidate, saved); }
 			catch(const std::exception& failure) { error = failure.what(); }
 			auto id = [](std::optional<size_t> value) { return value ? Json(*value) : Json(nullptr); };
 			Json shapes = Json::array();
@@ -349,15 +365,101 @@ namespace {
 				{"score", candidate.Fitness.Score}, {"magnitudes", candidate.Magnitudes}, {"shapes", std::move(shapes)},
 				{"payout_intervals_seconds", std::move(intervals)}, {"save_error", error}});
 		}
-		return {{"stop", generated->Stop}, {"passes", generated->Passes}, {"evaluated", generated->Evaluated}, {"workers", generated->Workers},
-			{"optimizer_evaluations", generated->OptimizerEvaluations}, {"optimizer_completed_passes", generated->OptimizerCompletedPasses},
-			{"rejected", generated->Rejected}, {"last_rejection", generated->LastRejection},
-			{"baseline_score", generated->BaselineScore ? Json(*generated->BaselineScore) : Json(nullptr)}, {"candidates", std::move(candidates)}};
+		return {{"stop", generated.Stop}, {"passes", generated.Passes}, {"evaluated", generated.Evaluated}, {"workers", generated.Workers},
+			{"optimizer_evaluations", generated.OptimizerEvaluations}, {"optimizer_completed_passes", generated.OptimizerCompletedPasses},
+			{"rejected", generated.Rejected}, {"last_rejection", generated.LastRejection},
+			{"baseline_score", generated.BaselineScore ? Json(*generated.BaselineScore) : Json(nullptr)}, {"candidates", std::move(candidates)}};
 	}
 
-	Json Handle(std::string_view method, const Json& params) {
+	class GenerationJob {
+	public:
+		Json Run(const Json& params) {
+			RequireIdle();
+			auto request = ReadGenerationRequest(params);
+			auto result = GenerateEconomies(request.Scenario, request.Targets, request.Settings);
+			if(!result) throw std::invalid_argument(result.error());
+			return SaveGeneration(request, *result);
+		}
+
+		Json Start(const Json& params) {
+			RequireIdle();
+			auto request = ReadGenerationRequest(params);
+			std::lock_guard lock(m_Mutex);
+			m_Worker = std::jthread([this, request = std::move(request)](std::stop_token token) { Work(request, token); });
+			++m_Id;
+			m_Progress = {};
+			m_Result = nullptr;
+			m_Error.clear();
+			m_State = State::Running;
+			return {{"job_id", m_Id}};
+		}
+
+		Json Status(const Json& params, bool cancel) {
+			auto id = Unsigned(params, "job_id");
+			std::lock_guard lock(m_Mutex);
+			if(id == 0 || id != m_Id) throw std::invalid_argument("Generation job not found.");
+			if(cancel && m_State == State::Running) {
+				m_State = State::Cancelling;
+				m_Worker.request_stop();
+			}
+			constexpr std::array names{"running", "cancelling", "saving", "completed", "cancelled", "failed"};
+			Json status{{"job_id", id}, {"state", names[static_cast<size_t>(m_State)]}, {"done", !Active()},
+				{"progress", {{"passes", m_Progress.Passes}, {"evaluated", m_Progress.Evaluated}, {"rejected", m_Progress.Rejected},
+					{"kept", m_Progress.Kept}, {"best_score", m_Progress.BestScore ? Json(*m_Progress.BestScore) : Json(nullptr)}}}};
+			if(!m_Result.is_null()) status["result"] = m_Result;
+			if(m_State == State::Failed) status["error"] = m_Error;
+			return status;
+		}
+
+	private:
+		enum class State { Running, Cancelling, Saving, Completed, Cancelled, Failed };
+		bool Active() const { return m_State == State::Running || m_State == State::Cancelling || m_State == State::Saving; }
+
+		void RequireIdle() {
+			std::lock_guard lock(m_Mutex);
+			if(Active()) throw std::runtime_error("Generation is already running.");
+		}
+
+		void Work(const GenerationRequest& request, std::stop_token token) {
+			try {
+				auto result = GenerateEconomies(request.Scenario, request.Targets, request.Settings, token, [this](const GenerationProgress& progress) {
+					std::lock_guard lock(m_Mutex);
+					m_Progress = progress;
+				});
+				if(!result) throw std::runtime_error(result.error());
+				{
+					std::lock_guard lock(m_Mutex);
+					if(m_State == State::Cancelling) result->Stop = "Cancelled";
+					m_State = State::Saving;
+					m_Progress = {result->Passes, result->Evaluated, result->Rejected, result->Candidates.size(),
+						result->Candidates.empty() ? std::nullopt : std::optional{result->Candidates.front().Fitness.Score}};
+				}
+				auto saved = SaveGeneration(request, *result);
+				std::lock_guard lock(m_Mutex);
+				m_Result = std::move(saved);
+				m_State = result->Stop == "Cancelled" ? State::Cancelled : State::Completed;
+			} catch(const std::exception& error) {
+				std::lock_guard lock(m_Mutex);
+				m_Error = error.what();
+				m_State = State::Failed;
+			}
+		}
+
+		std::mutex m_Mutex;
+		std::uint64_t m_Id{};
+		State m_State{State::Completed};
+		GenerationProgress m_Progress{};
+		Json m_Result;
+		std::string m_Error;
+		std::jthread m_Worker;
+	};
+
+	Json Handle(std::string_view method, const Json& params, GenerationJob& generation) {
 		if(!params.is_object()) throw std::invalid_argument("Parameters must be an object.");
-		if(method == "generation.run") return Generate(params);
+		if(method == "generation.run") return generation.Run(params);
+		if(method == "generation.start") return generation.Start(params);
+		if(method == "generation.status" || method == "generation.cancel")
+			return generation.Status(params, method == "generation.cancel");
 		if(method == "economy.variations.list") {
 			Json variations = Json::array();
 			for(auto& [id, entry] : Ui::EconomyFiles(Path(params, "root")).ListVariations(Unsigned(params, "economy_id")))
@@ -390,10 +492,12 @@ namespace {
 
 namespace EconomyHeadless {
 	bool RegisterAnalysis(Rpc::Server& server) {
-		for(auto method : {"growth.generate", "growth.shuffle", "growth.sample", "fitness.defaults", "fitness.evaluate", "fitness.profiles.list", "fitness.profiles.save", "scenario.create", "simulation.run", "generation.run", "economy.variations.list"}) {
-			if(!server.Register(method, [method](const Json& params) -> Rpc::Result {
+		auto generation = std::make_shared<GenerationJob>();
+		for(auto method : {"growth.generate", "growth.shuffle", "growth.sample", "fitness.defaults", "fitness.evaluate", "fitness.profiles.list", "fitness.profiles.save", "scenario.create", "simulation.run",
+			"generation.run", "generation.start", "generation.status", "generation.cancel", "economy.variations.list"}) {
+			if(!server.Register(method, [method, generation](const Json& params) -> Rpc::Result {
 				try {
-					return Handle(method, params);
+					return Handle(method, params, *generation);
 				} catch(const Json::exception& error) {
 					return std::unexpected(Rpc::Error{.Code = -32602, .Message = error.what(), .Data = std::nullopt});
 				} catch(const std::invalid_argument& error) {
