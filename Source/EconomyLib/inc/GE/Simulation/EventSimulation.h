@@ -41,7 +41,7 @@ namespace GE {
 		virtual std::expected<std::optional<size_t>, std::string> Choose(const EventStrategyContext& context, std::span<const PurchaseCandidate> candidates) = 0;
 	};
 
-	enum class StrategyKind { Greedy, Random, Lookahead, Opportunist };
+	enum class StrategyKind { Greedy, Random, Lookahead, Opportunist, Hybrid, AStar };
 	inline constexpr size_t MaxLookaheadDepth = 3;
 
 	struct ResourceSample {
@@ -56,6 +56,23 @@ namespace GE {
 		std::map<std::string, ResourceSample> Resources;
 	};
 
+	struct AStarExecution {
+		double Seconds{5};
+		size_t MaxNodes{100000};
+		bool UseHeuristic{true};
+		// 0: all tiers; 2: last/next; 3: previous/last/next. First purchase is unrestricted.
+		size_t Neighbors{2};
+	};
+
+	struct AStarStats {
+		size_t Expanded{}, Generated{}, Stored{}, PeakFrontier{}, Pruned{}, Duplicates{};
+		BaseTime InitialLowerBound{}, LowerBound{};
+		double SearchSeconds{};
+		bool Optimal{};
+		std::string Stop;
+		size_t Neighbors{};
+	};
+
 	struct EventSimulationResult {
 		SimulationStop Stop{};
 		SimulationState FinalState;
@@ -63,6 +80,7 @@ namespace GE {
 		size_t Events{};
 		std::vector<SimulationAction> Actions;
 		std::vector<EventSimulationSample> Samples;
+		std::optional<AStarStats> AStar;
 	};
 
 	struct HillClimbResult {
@@ -77,6 +95,7 @@ namespace GE {
 		size_t Evaluations{};
 		size_t CompletedPasses{};
 		bool Converged{};
+		size_t Restarts{};
 	};
 
 	struct HillClimbProgress {
@@ -86,6 +105,7 @@ namespace GE {
 		size_t Total{};
 		size_t Improvements{};
 		std::optional<size_t> BestChangePosition;
+		size_t Restarts{};
 	};
 	using HillClimbProgressCallback = std::function<void(const HillClimbProgress&)>;
 
@@ -96,6 +116,8 @@ namespace GE {
 		size_t BatchSize{5};
 		HillClimbMode Mode{HillClimbMode::BestNeighbor};
 		size_t MaxPasses{0};
+		size_t MaxRestarts{0};
+		std::uint64_t Seed{0};
 	};
 
 	// Forward passes accept the best edit at each original purchase position, then
@@ -105,7 +127,9 @@ namespace GE {
 	// in best-neighbor mode), including duplicate candidates.
 	// Cancellation returns the best completed run, or no result before the baseline.
 	std::expected<std::optional<HillClimbResult>, std::string> RunHillClimbPass(const Economy& economy, SimulationState start, const SimulationOptions& options, std::span<const size_t> sequence, std::stop_token stopToken = {}, const HillClimbProgressCallback& progress = {}, HillClimbExecution execution = {});
-	// Repeats passes until convergence, cancellation, or MaxPasses (zero means unlimited).
+	// After local convergence, optionally perturb the best sequence with 2-4 seeded edits.
+	// Retains the best completed run; MaxPasses (zero = unlimited) and cancellation span all attempts.
+	// Converged means the final attempt converged and no restarts remain; not a global optimum.
 	std::expected<std::optional<HillClimbSearchResult>, std::string> RunHillClimb(const Economy& economy, SimulationState start, const SimulationOptions& options, std::span<const size_t> sequence, std::stop_token stopToken = {}, const HillClimbProgressCallback& progress = {}, HillClimbExecution execution = {});
 
 	// A strategy chooses a generator index, and that choice is retained until purchased.
@@ -117,9 +141,18 @@ namespace GE {
 	std::expected<EventSimulationResult, std::string> RunEventSimulation(const Economy& economy, SimulationState start, const SimulationOptions& options, SimulationStrategy& strategy, std::stop_token stopToken = {});
 	// Opportunist estimates wait plus marginal-income payback for one-resource balance goals.
 	std::expected<void, std::string> ValidateOpportunist(const Economy& economy, const SimulationOptions& options);
+	// Searches earliest-affordable purchase sequences, including stopping purchases.
+	// Requires own-count curves, nondecreasing income, and fixed payout intervals.
+	// Optimal refers to completion time within this model and the scenario's limits.
+	// Time/node limits retain the best completed run; external cancellation discards it.
+	// Restricted neighbors retain the unrestricted Opportunist incumbent and never claim optimality.
+	std::expected<EventSimulationResult, std::string> RunAStar(const Economy& economy, SimulationState start, const SimulationOptions& options,
+		AStarExecution execution = {}, std::stop_token stopToken = {});
 	// Lookahead compares stopping with up to lookaheadDepth purchases. Time-limit
 	// scores sum tracked income rates; resource goals prefer earlier completion,
 	// then the sum of target-normalized progress (each capped at one). Zero targets
 	// count as complete. Equally scored purchases are selected by seed and preferred to stopping.
+	// Hybrid also considers an Opportunist continuation at every search depth,
+	// including zero planned purchases, and requires an Opportunist-compatible goal.
 	std::expected<EventSimulationResult, std::string> RunEventSimulation(const Economy& economy, SimulationState start, const SimulationOptions& options, StrategyKind strategy, std::uint64_t seed, size_t lookaheadDepth = 1, std::stop_token stopToken = {});
 }

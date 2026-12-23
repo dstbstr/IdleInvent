@@ -2,6 +2,7 @@
 #include <EconomyTool/Fitness.h>
 #include <EconomyTool/FitnessFiles.h>
 #include <EconomyTool/Generation.h>
+#include <EconomyTool/GenerationPresets.h>
 #include <EconomyTool/Ui/EconomyFiles.h>
 #include <EconomyTool/Ui/ManualSession.h>
 #include <EconomyTool/Ui/ScenarioFiles.h>
@@ -12,6 +13,7 @@
 #include <Platform/Platform.h>
 #include <imgui.h>
 #include <implot.h>
+#include <nlohmann/json.hpp>
 
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
@@ -66,6 +68,8 @@ namespace {
 		bool ManualReplaying{false};
 		int HillClimbBatchSize{static_cast<int>(GE::HillClimbExecution{}.BatchSize)};
 		int OptimizerChoice{0}, OptimizerPasses{1};
+		int OptimizerRestarts{0};
+		std::uint64_t OptimizerSeed{0};
 		bool ObjectiveLogScale{false};
 		bool PacingLogScale{false};
 		bool RunCompleted{false};
@@ -297,6 +301,8 @@ namespace {
 		case GE::StrategyKind::Random: return "Random, seed " + std::to_string(inputs.Seed);
 		case GE::StrategyKind::Lookahead: return "Lookahead, depth " + std::to_string(inputs.LookaheadDepth) + ", seed " + std::to_string(inputs.Seed);
 		case GE::StrategyKind::Opportunist: return "Opportunist";
+		case GE::StrategyKind::Hybrid: return "Hybrid, depth " + std::to_string(inputs.LookaheadDepth) + ", seed " + std::to_string(inputs.Seed);
+		case GE::StrategyKind::AStar: return "A* 2-choice";
 		}
 		return "Unknown";
 	}
@@ -381,6 +387,7 @@ namespace {
 				}
 			}
 			auto limit = Seconds(first->Options.TimeLimit);
+			ImPlot::HideNextItem(true, ImPlotCond_Once);
 			ImPlot::PlotInfLines("Time limit", &limit, 1);
 			ImPlot::EndPlot();
 		}
@@ -559,6 +566,7 @@ namespace {
 			ImGui::Text("Elapsed: %.1f s", std::chrono::duration<double>(elapsed).count());
 			if(progress) {
 				ImGui::Text("Pass %zu", progress->CompletedPasses + 1);
+				if(progress->Restarts) ImGui::Text("Restart %zu", progress->Restarts);
 				auto fraction = progress->BaselineReady && progress->Total ? static_cast<float>(progress->Evaluated) / static_cast<float>(progress->Total) : 0.0f;
 				auto label = progress->BaselineReady ? std::to_string(progress->Evaluated) + " / " + std::to_string(progress->Total) + " neighbors" : "Preparing pass baseline...";
 				ImGui::ProgressBar(fraction, ImVec2{-1, 0}, "");
@@ -699,11 +707,19 @@ namespace {
 			if(ImGui::RadioButton("Lookahead", state.Inputs.Strategy == GE::StrategyKind::Lookahead)) state.Inputs.Strategy = GE::StrategyKind::Lookahead;
 			ImGui::SameLine();
 			if(ImGui::RadioButton("Opportunist", state.Inputs.Strategy == GE::StrategyKind::Opportunist)) state.Inputs.Strategy = GE::StrategyKind::Opportunist;
+			ImGui::SameLine();
+			if(ImGui::RadioButton("Hybrid", state.Inputs.Strategy == GE::StrategyKind::Hybrid)) state.Inputs.Strategy = GE::StrategyKind::Hybrid;
+			ImGui::SameLine();
+			if(ImGui::RadioButton("A* 2-choice", state.Inputs.Strategy == GE::StrategyKind::AStar)) state.Inputs.Strategy = GE::StrategyKind::AStar;
+			if(state.Inputs.Strategy == GE::StrategyKind::AStar)
+				ImGui::TextWrapped("A* 2-choice: 5 seconds / 100,000 stored nodes, including the initial Opportunist run. After the first purchase, searches only the last or next tier and retains the best found path, not a proven global optimum. Requires one balance resource, own-count nondecreasing income and fixed intervals; mixed intervals are supported. Seed is unused.");
 			if(state.Inputs.Strategy == GE::StrategyKind::Opportunist)
 				ImGui::TextWrapped("Opportunist compares waiting plus income payback against time to the goal. Requires a single balance objective; all generators and costs must use that resource.");
-			if(state.Inputs.Strategy == GE::StrategyKind::Lookahead) {
+			if(state.Inputs.Strategy == GE::StrategyKind::Lookahead || state.Inputs.Strategy == GE::StrategyKind::Hybrid) {
 				ImGui::InputInt("Lookahead depth (1-3)", &state.Inputs.LookaheadDepth, 0);
-				ImGui::TextWrapped("Lookahead compares stopping with up to this many purchases. Time-limit runs maximize the sum of selected income rates; resource goals prefer earlier completion, then normalized progress. Tied purchases are selected by seed and preferred to stopping.");
+				if(state.Inputs.Strategy == GE::StrategyKind::Hybrid)
+					ImGui::TextWrapped("Hybrid compares stopping and up to this many planned purchases followed by Opportunist play. Replans after each purchase; requires one balance resource for all income and costs. Deeper searches can be expensive.");
+				else ImGui::TextWrapped("Lookahead compares stopping with up to this many purchases. Time-limit runs maximize the sum of selected income rates; resource goals prefer earlier completion, then normalized progress. Tied purchases are selected by seed and preferred to stopping.");
 			}
 			ImGui::InputScalar("Seed", ImGuiDataType_U64, &state.Inputs.Seed);
 			ImGui::TextDisabled("Greedy selects the shortest wait; random selects a reachable purchase and waits.");
@@ -776,11 +792,14 @@ namespace {
 		auto mode = state.OptimizerChoice == 1 ? GE::HillClimbMode::ForwardPass : GE::HillClimbMode::BestNeighbor;
 		if(state.OptimizerChoice == 1) ImGui::InputInt("Optimizer passes (0 = until converged)", &state.OptimizerPasses, 0);
 		else ImGui::InputInt("Optimizer batch size", &state.HillClimbBatchSize, 0);
+		ImGui::InputInt("Random restarts (0 = off)", &state.OptimizerRestarts, 0);
+		if(ImGui::IsItemHovered()) ImGui::SetTooltip("After local convergence, perturb the best sequence with 2-4 edits. All attempts share the pass limit.");
+		if(state.OptimizerRestarts > 0) ImGui::InputScalar("Restart seed", ImGuiDataType_U64, &state.OptimizerSeed);
 		auto hardwareThreads = std::thread::hardware_concurrency();
 		size_t workers = hardwareThreads > 2 ? hardwareThreads - 2 : 1;
 		ImGui::TextDisabled("Optimizer workers: %zu (up to available candidates)", workers);
-		auto invalidOptimizer = state.OptimizerChoice == 1 ? state.OptimizerPasses < 0 : state.HillClimbBatchSize <= 0;
-		if(invalidOptimizer) ImGui::TextUnformatted("Optimizer passes must be nonnegative; batch size must be positive.");
+		auto invalidOptimizer = state.OptimizerRestarts < 0 || (state.OptimizerChoice == 1 ? state.OptimizerPasses < 0 : state.HillClimbBatchSize <= 0);
+		if(invalidOptimizer) ImGui::TextUnformatted("Passes and restarts must be nonnegative; batch size must be positive.");
 		if(!state.SelectedScenario) ImGui::TextDisabled("Select a scenario to view its runs.");
 		bool confirmDelete = false;
 		for(size_t i = 0; i < state.Runs.size(); ++i) {
@@ -796,12 +815,13 @@ namespace {
 			ImGui::Checkbox("##Plot run", &run.Selected);
 			if(ImGui::IsItemHovered()) ImGui::SetTooltip("Include this run in the plots");
 			ImGui::SameLine();
-			auto converged = run.HillClimb && run.HillClimb->Converged;
+			auto converged = run.HillClimb && run.HillClimb->Converged && run.HillClimb->Execution.Mode == mode && state.OptimizerRestarts == 0;
 			ImGui::BeginDisabled(converged || invalidOptimizer || ScenarioDirty(state));
 			if(ImGui::Button("Optimize")) {
 				try {
 					state.Worker.StartHillClimb(run, {.Workers = workers, .BatchSize = state.OptimizerChoice == 1 ? 1 : static_cast<size_t>(state.HillClimbBatchSize),
-						.Mode = mode, .MaxPasses = state.OptimizerChoice == 1 ? static_cast<size_t>(state.OptimizerPasses) : 0});
+						.Mode = mode, .MaxPasses = state.OptimizerChoice == 1 ? static_cast<size_t>(state.OptimizerPasses) : 0,
+						.MaxRestarts = static_cast<size_t>(state.OptimizerRestarts), .Seed = state.OptimizerSeed});
 					state.Started = std::chrono::steady_clock::now();
 					state.Error.clear();
 					state.Status.clear();
@@ -816,10 +836,18 @@ namespace {
 			if(ImGui::CollapsingHeader(label.c_str())) {
 				ImGui::Text("%s, %.3f s simulated, %zu purchases", StopName(run.Result.Stop), Seconds(run.Result.Elapsed), run.Result.Actions.size());
 				ImGui::Text("Processing time: %.3f s", std::chrono::duration<double>(run.ProcessingTime).count());
+				if(run.Result.AStar) {
+					auto& stats = *run.Result.AStar;
+					ImGui::Text("A*: %s; %s", stats.Stop.c_str(), stats.Optimal ? "Optimal within purchase model" : "Best found; not proven optimal");
+					if(stats.Neighbors) ImGui::Text("Restricted neighbors: %zu; lower bound applies only to restricted search", stats.Neighbors);
+					ImGui::Text("Expanded: %zu; stored: %zu; peak frontier: %zu", stats.Expanded, stats.Stored, stats.PeakFrontier);
+					ImGui::Text("Pruned: %zu; duplicates: %zu; lower bound: %.3f s", stats.Pruned, stats.Duplicates, Seconds(stats.LowerBound));
+				}
 				if(run.HillClimb) {
 					auto& execution = run.HillClimb->Execution;
 					auto limited = execution.MaxPasses && run.HillClimb->CompletedPasses >= execution.MaxPasses;
-					ImGui::Text("%s; %zu passes completed; %zu neighbors evaluated", run.HillClimb->Converged ? "Local optimum reached" : limited ? "Pass limit reached" : "Optimization interrupted", run.HillClimb->CompletedPasses, run.HillClimb->Evaluations);
+					ImGui::Text("%s; %zu passes completed; %zu neighbors evaluated", run.HillClimb->Converged ? "Local search finished" : limited ? "Pass limit reached" : "Optimization interrupted", run.HillClimb->CompletedPasses, run.HillClimb->Evaluations);
+					if(execution.MaxRestarts) ImGui::Text("Restarts: %zu / %zu; seed: %llu", run.HillClimb->Restarts, execution.MaxRestarts, static_cast<unsigned long long>(execution.Seed));
 					ImGui::Text("Workers: %zu; %s", execution.Workers, execution.Mode == GE::HillClimbMode::ForwardPass ? "Forward pass" : "Hill climb");
 					if(execution.Mode == GE::HillClimbMode::BestNeighbor) ImGui::Text("Batch size: %zu", execution.BatchSize);
 				}
@@ -1019,6 +1047,23 @@ namespace EconomyTool::Ui::Screens::Simulation {
 	bool CanEditEconomies() { return !ScenarioDirty(GetWorkspace()) && !HasUnsavedRuns(GetWorkspace()); }
 	std::optional<size_t> SelectedEconomy() { return GetWorkspace().Selected; }
 	std::optional<size_t> SelectedVariation() { return GetWorkspace().Variation; }
+	std::optional<size_t> SelectedScenario() { return GetWorkspace().SelectedScenario; }
+
+	void RestoreSelection(std::optional<size_t> economy, std::optional<size_t> variation, std::optional<size_t> scenario) {
+		if(!economy) return;
+		auto& state = GetWorkspace();
+		Refresh(state);
+		if(!state.Saved.contains(*economy)) return;
+		if(!Load(state, *economy, variation)) {
+			if(!variation || !Load(state, *economy)) return;
+			scenario.reset();
+		}
+		if(!Generators::SelectEconomy(*economy, state.Variation)) {
+			state.Error = "Could not restore the economy editor.";
+			return;
+		}
+		if(scenario) LoadScenario(state, *scenario);
+	}
 
 	static void SelectFirstScenario(Workspace& state) {
 		for(const auto& [id, entry] : state.Scenarios) {
@@ -1139,13 +1184,22 @@ namespace EconomyTool::Ui::Screens::Simulation {
 			ImGui::TableNextColumn();
 			ImGui::TextUnformatted("Variation"); ImGui::SameLine();
 			ImGui::SetNextItemWidth(-1);
-			auto label = state.Variation ? "Variation " + std::to_string(*state.Variation) : "Original";
+			auto variationLabel = [&](size_t id) {
+				auto entry = state.Variations.find(id);
+				auto name = entry == state.Variations.end() ? std::string{"Unavailable"} : entry->second.Name;
+				if(state.Selected && state.Saved.contains(*state.Selected)) {
+					auto prefix = state.Saved.at(*state.Selected).Name + " - ";
+					if(name.starts_with(prefix)) name.erase(0, prefix.size());
+				}
+				return std::to_string(id) + ": " + name;
+			};
+			auto label = state.Variation ? variationLabel(*state.Variation) : "Original";
 			ImGui::BeginDisabled(!state.Economy);
 			if(ImGui::BeginCombo("##Variation", label.c_str())) {
 				if(ImGui::Selectable("Original", !state.Variation) && state.Variation) select(*state.Selected, {});
 				std::optional<size_t> selected;
 				for(const auto& [id, entry] : state.Variations) {
-					auto name = "Variation " + std::to_string(id);
+					auto name = variationLabel(id);
 					if(!entry.Error.empty()) name += " (Unreadable)";
 					if(ImGui::Selectable(name.c_str(), state.Variation == id) && state.Variation != id) selected = id;
 					if(ImGui::IsItemHovered()) ImGui::SetTooltip("%s", entry.Error.empty() ? entry.Name.c_str() : entry.Error.c_str());
@@ -1153,6 +1207,7 @@ namespace EconomyTool::Ui::Screens::Simulation {
 				if(selected) select(*state.Selected, selected);
 				ImGui::EndCombo();
 			}
+			if(ImGui::IsItemHovered()) ImGui::SetTooltip("%s", label.c_str());
 			ImGui::EndDisabled();
 			ImGui::TableNextColumn();
 			ImGui::TextUnformatted("Scenario"); ImGui::SameLine();
@@ -1206,7 +1261,10 @@ namespace EconomyTool::Ui::Screens::Simulation {
 	void RenderGeneration() {
 		struct Settings : EconomyTool::GenerationSettings {
 			std::string Profile;
-			int CurveScope{0}, StrategyChoice{0};
+			EconomyTool::GenerationPresets Store{ServiceLocator::Get().GetRequired<Platform>().GetRootPath() / "EconomyTool" / "generation_presets.json"};
+			std::map<std::string, EconomyTool::GenerationSettings> Presets;
+			std::string Name, SavedName, Error;
+			bool Loaded{false}, LoadAttempted{false}, Editing{false};
 		};
 		static Settings settings;
 		auto& state = Update();
@@ -1228,57 +1286,122 @@ namespace EconomyTool::Ui::Screens::Simulation {
 		if(ImGui::SmallButton("Edit fitness profiles")) Screens::SetActive(Screen::Fitness);
 		if(ImGui::IsItemHovered()) ImGui::SetTooltip("Uses saved profile values, not unsaved Fitness tab edits.");
 		ImGui::InputScalar("Search seed", ImGuiDataType_U64, &settings.Seed);
-		ImGui::SeparatorText("Search breadth");
-		ImGui::InputInt("Starting economies", &settings.Starts, 0);
-		if(ImGui::IsItemHovered()) ImGui::SetTooltip("Maximum distinct mutation parents; unfilled slots explore fresh broad starts. The original is retained as a baseline.");
-		ImGui::InputInt("Variations per start / pass", &settings.Variations, 0);
-		ImGui::InputInt("Candidates to keep", &settings.Keep, 0);
-		ImGui::Checkbox("Keep distinct alternatives", &settings.Distinct);
-		if(ImGui::IsItemHovered()) ImGui::SetTooltip("Also require a shape difference or a factor of 1.02 difference in one magnitude or payout interval. Identical purchase sequences, purchase times, and completion times are always deduplicated in finalists, parents, and results.");
+		if(!settings.LoadAttempted) {
+			settings.LoadAttempted = true;
+			try { settings.Presets = settings.Store.Load(); settings.Loaded = true; settings.Error.clear(); }
+			catch(const std::exception& error) { settings.Error = error.what(); }
+		}
+		ImGui::SeparatorText("Search preset");
+		if(ImGui::BeginCombo("Preset", settings.SavedName.empty() ? "<custom>" : settings.SavedName.c_str())) {
+			for(auto& [name, preset] : settings.Presets) {
+				if(ImGui::Selectable(name.c_str(), settings.SavedName == name)) {
+					EconomyTool::ApplyGenerationPreset(settings, EconomyTool::DescribeGenerationPreset(preset));
+					settings.Name = settings.SavedName = name;
+					settings.Error.clear();
+				}
+			}
+			ImGui::EndCombo();
+		}
+		ImGui::SameLine();
+		ImGui::Checkbox("Edit search settings", &settings.Editing);
+		if(!settings.Loaded && ImGui::Button("Retry preset load")) settings.LoadAttempted = false;
+		auto savedSearch = static_cast<EconomyTool::GenerationSettings>(settings);
+		EconomyTool::ApplyGenerationPreset(savedSearch, EconomyTool::DescribeGenerationPreset(
+			settings.SavedName.empty() ? EconomyTool::GenerationSettings{} : settings.Presets.at(settings.SavedName)));
+		auto presetDirty = savedSearch != static_cast<EconomyTool::GenerationSettings>(settings) || settings.Name != settings.SavedName;
+		ImGui::Text("Keep %d; %d starts x %d variations; up to %d passes / %.0f s%s",
+			settings.Keep, settings.Starts, settings.Variations, settings.MaxPasses, settings.SearchSeconds,
+			presetDirty ? " (unsaved preset edits)" : "");
 		ImGui::SeparatorText("Variation");
 		ImGui::TextDisabled("Cost curves must outgrow the generator's income family.");
-		ImGui::Combo("Vary curves", &settings.CurveScope, "Costs only\0Income and costs\0");
+		ImGui::Checkbox("Income", &settings.VaryIncome);
+		ImGui::SameLine();
+		ImGui::Checkbox("Costs", &settings.VaryCosts);
+		ImGui::SameLine();
+		ImGui::Checkbox("Payout intervals", &settings.VaryIntervals);
+		if(ImGui::IsItemHovered()) ImGui::SetTooltip("Vary base intervals without compensating payout amounts; average income changes. Interval curves and thresholds stay fixed.");
+		ImGui::BeginDisabled(!settings.VaryIncome && !settings.VaryCosts);
 		ImGui::Checkbox("Vary curve shapes", &settings.VaryShapes);
 		if(ImGui::IsItemHovered()) ImGui::SetTooltip("Also vary logarithmic, fractional-power, linear, polynomial, and exponential families and parameters within the selected scope. Replaces expressions using only x; preserves income at x=1 and cost at x=0 before magnitude changes.");
-		ImGui::BeginDisabled(!settings.VaryShapes || settings.CurveScope != 1);
-		ImGui::Checkbox("Share income curve family", &settings.ShareIncomeFamily);
+		if(settings.VaryShapes) {
+			ImGui::BeginDisabled(!settings.VaryIncome);
+			ImGui::Checkbox("Share income curve family", &settings.ShareIncomeFamily);
+			ImGui::EndDisabled();
+			ImGui::BeginDisabled(!settings.VaryCosts);
+			ImGui::Checkbox("Share cost curve family", &settings.ShareCostFamily);
+			ImGui::EndDisabled();
+		}
 		ImGui::EndDisabled();
-		ImGui::BeginDisabled(!settings.VaryShapes);
-		ImGui::Checkbox("Share cost curve family", &settings.ShareCostFamily);
-		ImGui::EndDisabled();
-		ImGui::Checkbox("Vary payout intervals", &settings.VaryIntervals);
-		if(ImGui::IsItemHovered()) ImGui::SetTooltip("Vary each generator's base payout interval independently of the income/cost scope. Payout amounts are not compensated, so average income changes; interval curves and thresholds stay fixed.");
 		if(settings.VaryIntervals) {
 			ImGui::InputDouble("Minimum base interval (s)", &settings.MinimumIntervalSeconds, 0, 0, "%.3f");
 			ImGui::InputDouble("Maximum base interval (s)", &settings.MaximumIntervalSeconds, 0, 0, "%.3f");
 		}
-		ImGui::InputDouble("Mutation size (%)", &settings.MutationPercent, 0, 0, "%.3g");
-		if(ImGui::IsItemHovered()) ImGui::SetTooltip("Mutate a magnitude or an enabled shape or payout interval. Fresh starts vary all selected parameters over a wider log range; payout intervals are rounded to milliseconds within the configured bounds.");
 		ImGui::TextDisabled("Preserve resources, material-cost links, interval curves, and thresholds.");
-		ImGui::SeparatorText("Candidate evaluation");
-		ImGui::Combo("Screening strategy", &settings.StrategyChoice, "Greedy\0Lookahead\0Random\0Opportunist\0");
-		if(settings.StrategyChoice == 1) ImGui::InputInt("Screening lookahead depth (1-3)", &settings.LookaheadDepth, 0);
-		if(settings.StrategyChoice == 3) ImGui::TextDisabled("Opportunist requires one balance resource for all income and costs.");
-		settings.Strategy = settings.StrategyChoice == 1 ? GE::StrategyKind::Lookahead : settings.StrategyChoice == 2 ? GE::StrategyKind::Random
-			: settings.StrategyChoice == 3 ? GE::StrategyKind::Opportunist : GE::StrategyKind::Greedy;
-		settings.VaryIncome = settings.CurveScope == 1;
-		ImGui::InputInt("Finalists per pass (across all starts)", &settings.Finalists, 0);
-		if(ImGui::IsItemHovered()) ImGui::SetTooltip("Top screening scores advance to purchase-sequence optimization; completed finalists are rescored with the same fitness profile.");
-		if(ImGui::BeginCombo("Purchase optimizer", settings.OptimizerMode == GE::HillClimbMode::ForwardPass ? "Forward pass" : "Hill climb")) {
-			if(ImGui::Selectable("Hill climb", settings.OptimizerMode == GE::HillClimbMode::BestNeighbor)) settings.OptimizerMode = GE::HillClimbMode::BestNeighbor;
-			if(ImGui::Selectable("Forward pass", settings.OptimizerMode == GE::HillClimbMode::ForwardPass)) settings.OptimizerMode = GE::HillClimbMode::ForwardPass;
-			ImGui::EndCombo();
+		if(settings.Editing) {
+			ImGui::SeparatorText("Search breadth");
+			ImGui::InputInt("Starting economies", &settings.Starts, 0);
+			if(ImGui::IsItemHovered()) ImGui::SetTooltip("Maximum mutation parents; unfilled slots explore fresh broad starts. The original is retained as a baseline.");
+			ImGui::InputInt("Variations per start / pass", &settings.Variations, 0);
+			ImGui::InputInt("Candidates to keep", &settings.Keep, 0);
+			if(ImGui::IsItemHovered()) ImGui::SetTooltip("Identical purchase sequences, purchase times, completion times, and stop reasons are always deduplicated.");
+			ImGui::InputDouble("Mutation size (%)", &settings.MutationPercent, 0, 0, "%.3g");
+			if(ImGui::IsItemHovered()) ImGui::SetTooltip("Mutate a magnitude or an enabled shape or payout interval. Fresh starts vary all selected parameters over a wider log range; payout intervals are rounded to milliseconds within the configured bounds.");
+			ImGui::SeparatorText("Candidate evaluation");
+			auto strategyChoice = settings.Strategy == GE::StrategyKind::Lookahead ? 1 : settings.Strategy == GE::StrategyKind::Random ? 2
+				: settings.Strategy == GE::StrategyKind::Opportunist ? 3 : settings.Strategy == GE::StrategyKind::Hybrid ? 4 : settings.Strategy == GE::StrategyKind::AStar ? 5 : 0;
+			ImGui::Combo("Screening strategy", &strategyChoice, "Greedy\0Lookahead\0Random\0Opportunist\0Hybrid\0A* 2-choice\0");
+			if(strategyChoice == 5) ImGui::TextWrapped("A* 2-choice can spend 5 seconds / 100,000 stored nodes per candidate, including Opportunist initialization. Searches last/next-tier purchases; requires monotone own-count income and fixed intervals. Slower than Opportunist screening; no global optimality claim.");
+			if(strategyChoice == 1 || strategyChoice == 4) ImGui::InputInt("Screening lookahead depth (1-3)", &settings.LookaheadDepth, 0);
+			if(strategyChoice == 3 || strategyChoice == 4) ImGui::TextDisabled("Opportunist and Hybrid require one balance resource for all income and costs.");
+			settings.Strategy = strategyChoice == 1 ? GE::StrategyKind::Lookahead : strategyChoice == 2 ? GE::StrategyKind::Random
+				: strategyChoice == 3 ? GE::StrategyKind::Opportunist : strategyChoice == 4 ? GE::StrategyKind::Hybrid : strategyChoice == 5 ? GE::StrategyKind::AStar : GE::StrategyKind::Greedy;
+			ImGui::InputInt("Finalists per pass (across all starts)", &settings.Finalists, 0);
+			if(ImGui::IsItemHovered()) ImGui::SetTooltip("Top screening scores advance to purchase-sequence optimization; completed finalists are rescored with the same fitness profile.");
+			if(ImGui::BeginCombo("Purchase optimizer", settings.OptimizerMode == GE::HillClimbMode::ForwardPass ? "Forward pass" : "Hill climb")) {
+				if(ImGui::Selectable("Hill climb", settings.OptimizerMode == GE::HillClimbMode::BestNeighbor)) settings.OptimizerMode = GE::HillClimbMode::BestNeighbor;
+				if(ImGui::Selectable("Forward pass", settings.OptimizerMode == GE::HillClimbMode::ForwardPass)) settings.OptimizerMode = GE::HillClimbMode::ForwardPass;
+				ImGui::EndCombo();
+			}
+			ImGui::InputInt("Optimizer passes per finalist", &settings.OptimizerPasses, 0);
+			ImGui::InputInt("Optimizer restarts (0 = off)", &settings.OptimizerRestarts, 0);
+			if(ImGui::IsItemHovered()) ImGui::SetTooltip("Uses the search seed. All attempts share the finalist's pass and time budgets, including the original economy.");
+			ImGui::InputDouble("Optimizer time per finalist (s)", &settings.OptimizerSeconds, 0, 0, "%.3g");
+			if(ImGui::IsItemHovered()) ImGui::SetTooltip("Equal limits for every finalist; stop at whichever optimizer limit is reached first.");
+			ImGui::SeparatorText("Search budget");
+			ImGui::InputInt("CPU workers (0 = automatic)", &settings.Workers, 0);
+			if(ImGui::IsItemHovered()) ImGui::SetTooltip("One shared budget for variations and purchase optimization; capped to available logical processors. Automatic leaves one processor free.");
+			ImGui::InputInt("Maximum search passes", &settings.MaxPasses, 0);
+			ImGui::InputDouble("Overall time limit (s)", &settings.SearchSeconds, 0, 0, "%.3g");
+			if(ImGui::IsItemHovered()) ImGui::SetTooltip("Includes screening and optimization across all starts; stop at the first search limit reached.");
+			ImGui::InputInt("Stop after passes without improvement", &settings.StalledPasses, 0);
+			std::array<char, 256> name{};
+			settings.Name.copy(name.data(), name.size() - 1);
+			if(ImGui::InputText("Preset name", name.data(), name.size())) settings.Name = name.data();
+			ImGui::BeginDisabled(!settings.Loaded);
+			if(ImGui::Button(settings.Name == settings.SavedName ? "Save preset" : "Save as new preset")) {
+				try {
+					if(settings.Name != settings.SavedName && settings.Presets.contains(settings.Name))
+						throw std::invalid_argument("Preset already exists. Select it to update it.");
+					auto presets = settings.Presets;
+					EconomyTool::GenerationSettings search;
+					EconomyTool::ApplyGenerationPreset(search, EconomyTool::DescribeGenerationPreset(settings));
+					presets[settings.Name] = search;
+					settings.Store.Save(presets);
+					settings.Presets = std::move(presets);
+					settings.SavedName = settings.Name;
+					settings.Error.clear();
+				} catch(const std::exception& error) { settings.Error = error.what(); }
+			}
+			ImGui::EndDisabled();
+			ImGui::SameLine();
+			if(ImGui::Button("Reset search settings")) {
+				EconomyTool::ApplyGenerationPreset(settings, EconomyTool::DescribeGenerationPreset(
+					settings.SavedName.empty() ? EconomyTool::GenerationSettings{} : settings.Presets.at(settings.SavedName)));
+				settings.Name = settings.SavedName;
+				settings.Error.clear();
+			}
 		}
-		ImGui::InputInt("Optimizer passes per finalist", &settings.OptimizerPasses, 0);
-		ImGui::InputDouble("Optimizer time per finalist (s)", &settings.OptimizerSeconds, 0, 0, "%.3g");
-		if(ImGui::IsItemHovered()) ImGui::SetTooltip("Equal limits for every finalist; stop at whichever optimizer limit is reached first.");
-		ImGui::SeparatorText("Search budget");
-		ImGui::InputInt("CPU workers (0 = automatic)", &settings.Workers, 0);
-		if(ImGui::IsItemHovered()) ImGui::SetTooltip("One shared budget for variations and purchase optimization; capped to available logical processors. Automatic leaves one processor free.");
-		ImGui::InputInt("Maximum search passes", &settings.MaxPasses, 0);
-		ImGui::InputDouble("Overall time limit (s)", &settings.SearchSeconds, 0, 0, "%.3g");
-		if(ImGui::IsItemHovered()) ImGui::SetTooltip("Includes screening and optimization across all starts; stop at the first search limit reached.");
-		ImGui::InputInt("Stop after passes without improvement", &settings.StalledPasses, 0);
+		if(!settings.Error.empty()) ImGui::TextWrapped("%s", settings.Error.c_str());
 		auto valid = EconomyTool::ValidateGenerationSettings(settings);
 		if(!valid) ImGui::TextWrapped("%s", valid.error().c_str());
 		auto unsaved = std::any_of(state.GenerationSaveErrors.begin(), state.GenerationSaveErrors.end(), [](auto& error) { return !error.empty(); });
@@ -1323,7 +1446,7 @@ namespace EconomyTool::Ui::Screens::Simulation {
 				ImGui::PushID(static_cast<int>(i));
 				ImGui::TableNextRow();
 				ImGui::TableNextColumn();
-				if(saved.VariationId) ImGui::Text("Variation %zu", *saved.VariationId);
+				if(saved.VariationId) ImGui::Text("%s %zu", candidate.Scope.c_str(), *saved.VariationId);
 				else ImGui::TextUnformatted("Unsaved candidate");
 				ImGui::TableNextColumn(); ImGui::Text("%.4f", candidate.Fitness.Score);
 				ImGui::TableNextColumn(); ImGui::Text("%.2f", std::chrono::duration<double>(candidate.Optimized ? candidate.Optimized->Result.Elapsed : candidate.Source.Result.Elapsed).count());

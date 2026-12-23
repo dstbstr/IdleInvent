@@ -100,6 +100,8 @@ namespace EconomyTool::Ui {
 				case GE::StrategyKind::Random: return "random";
 				case GE::StrategyKind::Lookahead: return "lookahead";
 				case GE::StrategyKind::Opportunist: return "opportunist";
+				case GE::StrategyKind::Hybrid: return "hybrid";
+				case GE::StrategyKind::AStar: return "astar";
 			}
 			throw std::invalid_argument("Unknown simulation strategy.");
 		}
@@ -109,6 +111,8 @@ namespace EconomyTool::Ui {
 			if(value == "random") return GE::StrategyKind::Random;
 			if(value == "lookahead") return GE::StrategyKind::Lookahead;
 			if(value == "opportunist") return GE::StrategyKind::Opportunist;
+			if(value == "hybrid") return GE::StrategyKind::Hybrid;
+			if(value == "astar") return GE::StrategyKind::AStar;
 			throw std::invalid_argument("Unknown simulation strategy: " + value);
 		}
 
@@ -191,6 +195,7 @@ namespace EconomyTool::Ui {
 			return {{"evaluations", stats->Evaluations}, {"completedPasses", stats->CompletedPasses}, {"converged", stats->Converged},
 				{"workers", stats->Execution.Workers}, {"batchSize", stats->Execution.BatchSize},
 				{"mode", stats->Execution.Mode == GE::HillClimbMode::ForwardPass ? "forward_pass" : "hill_climb"}, {"maxPasses", stats->Execution.MaxPasses},
+				{"maxRestarts", stats->Execution.MaxRestarts}, {"seed", stats->Execution.Seed}, {"restarts", stats->Restarts},
 				{"sourceActions", std::move(source)}, {"sourceElapsedMilliseconds", stats->SourceElapsed.count()}};
 		}
 
@@ -203,6 +208,9 @@ namespace EconomyTool::Ui {
 			if(mode == "forward_pass") stats.Execution.Mode = GE::HillClimbMode::ForwardPass;
 			else if(mode != "hill_climb") throw std::invalid_argument("Unknown saved purchase optimizer mode.");
 			stats.Execution.MaxPasses = value.value("maxPasses", size_t{0});
+			stats.Execution.MaxRestarts = value.value("maxRestarts", size_t{0});
+			stats.Execution.Seed = value.value("seed", std::uint64_t{0});
+			stats.Restarts = value.value("restarts", size_t{0});
 			if(value.contains("sourceActions") && !value.at("sourceActions").is_null()) {
 				RequireArray(value.at("sourceActions"), "Optimization source actions");
 				stats.SourceActions.emplace();
@@ -262,13 +270,21 @@ namespace EconomyTool::Ui {
 				samples.push_back({{"elapsedMilliseconds", sample.Elapsed.count()}, {"resourceBalance", sample.ResourceBalance},
 					{"resourceIncome", sample.ResourceIncome}, {"resources", std::move(resources)}});
 			}
+			json astar = nullptr;
+			if(run.Result.AStar) {
+				auto& stats = *run.Result.AStar;
+				astar = {{"expanded", stats.Expanded}, {"generated", stats.Generated}, {"stored", stats.Stored},
+					{"peakFrontier", stats.PeakFrontier}, {"pruned", stats.Pruned}, {"duplicates", stats.Duplicates},
+					{"initialLowerBoundMilliseconds", stats.InitialLowerBound.count()}, {"lowerBoundMilliseconds", stats.LowerBound.count()},
+					{"searchSeconds", stats.SearchSeconds}, {"optimal", stats.Optimal}, {"stop", stats.Stop}, {"neighbors", stats.Neighbors}};
+			}
 			return {{"version", FileVersion}, {"economy", SerializeEconomy(run.Economy)}, {"inputs", SerializeInputs(run.Inputs)},
 				{"options", {{"goal", GoalName(run.Options.Goal)}, {"resource", run.Options.Resource}, {"target", run.Options.Target},
 					{"timeLimitMilliseconds", run.Options.TimeLimit.count()}, {"maxActions", run.Options.MaxActions},
 					{"maxEvents", run.Options.MaxEvents}, {"targets", run.Options.Targets}}},
 				{"result", {{"stop", StopName(run.Result.Stop)}, {"finalResources", SerializeWallet(run.Result.FinalState.Resources)},
 					{"finalGenerators", std::move(generatorStates)}, {"elapsedMilliseconds", run.Result.Elapsed.count()},
-					{"events", run.Result.Events}, {"actions", std::move(actions)}, {"samples", std::move(samples)}}},
+					{"events", run.Result.Events}, {"actions", std::move(actions)}, {"samples", std::move(samples)}, {"astar", std::move(astar)}}},
 				{"processingTimeTicks", run.ProcessingTime.count()}, {"hillClimb", SerializeHillClimb(run.HillClimb)},
 				{"human", SerializeHuman(run.Human)}, {"selected", run.Selected}};
 		}
@@ -293,6 +309,17 @@ namespace EconomyTool::Ui {
 				.FinalState = std::move(finalState),
 				.Elapsed = BaseTime{result.at("elapsedMilliseconds").get<BaseTime::rep>()},
 				.Events = result.at("events").get<size_t>()};
+			if(result.contains("astar") && !result.at("astar").is_null()) {
+				auto& stats = result.at("astar");
+				decodedResult.AStar = GE::AStarStats{
+					.Expanded = stats.at("expanded").get<size_t>(), .Generated = stats.at("generated").get<size_t>(),
+					.Stored = stats.at("stored").get<size_t>(), .PeakFrontier = stats.at("peakFrontier").get<size_t>(),
+					.Pruned = stats.at("pruned").get<size_t>(), .Duplicates = stats.at("duplicates").get<size_t>(),
+					.InitialLowerBound = BaseTime{stats.at("initialLowerBoundMilliseconds").get<BaseTime::rep>()},
+					.LowerBound = BaseTime{stats.at("lowerBoundMilliseconds").get<BaseTime::rep>()},
+					.SearchSeconds = stats.at("searchSeconds").get<double>(), .Optimal = stats.at("optimal").get<bool>(),
+					.Stop = stats.at("stop").get<std::string>(), .Neighbors = stats.value("neighbors", size_t{0})};
+			}
 			for(const auto& action : result.at("actions"))
 				decodedResult.Actions.push_back({action.at("generatorIndex").get<size_t>(), BaseTime{action.at("elapsedMilliseconds").get<BaseTime::rep>()}});
 			for(const auto& sample : result.at("samples")) {

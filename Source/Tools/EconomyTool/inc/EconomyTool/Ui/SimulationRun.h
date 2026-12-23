@@ -35,6 +35,7 @@ namespace EconomyTool::Ui {
 		GE::HillClimbExecution Execution;
 		std::optional<std::vector<GE::SimulationAction>> SourceActions;
 		BaseTime SourceElapsed{};
+		size_t Restarts{};
 	};
 
 	struct HumanRun {

@@ -1,6 +1,7 @@
 #include <GE/Simulation/EventSimulation.h>
 #include <GE/Simulation/IStrategy.h>
 #include <gtest/gtest.h>
+#include <thread>
 
 namespace {
 	using namespace GE;
@@ -191,6 +192,81 @@ namespace {
 		economy.Generators[0].Costs.erase("wood");
 		economy.Generators[0].OutputResource = "wood";
 		EXPECT_FALSE(RunEventSimulation(economy, state, options, StrategyKind::Opportunist, 0));
+	}
+
+	TEST(EventSimulationTest, HybridCrossesAnInvestmentValleyAndReproducesItsPlan) {
+		Economy economy{.Generators = {
+			{.Name = "Starter", .OutputResource = "food", .Income = Curve{"x"}, .Costs = {{"food", Curve{"10000"}}}},
+			{.Name = "School", .OutputResource = "food", .Income = Curve{"0.1 * x"}, .Costs = {{"food", Curve{"10"}}}}
+		}};
+		economy.Generators[1].Income.Thresholds = {{2, 100}};
+		SimulationState state{.Generators = {{1, BaseTime{500}}, {0, ZeroTime}}};
+		SimulationOptions options{.Goal = SimulationGoal::ResourceBalance,
+			.TimeLimit = OneSecond * 200, .MaxActions = 100, .MaxEvents = 10000, .Targets = {{"food", 100}}};
+		auto opportunist = RunEventSimulation(economy, state, options, StrategyKind::Opportunist, 42);
+		ASSERT_TRUE(opportunist) << opportunist.error();
+		EXPECT_TRUE(opportunist->Actions.empty());
+		auto shallow = RunEventSimulation(economy, state, options, StrategyKind::Lookahead, 42, 1);
+		ASSERT_TRUE(shallow) << shallow.error();
+		EXPECT_TRUE(shallow->Actions.empty());
+		for(size_t depth : {1u, 2u, 3u}) {
+			auto hybrid = RunEventSimulation(economy, state, options, StrategyKind::Hybrid, 42, depth);
+			auto repeated = RunEventSimulation(economy, state, options, StrategyKind::Hybrid, 42, depth);
+			ASSERT_TRUE(hybrid) << hybrid.error();
+			ASSERT_TRUE(repeated) << repeated.error();
+			EXPECT_EQ(hybrid->Stop, SimulationStop::ObjectiveReached);
+			EXPECT_LT(hybrid->Elapsed, opportunist->Elapsed);
+			ASSERT_GE(hybrid->Actions.size(), 2u);
+			EXPECT_EQ(hybrid->Actions[0].GeneratorIndex, 1u);
+			EXPECT_EQ(hybrid->Actions[0].Elapsed, BaseTime{9500});
+			EXPECT_EQ(hybrid->Elapsed, repeated->Elapsed);
+			ASSERT_EQ(hybrid->Actions.size(), repeated->Actions.size());
+			for(size_t i = 0; i < hybrid->Actions.size(); ++i) {
+				EXPECT_EQ(hybrid->Actions[i].GeneratorIndex, repeated->Actions[i].GeneratorIndex);
+				EXPECT_EQ(hybrid->Actions[i].Elapsed, repeated->Actions[i].Elapsed);
+			}
+		}
+	}
+
+	TEST(EventSimulationTest, HybridCanStopAndRespectsBudgetsValidationAndCancellation) {
+		Economy economy{.Generators = {
+			{.Name = "Farm", .OutputResource = "food", .Income = Curve{"x"}, .Costs = {{"food", Curve{"5"}}}}
+		}};
+		SimulationState state{.Generators = {{1, ZeroTime}}};
+		SimulationOptions options{.Goal = SimulationGoal::ResourceBalance, .Resource = "food", .Target = 6,
+			.TimeLimit = OneSecond * 100, .MaxActions = 10, .MaxEvents = 1000};
+		auto stopped = RunEventSimulation(economy, state, options, StrategyKind::Hybrid, 42, 3);
+		ASSERT_TRUE(stopped) << stopped.error();
+		EXPECT_TRUE(stopped->Actions.empty());
+		EXPECT_EQ(stopped->Elapsed, OneSecond * 6);
+		options.Target = 100;
+		options.MaxActions = 1;
+		auto limited = RunEventSimulation(economy, state, options, StrategyKind::Hybrid, 42, 3);
+		ASSERT_TRUE(limited) << limited.error();
+		EXPECT_LE(limited->Actions.size(), 1u);
+		options.MaxActions = 10;
+		options.MaxEvents = 3;
+		limited = RunEventSimulation(economy, state, options, StrategyKind::Hybrid, 42, 3);
+		ASSERT_TRUE(limited) << limited.error();
+		EXPECT_EQ(limited->Stop, SimulationStop::EventLimit);
+		EXPECT_LE(limited->Events, 3u);
+		EXPECT_FALSE(RunEventSimulation(economy, state, options, StrategyKind::Hybrid, 42, 0));
+		EXPECT_FALSE(RunEventSimulation(economy, state, options, StrategyKind::Hybrid, 42, 4));
+		options.Goal = SimulationGoal::TimeLimit;
+		EXPECT_FALSE(RunEventSimulation(economy, state, options, StrategyKind::Hybrid, 42, 1));
+		options.Goal = SimulationGoal::ResourceBalance;
+		economy.Generators[0].Costs["wood"] = Curve{"1"};
+		EXPECT_FALSE(RunEventSimulation(economy, state, options, StrategyKind::Hybrid, 42, 1));
+		economy.Generators[0].Costs.erase("wood");
+		options.MaxEvents = 1000000;
+		options.Target = 1e12;
+		options.TimeLimit = OneSecond * 86400;
+		std::stop_source cancellation;
+		std::jthread cancel([&] { std::this_thread::sleep_for(std::chrono::milliseconds{10}); cancellation.request_stop(); });
+		auto cancelled = RunEventSimulation(economy, state, options, StrategyKind::Hybrid, 42, 3, cancellation.get_token());
+		ASSERT_TRUE(cancelled) << cancelled.error();
+		EXPECT_EQ(cancelled->Stop, SimulationStop::Cancelled);
+		EXPECT_TRUE(cancelled->Actions.empty());
 	}
 
 	TEST(EventSimulationTest, StrategyKeepsItsChoiceUntilAffordable) {

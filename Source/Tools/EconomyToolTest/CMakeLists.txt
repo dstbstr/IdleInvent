@@ -12,6 +12,8 @@ add_executable(${PROJECT_NAME}
 	src/Fitness.test.cpp
 	src/FitnessFiles.test.cpp
 	src/Generation.test.cpp
+	src/GenerationPresets.test.cpp
+	src/UiState.test.cpp
 	../EconomyTool/src/Ui/ThresholdPlot.cpp
 	../EconomyTool/src/Ui/ManualSession.cpp
 	../EconomyTool/src/Ui/ResourcePicker.cpp

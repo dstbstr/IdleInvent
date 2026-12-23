@@ -3,6 +3,7 @@
 #include <EconomyTool/FitnessFiles.h>
 #include <EconomyTool/GrowthCurve.h>
 #include <EconomyTool/Generation.h>
+#include <EconomyTool/GenerationPresets.h>
 #include <EconomyTool/Ui/EconomyFiles.h>
 #include <EconomyTool/Ui/ScenarioFiles.h>
 
@@ -217,7 +218,9 @@ namespace {
 			else if(strategy == "lookahead") inputs.Strategy = GE::StrategyKind::Lookahead;
 			else if(strategy == "random") inputs.Strategy = GE::StrategyKind::Random;
 			else if(strategy == "opportunist") inputs.Strategy = GE::StrategyKind::Opportunist;
-			else throw std::invalid_argument("Strategy must be greedy, lookahead, random, or opportunist.");
+			else if(strategy == "hybrid") inputs.Strategy = GE::StrategyKind::Hybrid;
+			else if(strategy == "astar") inputs.Strategy = GE::StrategyKind::AStar;
+			else throw std::invalid_argument("Strategy must be greedy, lookahead, random, opportunist, hybrid, or astar.");
 		}
 		if(params.contains("seed")) inputs.Seed = Unsigned(params, "seed");
 		inputs.LookaheadDepth = Integer(params, "lookahead_depth", inputs.LookaheadDepth);
@@ -286,8 +289,17 @@ namespace {
 		case GE::SimulationStop::EventLimit: stop = "event_limit"; break;
 		case GE::SimulationStop::Cancelled: stop = "cancelled"; break;
 		}
-		return {{"run_id", id}, {"stop", stop}, {"elapsed_seconds", std::chrono::duration<double>(run->Result.Elapsed).count()},
+		Json response{{"run_id", id}, {"stop", stop}, {"elapsed_seconds", std::chrono::duration<double>(run->Result.Elapsed).count()},
 			{"purchase_count", run->Result.Actions.size()}};
+		if(run->Result.AStar) {
+			auto& stats = *run->Result.AStar;
+			response["astar"] = {{"expanded", stats.Expanded}, {"generated", stats.Generated}, {"stored", stats.Stored},
+				{"peak_frontier", stats.PeakFrontier}, {"pruned", stats.Pruned}, {"duplicates", stats.Duplicates},
+				{"initial_lower_bound_seconds", std::chrono::duration<double>(stats.InitialLowerBound).count()},
+				{"lower_bound_seconds", std::chrono::duration<double>(stats.LowerBound).count()},
+				{"search_seconds", stats.SearchSeconds}, {"optimal", stats.Optimal}, {"stop", stats.Stop}, {"neighbors", stats.Neighbors}};
+		}
+		return response;
 	}
 
 	struct GenerationRequest {
@@ -307,8 +319,15 @@ namespace {
 		if(found == scenarios.end()) throw std::invalid_argument("Saved scenario not found.");
 		if(!found->second.Value) throw std::runtime_error("Cannot load saved scenario: " + found->second.Error);
 		GenerationSettings settings;
+		if(params.contains("preset") || params.contains("presets_path")) {
+			auto presets = GenerationPresets(Path(params, "presets_path")).Load();
+			auto preset = presets.find(Text(params, "preset"));
+			if(preset == presets.end()) throw std::invalid_argument("Search preset not found.");
+			ApplyGenerationPreset(settings, DescribeGenerationPreset(preset->second));
+		}
 		if(params.contains("settings")) {
 			auto& value = Object(params, "settings");
+			if(value.contains("distinct")) throw std::invalid_argument("distinct was removed; identical playthroughs are always deduplicated.");
 			if(value.contains("seed")) settings.Seed = Unsigned(value, "seed");
 			settings.Starts = Integer(value, "starts", settings.Starts);
 			settings.Variations = Integer(value, "variations", settings.Variations);
@@ -318,6 +337,7 @@ namespace {
 			settings.MaxPasses = Integer(value, "max_passes", settings.MaxPasses);
 			settings.StalledPasses = Integer(value, "stalled_passes", settings.StalledPasses);
 			settings.OptimizerPasses = Integer(value, "optimizer_passes", settings.OptimizerPasses);
+			settings.OptimizerRestarts = Integer(value, "optimizer_restarts", settings.OptimizerRestarts);
 			settings.SearchSeconds = Number(value, "search_seconds", settings.SearchSeconds);
 			settings.OptimizerSeconds = Number(value, "optimizer_seconds", settings.OptimizerSeconds);
 			settings.Workers = Integer(value, "workers", settings.Workers);
@@ -329,14 +349,16 @@ namespace {
 				else if(optimizer == "forward_pass") settings.OptimizerMode = GE::HillClimbMode::ForwardPass;
 				else throw std::invalid_argument("Optimizer must be hill_climb or forward_pass.");
 			}
-			for(auto [key, target] : {std::pair{"vary_income", &settings.VaryIncome}, {"vary_shapes", &settings.VaryShapes},
+			for(auto [key, target] : {std::pair{"vary_income", &settings.VaryIncome}, {"vary_costs", &settings.VaryCosts}, {"vary_shapes", &settings.VaryShapes},
 				{"share_income_family", &settings.ShareIncomeFamily}, {"share_cost_family", &settings.ShareCostFamily},
-				{"vary_intervals", &settings.VaryIntervals}, {"distinct", &settings.Distinct}}) {
+				{"vary_intervals", &settings.VaryIntervals}}) {
 				if(!value.contains(key)) continue;
 				if(!value.at(key).is_boolean()) throw std::invalid_argument(std::string("Expected boolean: ") + key);
 				*target = value.at(key).get<bool>();
 			}
 			Ui::SimulationInputs inputs;
+			inputs.Strategy = settings.Strategy;
+			inputs.LookaheadDepth = settings.LookaheadDepth;
 			Strategy(value, inputs);
 			settings.Strategy = inputs.Strategy;
 			settings.LookaheadDepth = inputs.LookaheadDepth;
@@ -470,6 +492,25 @@ namespace {
 		if(method.starts_with("growth.")) return Growth(method, params);
 		if(method == "fitness.defaults") return Describe(FitnessTargets{});
 		if(method == "fitness.evaluate") return Evaluate(params);
+		if(method == "generation.presets.list" || method == "generation.presets.save") {
+			GenerationPresets store(Path(params, "path"));
+			auto presets = store.Load();
+			if(method == "generation.presets.list") {
+				Json result = Json::object();
+				for(auto& [name, settings] : presets) result[name] = DescribeGenerationPreset(settings);
+				return {{"presets", std::move(result)}};
+			}
+			auto name = Text(params, "name");
+			if(params.contains("overwrite") && !params.at("overwrite").is_boolean())
+				throw std::invalid_argument("Expected boolean overwrite.");
+			if(presets.contains(name) && !params.value("overwrite", false))
+				throw std::invalid_argument("Search preset already exists; use overwrite to replace it.");
+			GenerationSettings settings;
+			ApplyGenerationPreset(settings, Object(params, "settings"));
+			presets[name] = settings;
+			store.Save(presets);
+			return Json::object();
+		}
 		FitnessFiles store(Path(params, "path"));
 		auto profiles = store.Load();
 		if(method == "fitness.profiles.list") {
@@ -494,7 +535,7 @@ namespace EconomyHeadless {
 	bool RegisterAnalysis(Rpc::Server& server) {
 		auto generation = std::make_shared<GenerationJob>();
 		for(auto method : {"growth.generate", "growth.shuffle", "growth.sample", "fitness.defaults", "fitness.evaluate", "fitness.profiles.list", "fitness.profiles.save", "scenario.create", "simulation.run",
-			"generation.run", "generation.start", "generation.status", "generation.cancel", "economy.variations.list"}) {
+			"generation.run", "generation.start", "generation.status", "generation.cancel", "generation.presets.list", "generation.presets.save", "economy.variations.list"}) {
 			if(!server.Register(method, [method, generation](const Json& params) -> Rpc::Result {
 				try {
 					return Handle(method, params, *generation);

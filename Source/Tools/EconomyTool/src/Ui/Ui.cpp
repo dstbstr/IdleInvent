@@ -1,5 +1,8 @@
 #include <EconomyTool/Ui/Ui.h>
 #include <EconomyTool/Ui/Screens/Screens.h>
+#include <EconomyTool/Ui/UiState.h>
+#include <DesignPatterns/ServiceLocator.h>
+#include <Platform/Platform.h>
 
 #include <imgui.h>
 
@@ -7,6 +10,19 @@
 
 namespace {
 	using namespace EconomyTool::Ui;
+
+	std::optional<UiStateFile> StateFile;
+	UiState ObservedState;
+	std::string StateError;
+
+	void SaveState(bool retry = false) {
+		UiState current{Screens::Simulation::SelectedEconomy(), Screens::Simulation::SelectedVariation(),
+			Screens::Simulation::SelectedScenario(), Screens::GetActive()};
+		if(!StateFile || (!retry && current == ObservedState)) return;
+		ObservedState = current;
+		try { StateFile->Save(current); StateError.clear(); }
+		catch(const std::exception& error) { StateError = error.what(); }
+	}
 
 	bool NavigationItem(const char* label, bool select, bool disabled) {
 		ImGui::BeginDisabled(disabled);
@@ -30,7 +46,14 @@ namespace EconomyTool::Ui {
 		style.Colors[ImGuiCol_Button] = ImVec4{0.12f, 0.30f, 0.19f, 1.0f};
 		style.Colors[ImGuiCol_ButtonHovered] = ImVec4{0.18f, 0.39f, 0.24f, 1.0f};
 		style.Colors[ImGuiCol_ButtonActive] = ImVec4{0.22f, 0.46f, 0.28f, 1.0f};
-		return Screens::Initialize();
+		if(!Screens::Initialize()) return false;
+		StateFile.emplace(ServiceLocator::Get().GetRequired<Platform>().GetRootPath() / "EconomyTool" / "ui_state.json");
+		try {
+			ObservedState = StateFile->Load();
+			Screens::Simulation::RestoreSelection(ObservedState.Economy, ObservedState.Variation, ObservedState.Scenario);
+			Screens::SetActive(ObservedState.Tab);
+		} catch(const std::exception& error) { StateError = error.what(); }
+		return true;
 	}
 	void ShutDown() { Screens::ShutDown(); }
 
@@ -42,7 +65,7 @@ namespace EconomyTool::Ui {
 		if(ImGui::Begin("Economy Tool", nullptr, flags)) {
 			Screens::Simulation::RenderSelection();
 			static auto lastActive = Screens::GetActive();
-			static std::optional<Screen> pending;
+			static std::optional<Screen> pending{Screens::GetActive()};
 			auto active = Screens::GetActive();
 			if(active != lastActive) pending = active;
 			auto running = Screens::Simulation::Running();
@@ -63,10 +86,15 @@ namespace EconomyTool::Ui {
 			}
 			lastActive = Screens::GetActive();
 			ImGui::Separator();
+			if(!StateError.empty()) {
+				ImGui::TextWrapped("UI state: %s", StateError.c_str());
+				if(ImGui::Button("Retry saving UI state")) SaveState(true);
+			}
 			if(ImGui::BeginChild("Screen", ImVec2{0, 0}, ImGuiChildFlags_None, ImGuiWindowFlags_AlwaysVerticalScrollbar)) {
 				Screens::Render();
 			}
 			ImGui::EndChild();
+			SaveState();
 		}
 		ImGui::End();
 	}

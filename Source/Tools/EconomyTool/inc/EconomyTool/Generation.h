@@ -9,18 +9,20 @@
 namespace EconomyTool {
 	struct GenerationSettings {
 		std::uint64_t Seed{0};
-		int Starts{4}, Variations{8}, Keep{5}, Finalists{4};
-		bool VaryIncome{false}, Distinct{true};
+		int Starts{4}, Variations{8}, Keep{1}, Finalists{4};
+		bool VaryIncome{false}, VaryCosts{true};
 		double MutationPercent{10};
 		GE::StrategyKind Strategy{GE::StrategyKind::Greedy};
 		int LookaheadDepth{1};
 		int MaxPasses{50}, StalledPasses{10}, OptimizerPasses{5};
 		double SearchSeconds{60}, OptimizerSeconds{15};
 		int Workers{0};
+		int OptimizerRestarts{4};
 		GE::HillClimbMode OptimizerMode{GE::HillClimbMode::BestNeighbor};
 		bool VaryShapes{false}, VaryIntervals{false};
 		bool ShareIncomeFamily{true}, ShareCostFamily{true};
 		double MinimumIntervalSeconds{0.1}, MaximumIntervalSeconds{10};
+		bool operator==(const GenerationSettings&) const = default;
 	};
 
 	struct GenerationShape {
@@ -36,6 +38,7 @@ namespace EconomyTool {
 		FitnessProfile Fitness;
 		std::vector<std::optional<GenerationShape>> Shapes;
 		std::vector<BaseTime> PayoutIntervals;
+		std::string Scope;
 	};
 
 	struct GenerationResult {

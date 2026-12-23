@@ -12,6 +12,7 @@ target_sources(${PROJECT_NAME} PRIVATE
 	src/Economy/GeneratorMarshaller.cpp
 	src/Simulation/DeterministicSimulation.cpp
 	src/Simulation/EventSimulation.cpp
+	src/Simulation/AStar.cpp
 	src/Simulation/IStrategy.cpp
 	src/Simulation/Objective.cpp
 	src/Simulation/Simulation.cpp

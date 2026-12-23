@@ -9,9 +9,11 @@ add_library(EconomyAnalysis
 	src/Fitness.cpp
 	src/FitnessFiles.cpp
 	src/Generation.cpp
+	src/GenerationPresets.cpp
 	src/Ui/EconomyFiles.cpp
 	src/Ui/ScenarioFiles.cpp
 	src/Ui/SimulationRun.cpp
+	src/Ui/UiState.cpp
 )
 target_include_directories(EconomyAnalysis PUBLIC inc)
 target_link_libraries(EconomyAnalysis PUBLIC EconomyLib nlohmann_json::nlohmann_json)

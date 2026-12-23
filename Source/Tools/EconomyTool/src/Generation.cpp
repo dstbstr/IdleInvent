@@ -130,7 +130,7 @@ namespace {
 	}
 
 	GE::Economy Apply(const GE::Economy& original, const std::vector<double>& magnitudes,
-		const std::vector<std::optional<GenerationShape>>& shapes, const std::vector<BaseTime>& intervals, bool income) {
+		const std::vector<std::optional<GenerationShape>>& shapes, const std::vector<BaseTime>& intervals, bool income, bool costs) {
 		auto economy = original;
 		size_t index = 0;
 		auto apply = [&](GE::Curve& curve, bool isIncome) {
@@ -140,7 +140,7 @@ namespace {
 		for(size_t i = 0; i < economy.Generators.size(); ++i) {
 			auto& generator = economy.Generators[i];
 			if(income) apply(generator.Income, true);
-			for(auto& [resource, curve] : generator.Costs) apply(curve, false);
+			if(costs) for(auto& [resource, curve] : generator.Costs) apply(curve, false);
 			if(!intervals.empty()) generator.TimePerIncome = intervals[i];
 		}
 		return economy;
@@ -196,7 +196,8 @@ namespace {
 
 	class FamilyOrder {
 	public:
-		explicit FamilyOrder(const GE::Economy& economy, bool varyIncome) : m_Economy(economy), m_VaryIncome(varyIncome) {
+		explicit FamilyOrder(const GE::Economy& economy, bool varyIncome, bool varyCosts)
+			: m_Economy(economy), m_VaryIncome(varyIncome), m_VaryCosts(varyCosts) {
 			auto classify = [](const GE::Curve& curve) {
 				try { return ClassifyFamily(curve); }
 				catch(const std::logic_error&) { return std::optional<GrowthFamily>{}; }
@@ -220,7 +221,7 @@ namespace {
 				if(!generator.Costs.empty() && !income)
 					return "Cannot identify the income growth family for " + generator.Name + ".";
 				for(auto& [resource, curve] : generator.Costs) {
-					auto cost = family(true);
+					auto cost = family(m_VaryCosts);
 					if(!cost) return "Cannot identify the " + resource + " cost growth family for " + generator.Name + ".";
 					if(*cost <= *income)
 						return "Growth family order: " + generator.Name + " " + resource + " cost must grow faster than its income.";
@@ -230,7 +231,7 @@ namespace {
 		}
 	private:
 		const GE::Economy& m_Economy;
-		bool m_VaryIncome;
+		bool m_VaryIncome, m_VaryCosts;
 		std::vector<std::optional<GrowthFamily>> m_Original;
 	};
 
@@ -311,25 +312,9 @@ namespace {
 		return true;
 	}
 
-	bool SimilarMagnitudes(const std::vector<double>& left, const std::vector<double>& right, bool distinct) {
-		double difference = 0;
-		for(size_t i = 0; i < left.size(); ++i)
-			difference = std::max(difference, std::abs(std::log(left[i]) - std::log(right[i])));
-		return difference < (distinct ? std::log(1.02) : 1e-12);
-	}
-
-	bool SimilarIntervals(const std::vector<BaseTime>& left, const std::vector<BaseTime>& right, bool distinct) {
-		double difference = 0;
-		for(size_t i = 0; i < left.size(); ++i)
-			difference = std::max(difference, std::abs(std::log(static_cast<double>(left[i].count())) - std::log(static_cast<double>(right[i].count()))));
-		return difference < (distinct ? std::log(1.02) : 1e-12);
-	}
-
-	bool Retain(std::vector<GenerationCandidate>& kept, GenerationCandidate candidate, size_t limit, bool distinct) {
+	bool Retain(std::vector<GenerationCandidate>& kept, GenerationCandidate candidate, size_t limit) {
 		auto duplicate = [&](const GenerationCandidate& existing) {
-			return (existing.Shapes == candidate.Shapes && SimilarMagnitudes(existing.Magnitudes, candidate.Magnitudes, distinct)
-				&& SimilarIntervals(existing.PayoutIntervals, candidate.PayoutIntervals, distinct))
-				|| SamePlaythrough(existing.Optimized ? existing.Optimized->Result : existing.Source.Result,
+			return SamePlaythrough(existing.Optimized ? existing.Optimized->Result : existing.Source.Result,
 					candidate.Optimized ? candidate.Optimized->Result : candidate.Source.Result);
 		};
 		if(std::any_of(kept.begin(), kept.end(), [&](auto& existing) { return duplicate(existing) && existing.Fitness.Score >= candidate.Fitness.Score; })) return false;
@@ -374,38 +359,44 @@ namespace {
 		auto prepared = Ui::PrepareSimulation(source.Economy, source.Inputs);
 		if(!prepared) return std::unexpected(prepared.error());
 		auto optimized = source;
-		optimized.HillClimb = Ui::HillClimbStats{.Execution = {.Workers = workers, .Mode = settings.OptimizerMode, .MaxPasses = static_cast<size_t>(settings.OptimizerPasses)},
+		optimized.HillClimb = Ui::HillClimbStats{.Execution = {.Workers = workers, .Mode = settings.OptimizerMode, .MaxPasses = static_cast<size_t>(settings.OptimizerPasses),
+			.MaxRestarts = static_cast<size_t>(settings.OptimizerRestarts), .Seed = settings.Seed},
 			.SourceActions = source.Result.Actions, .SourceElapsed = source.Result.Elapsed};
 		Deadline deadline(settings.OptimizerSeconds, token);
 		auto started = Clock::now();
-		for(int pass = 0; pass < settings.OptimizerPasses && !deadline.Token().stop_requested(); ++pass) {
-			std::vector<size_t> sequence;
-			for(auto& action : optimized.Result.Actions) sequence.push_back(action.GeneratorIndex);
-			auto result = GE::RunHillClimbPass(source.Economy, prepared->first, prepared->second, sequence, deadline.Token(), {}, optimized.HillClimb->Execution);
-			if(!result) return std::unexpected(result.error());
-			if(!*result) break;
+		std::vector<size_t> sequence;
+		for(auto& action : source.Result.Actions) sequence.push_back(action.GeneratorIndex);
+		auto result = GE::RunHillClimb(source.Economy, prepared->first, prepared->second, sequence, deadline.Token(), {}, optimized.HillClimb->Execution);
+		if(!result) return std::unexpected(result.error());
+		if(*result) {
 			auto& completed = **result;
 			optimized.Result = std::move(completed.Best);
-			optimized.HillClimb->Evaluations += completed.Evaluations;
-			if(completed.Complete) ++optimized.HillClimb->CompletedPasses;
-			optimized.HillClimb->Converged = completed.Complete && !completed.Improved;
-			if(optimized.HillClimb->Converged) break;
+			optimized.HillClimb->Evaluations = completed.Evaluations;
+			optimized.HillClimb->CompletedPasses = completed.CompletedPasses;
+			optimized.HillClimb->Converged = completed.Converged;
+			optimized.HillClimb->Restarts = completed.Restarts;
 		}
 		optimized.ProcessingTime = Clock::now() - started;
 		auto effective = targets;
 		if(source.Options.Goal == GE::SimulationGoal::TimeLimit) effective.OptimizationGain.Weight = 0;
 		auto score = EvaluateFitness(optimized, effective, source.Options.Goal == GE::SimulationGoal::TimeLimit ? nullptr : &source);
 		if(!score) return std::unexpected(score.error());
-		return GenerationCandidate{std::move(magnitudes), std::move(source), std::move(optimized), *score, std::move(shapes), std::move(intervals)};
+		std::string scope;
+		for(auto [enabled, name] : {std::pair{settings.VaryIncome, "Income"}, {settings.VaryCosts, "Cost"}, {settings.VaryIntervals, "Interval"}})
+			if(enabled) { if(!scope.empty()) scope += "+"; scope += name; }
+		return GenerationCandidate{std::move(magnitudes), std::move(source), std::move(optimized), *score, std::move(shapes), std::move(intervals), std::move(scope)};
 	}
 }
 
 namespace EconomyTool {
 	std::expected<void, std::string> ValidateGenerationSettings(const GenerationSettings& settings) {
+		if(!settings.VaryIncome && !settings.VaryCosts && !settings.VaryIntervals)
+			return std::unexpected("Select income, costs, or payout intervals to vary.");
 		if(settings.Starts < 1 || settings.Variations < 1 || settings.Keep < 1 || settings.Finalists < 1 || settings.OptimizerPasses < 1
 			|| settings.MaxPasses < 1 || settings.StalledPasses < 1)
 			return std::unexpected("Search counts and pass limits must be positive.");
 		if(settings.Workers < 0) return std::unexpected("Worker budget must be nonnegative; zero selects automatically.");
+		if(settings.OptimizerRestarts < 0) return std::unexpected("Optimizer restarts must be nonnegative.");
 		if(settings.OptimizerMode != GE::HillClimbMode::BestNeighbor && settings.OptimizerMode != GE::HillClimbMode::ForwardPass)
 			return std::unexpected("Unknown purchase optimizer mode.");
 		if(!std::isfinite(settings.MutationPercent) || settings.MutationPercent <= 0
@@ -413,7 +404,7 @@ namespace EconomyTool {
 			|| !std::isfinite(settings.OptimizerSeconds) || settings.OptimizerSeconds <= 0 || settings.OptimizerSeconds > 86400)
 			return std::unexpected("Mutation size must be positive and finite; time budgets must be in (0, 86400] seconds.");
 		if(settings.Strategy != GE::StrategyKind::Greedy && settings.Strategy != GE::StrategyKind::Random && settings.Strategy != GE::StrategyKind::Lookahead
-			&& settings.Strategy != GE::StrategyKind::Opportunist)
+			&& settings.Strategy != GE::StrategyKind::Opportunist && settings.Strategy != GE::StrategyKind::Hybrid && settings.Strategy != GE::StrategyKind::AStar)
 			return std::unexpected("Unknown screening strategy.");
 		if(settings.LookaheadDepth < 1 || settings.LookaheadDepth > static_cast<int>(GE::MaxLookaheadDepth))
 			return std::unexpected("Lookahead depth must be between 1 and 3.");
@@ -438,7 +429,7 @@ namespace EconomyTool {
 			return std::unexpected("Screening needs a positive purchase wait, streak, completion, or final wait weight.");
 		auto prepared = Ui::PrepareSimulation(scenario.Economy, scenario.Inputs);
 		if(!prepared) return std::unexpected(prepared.error());
-		if(settings.Strategy == GE::StrategyKind::Opportunist)
+		if(settings.Strategy == GE::StrategyKind::Opportunist || settings.Strategy == GE::StrategyKind::Hybrid || settings.Strategy == GE::StrategyKind::AStar)
 			if(auto valid = GE::ValidateOpportunist(scenario.Economy, prepared->second); !valid) return std::unexpected(valid.error());
 		size_t dimensions = 0;
 		std::vector<size_t> sharedIncome, sharedCosts;
@@ -447,9 +438,11 @@ namespace EconomyTool {
 				if(settings.VaryShapes && settings.ShareIncomeFamily) sharedIncome.push_back(dimensions);
 				++dimensions;
 			}
-			if(settings.VaryShapes && settings.ShareCostFamily)
-				for(size_t i = 0; i < generator.Costs.size(); ++i) sharedCosts.push_back(dimensions + i);
-			dimensions += generator.Costs.size();
+			if(settings.VaryCosts) {
+				if(settings.VaryShapes && settings.ShareCostFamily)
+					for(size_t i = 0; i < generator.Costs.size(); ++i) sharedCosts.push_back(dimensions + i);
+				dimensions += generator.Costs.size();
+			}
 		}
 		std::vector<std::span<const size_t>> shapeGroups(settings.VaryShapes ? dimensions : 0);
 		for(auto index : sharedIncome) shapeGroups[index] = sharedIncome;
@@ -463,13 +456,13 @@ namespace EconomyTool {
 			try {
 				for(auto& generator : scenario.Economy.Generators) {
 					if(settings.VaryIncome) ShapeAnchor(generator.Income, true);
-					for(auto& [resource, curve] : generator.Costs) ShapeAnchor(curve, false);
+					if(settings.VaryCosts) for(auto& [resource, curve] : generator.Costs) ShapeAnchor(curve, false);
 				}
 			} catch(const std::logic_error& error) {
 				return std::unexpected(std::string("Cannot vary curve shapes; selected expressions must use only x: ") + error.what());
 			}
 		}
-		FamilyOrder familyOrder(scenario.Economy, settings.VaryIncome);
+		FamilyOrder familyOrder(scenario.Economy, settings.VaryIncome, settings.VaryCosts);
 		TierOrder tierOrder(scenario.Economy);
 		Deadline deadline(settings.SearchSeconds, token);
 		auto inputs = scenario.Inputs;
@@ -506,7 +499,7 @@ namespace EconomyTool {
 					result.Error = familyOrder.Rejection(shapes);
 					if(!result.Error.empty()) return result;
 				}
-				auto economy = Apply(scenario.Economy, magnitudes, shapes, intervals, settings.VaryIncome);
+				auto economy = Apply(scenario.Economy, magnitudes, shapes, intervals, settings.VaryIncome, settings.VaryCosts);
 				if(!baseline) {
 					result.Error = tierOrder.Rejection(economy);
 					if(!result.Error.empty()) return result;
@@ -557,9 +550,7 @@ namespace EconomyTool {
 					record(proposal.Screened);
 					if(proposal.Screened.Run) {
 						auto duplicate = [&](const Proposal& existing) {
-							return (existing.Shapes == proposal.Shapes && SimilarMagnitudes(existing.Magnitudes, proposal.Magnitudes, settings.Distinct)
-								&& SimilarIntervals(existing.PayoutIntervals, proposal.PayoutIntervals, settings.Distinct))
-								|| SamePlaythrough(existing.Screened.Run->Result, proposal.Screened.Run->Result);
+							return SamePlaythrough(existing.Screened.Run->Result, proposal.Screened.Run->Result);
 						};
 						if(std::none_of(finalists.begin(), finalists.end(), [&](auto& existing) { return duplicate(existing) && existing.Screened.Score >= proposal.Screened.Score; })) {
 							std::erase_if(finalists, duplicate);
@@ -614,8 +605,8 @@ namespace EconomyTool {
 				auto& candidate = *results[i];
 				if(!candidate) { if(!deadline.Token().stop_requested()) reject(candidate.error()); continue; }
 				recordOptimization(*candidate);
-				improved |= Retain(parents, *candidate, static_cast<size_t>(settings.Starts), settings.Distinct);
-				Retain(output.Candidates, std::move(*candidate), static_cast<size_t>(settings.Keep), settings.Distinct);
+				improved |= Retain(parents, *candidate, static_cast<size_t>(settings.Starts));
+				Retain(output.Candidates, std::move(*candidate), static_cast<size_t>(settings.Keep));
 			}
 			++output.Passes;
 			stalled = improved ? 0 : stalled + 1;
@@ -647,7 +638,7 @@ namespace EconomyTool {
 				++id;
 			}
 			auto economy = candidate.Source.Economy;
-			economy.Name = parent.Name + " - variation " + std::to_string(id);
+			economy.Name = parent.Name + " - " + (candidate.Scope.empty() ? "Variation" : candidate.Scope) + " " + std::to_string(id);
 			auto outcome = economies.Save(economyId, economy, false, id);
 			if(!outcome.Committed) throw std::runtime_error("Candidate variation was not saved.");
 			saved.EconomyId = economyId;

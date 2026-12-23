@@ -27,6 +27,8 @@ namespace EconomyTool::Ui {
 			void RenderSelection();
 			std::optional<size_t> SelectedEconomy();
 			std::optional<size_t> SelectedVariation();
+			std::optional<size_t> SelectedScenario();
+			void RestoreSelection(std::optional<size_t> economy, std::optional<size_t> variation, std::optional<size_t> scenario);
 			void EconomySaved(size_t id, std::optional<size_t> variation = {});
 			void RenderScenarios();
 			void RenderRun();

@@ -79,6 +79,62 @@ namespace {
 		}
 	}
 
+	TEST(HillClimbTest, RestartsEscapeLocalOptimaAndPreserveBestAcrossBudgetsAndCancellation) {
+		Economy economy{.Generators = {
+			{.Name = "Starter", .OutputResource = "food", .Income = Curve{"x"}, .Costs = {{"food", Curve{"10000"}}}},
+			{.Name = "School", .OutputResource = "food", .Income = Curve{"0.1*x"}, .Costs = {{"food", Curve{"10"}}},
+				.Thresholds = {{.Index = 2, .IncomeMultiplier = 100}}}
+		}};
+		SimulationState state{.Generators = {{1, ZeroTime}, {}}};
+		SimulationOptions options{.Goal = SimulationGoal::ResourceBalance, .TimeLimit = OneSecond * 200,
+			.MaxActions = 20, .Targets = {{"food", 100}}};
+		std::vector<size_t> empty;
+		for(auto mode : {HillClimbMode::BestNeighbor, HillClimbMode::ForwardPass}) {
+			HillClimbExecution execution{.Mode = mode};
+			auto baseline = RunHillClimb(economy, state, options, empty, {}, {}, execution);
+			ASSERT_TRUE(baseline && *baseline);
+			EXPECT_TRUE((**baseline).Converged);
+			EXPECT_EQ((**baseline).Best.Elapsed, OneSecond * 100);
+			execution.MaxRestarts = 16;
+			execution.Seed = 42;
+			auto restarted = RunHillClimb(economy, state, options, empty, {}, {}, execution);
+			ASSERT_TRUE(restarted && *restarted);
+			EXPECT_TRUE((**restarted).Converged);
+			EXPECT_EQ((**restarted).Restarts, 16u);
+			EXPECT_LT((**restarted).Best.Elapsed, (**baseline).Best.Elapsed);
+			execution.Workers = 3;
+			auto parallel = RunHillClimb(economy, state, options, empty, {}, {}, execution);
+			ASSERT_TRUE(parallel && *parallel);
+			ExpectSame((**parallel).Best, (**restarted).Best);
+			EXPECT_EQ((**parallel).Evaluations, (**restarted).Evaluations);
+			EXPECT_EQ((**parallel).CompletedPasses, (**restarted).CompletedPasses);
+
+			execution.MaxPasses = 1;
+			auto limited = RunHillClimb(economy, state, options, empty, {}, {}, execution);
+			ASSERT_TRUE(limited && *limited);
+			EXPECT_EQ((**limited).CompletedPasses, 1u);
+			EXPECT_EQ((**limited).Restarts, 0u);
+			EXPECT_FALSE((**limited).Converged);
+			ExpectSame((**limited).Best, (**baseline).Best);
+			execution.MaxPasses = 2;
+			limited = RunHillClimb(economy, state, options, empty, {}, {}, execution);
+			ASSERT_TRUE(limited && *limited);
+			EXPECT_EQ((**limited).CompletedPasses, 2u);
+			EXPECT_EQ((**limited).Restarts, 1u);
+			EXPECT_FALSE(Better(GetScore((**baseline).Best, options), GetScore((**limited).Best, options)));
+
+			execution.MaxPasses = 0;
+			std::stop_source stop;
+			auto cancelled = RunHillClimb(economy, state, options, empty, stop.get_token(), [&](const HillClimbProgress& progress) {
+				if(progress.Restarts == 1 && progress.BaselineReady) stop.request_stop();
+			}, execution);
+			ASSERT_TRUE(stop.stop_requested());
+			ASSERT_TRUE(cancelled && *cancelled);
+			EXPECT_FALSE((**cancelled).Converged);
+			ExpectSame((**cancelled).Best, (**baseline).Best);
+		}
+	}
+
 	TEST(HillClimbTest, MatchesFullReplayOfEveryNeighbor) {
 		auto economy = Example();
 		SimulationState state{.Generators = {{1, BaseTime{500}}, {}, {}}};

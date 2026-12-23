@@ -24,7 +24,7 @@ namespace {
 	}
 
 	GenerationSettings Settings() {
-		return {.Seed = 42, .Starts = 2, .Variations = 3, .Keep = 3, .Finalists = 3, .VaryIncome = false, .Distinct = true,
+		return {.Seed = 42, .Starts = 2, .Variations = 3, .Keep = 3, .Finalists = 3, .VaryIncome = false,
 			.MutationPercent = 30, .Strategy = GE::StrategyKind::Greedy, .LookaheadDepth = 1,
 			.MaxPasses = 3, .StalledPasses = 3, .OptimizerPasses = 1, .SearchSeconds = 30, .OptimizerSeconds = 10, .Workers = 1};
 	}
@@ -90,10 +90,6 @@ TEST(GenerationTest, PreservesShapesResourcesThresholdsAndOriginalAndRanksRescor
 	for(size_t i = 0; i < result->Candidates.size(); ++i) {
 		for(size_t j = i + 1; j < result->Candidates.size(); ++j) {
 			EXPECT_NE(Playthrough(result->Candidates[i].Optimized->Result), Playthrough(result->Candidates[j].Optimized->Result));
-			double difference = 0;
-			for(size_t k = 0; k < result->Candidates[i].Magnitudes.size(); ++k)
-				difference = std::max(difference, std::abs(std::log(result->Candidates[i].Magnitudes[k] / result->Candidates[j].Magnitudes[k])));
-			EXPECT_GE(difference, std::log(1.02) - 1e-12);
 		}
 	}
 }
@@ -101,13 +97,12 @@ TEST(GenerationTest, PreservesShapesResourcesThresholdsAndOriginalAndRanksRescor
 TEST(GenerationTest, IdenticalScreenedPlaythroughsDoNotFillFinalistOrOutputSlots) {
 	auto scenario = Example();
 	for(auto& generator : scenario.Economy.Generators) generator.Costs.at("clicks") = GE::Curve{"1000000 * 1.15 ^ x"};
-	for(auto distinct : {false, true}) {
+	for(auto workers : {1, 4}) {
 		auto settings = Settings();
 		settings.Starts = settings.Finalists = settings.Keep = 6;
 		settings.Variations = 8;
 		settings.Strategy = GE::StrategyKind::Opportunist;
-		settings.Distinct = distinct;
-		settings.Workers = distinct ? 4 : 1;
+		settings.Workers = workers;
 		auto targets = Targets();
 		targets.PurchaseWait.Weight = targets.StreakLength.Weight = targets.OptimizationGain.Weight = 0;
 		auto result = GenerateEconomies(scenario, targets, settings);
@@ -144,6 +139,10 @@ TEST(GenerationTest, DifferentScreenedPlaythroughsThatOptimizeIdenticallyAreColl
 	EXPECT_TRUE(candidate.Optimized->Result.Actions.empty());
 	EXPECT_EQ(candidate.Optimized->Result.Elapsed, 20 * OneSecond);
 	EXPECT_GT(result->OptimizerCompletedPasses, 1 + result->Passes);
+	EXPECT_GT(candidate.Optimized->HillClimb->Restarts, 0u);
+	EXPECT_LE(candidate.Optimized->HillClimb->CompletedPasses, static_cast<size_t>(settings.OptimizerPasses));
+	EXPECT_EQ(candidate.Optimized->HillClimb->Execution.Seed, settings.Seed);
+	EXPECT_EQ(candidate.Optimized->HillClimb->Execution.MaxRestarts, static_cast<size_t>(settings.OptimizerRestarts));
 }
 
 TEST(GenerationTest, EqualFitnessDoesNotCollapseDifferentPlaythroughs) {
@@ -187,6 +186,60 @@ TEST(GenerationTest, ReproducesPassLimitedSearchWithSeedAndCanVaryIncome) {
 		auto rescored = EvaluateFitness(*a.Optimized, targets, &a.Source);
 		ASSERT_TRUE(rescored) << rescored.error();
 		EXPECT_DOUBLE_EQ(rescored->Score, a.Fitness.Score);
+	}
+}
+
+TEST(GenerationTest, IndependentMutationScopesPreserveUnselectedCurvesAndIntervals) {
+	for(int scope = 1; scope < 8; ++scope) {
+		SCOPED_TRACE(scope);
+		auto settings = Settings();
+		settings.VaryIncome = (scope & 1) != 0;
+		settings.VaryCosts = (scope & 2) != 0;
+		settings.VaryIntervals = (scope & 4) != 0;
+		settings.VaryShapes = true;
+		settings.Variations = 32;
+		settings.MaxPasses = 2;
+		settings.Keep = GenerationSettings{}.Keep;
+		auto scenario = Example();
+		auto result = GenerateEconomies(scenario, Targets(), settings);
+		ASSERT_TRUE(result) << result.error();
+		ASSERT_EQ(result->Candidates.size(), 1u);
+		auto& candidate = result->Candidates.front();
+		size_t dimensions = (settings.VaryIncome ? 2u : 0u) + (settings.VaryCosts ? 2u : 0u);
+		EXPECT_EQ(candidate.Magnitudes.size(), dimensions);
+		EXPECT_EQ(candidate.Shapes.size(), dimensions);
+		EXPECT_EQ(candidate.PayoutIntervals.size(), settings.VaryIntervals ? 2u : 0u);
+		for(size_t i = 0; i < 2; ++i) {
+			auto& before = scenario.Economy.Generators[i];
+			auto& after = candidate.Source.Economy.Generators[i];
+			if(!settings.VaryIncome) EXPECT_EQ(after.Income.GetExpression(), before.Income.GetExpression());
+			if(!settings.VaryCosts) EXPECT_EQ(after.Costs.at("clicks").GetExpression(), before.Costs.at("clicks").GetExpression());
+			if(!settings.VaryIntervals) EXPECT_EQ(after.TimePerIncome, before.TimePerIncome);
+		}
+	}
+	auto settings = Settings();
+	settings.VaryCosts = false;
+	EXPECT_FALSE(GenerateEconomies(Example(), Targets(), settings));
+}
+
+TEST(GenerationTest, RetainsDifferentPlaythroughsEvenWithNearIdenticalParameters) {
+	auto settings = Settings();
+	settings.VaryCosts = false;
+	settings.VaryIntervals = true;
+	settings.MutationPercent = 0.1;
+	settings.Starts = settings.Finalists = settings.Keep = 6;
+	settings.Variations = 8;
+	auto result = GenerateEconomies(Example(), Targets(), settings);
+	ASSERT_TRUE(result) << result.error();
+	ASSERT_GT(result->Candidates.size(), 1u);
+	for(size_t i = 0; i < result->Candidates.size(); ++i) {
+		for(size_t j = i + 1; j < result->Candidates.size(); ++j) {
+			auto& a = result->Candidates[i];
+			auto& b = result->Candidates[j];
+			EXPECT_NE(Playthrough(a.Optimized->Result), Playthrough(b.Optimized->Result));
+			for(size_t k = 0; k < a.PayoutIntervals.size(); ++k)
+				EXPECT_LT(std::abs(std::log(static_cast<double>(a.PayoutIntervals[k].count()) / b.PayoutIntervals[k].count())), std::log(1.02));
+		}
 	}
 }
 
@@ -822,6 +875,7 @@ TEST(GenerationTest, SavesPlayableVariationsAndRetriesPartialSavesWithoutDuplica
 	EXPECT_EQ(*saved.EconomyId, 1u);
 	ASSERT_TRUE(saved.VariationId);
 	EXPECT_EQ(*saved.VariationId, 1u);
+	EXPECT_EQ(economies.Load(1, saved.VariationId).Name, "Generation test - Income+Cost+Interval 1");
 	ASSERT_TRUE(saved.ScenarioId);
 	ASSERT_TRUE(saved.SourceRunId);
 	ASSERT_TRUE(saved.OptimizedRunId);

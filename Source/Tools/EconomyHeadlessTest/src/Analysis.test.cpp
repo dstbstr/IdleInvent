@@ -352,6 +352,128 @@ TEST_F(AnalysisRpcTest, CreatesScenarioRunsAllStrategiesAndScoresWithoutEditingT
 	EXPECT_EQ(store.ListScenarios(1).size(), 1u);
 }
 
+TEST_F(AnalysisRpcTest, SearchPresetsCanBeReusedWithIndependentScopesAndDefaultKeepOne) {
+	auto params = SaveExample("2 + x ^ 2");
+	params.erase("run_id");
+	Ui::EconomyFiles economies(Directory / "economies");
+	ASSERT_TRUE(economies.Save(1, Source.Economy, false).Committed);
+	Json preset{{"path", Path("presets.json")}, {"name", "Quick"},
+		{"settings", {{"starts", 2}, {"variations", 4}, {"max_passes", 2}, {"stalled_passes", 2},
+			{"optimizer_passes", 1}, {"workers", 1}, {"strategy", "opportunist"}, {"optimizer", "forward_pass"}}}};
+	ASSERT_TRUE(Call("generation.presets.save", preset).contains("result"));
+	EXPECT_TRUE(Call("generation.presets.save", preset).contains("error"));
+	auto listed = Call("generation.presets.list", {{"path", Path("presets.json")}});
+	ASSERT_TRUE(listed.contains("result")) << listed.dump();
+	EXPECT_EQ(listed["result"]["presets"]["Quick"]["keep"], 1);
+	params["presets_path"] = Path("presets.json");
+	params["preset"] = "Quick";
+	params["settings"] = {{"seed", 42}, {"vary_costs", false}, {"vary_income", false}, {"vary_intervals", true}};
+	auto response = Call("generation.run", params);
+	ASSERT_TRUE(response.contains("result")) << response.dump();
+	ASSERT_EQ(response["result"]["candidates"].size(), 1u);
+	auto candidate = response["result"]["candidates"][0];
+	EXPECT_EQ(candidate["save_error"], "");
+	auto vid = candidate["variation_id"].get<size_t>();
+	auto economy = economies.Load(1, vid);
+	EXPECT_EQ(economy.Name, "Example - Interval 1");
+	EXPECT_EQ(economy.Generators[0].Costs.at("food").GetExpression(), Source.Economy.Generators[0].Costs.at("food").GetExpression());
+	EXPECT_EQ(economy.Generators[0].Income.GetExpression(), Source.Economy.Generators[0].Income.GetExpression());
+	auto run = Ui::ScenarioFiles(Directory / "economies", vid).ListRuns(1, candidate["scenario_id"].get<size_t>()).at(candidate["optimized_run_id"].get<size_t>()).Value;
+	ASSERT_TRUE(run);
+	EXPECT_EQ(run->Inputs.Strategy, GE::StrategyKind::Opportunist);
+	ASSERT_TRUE(run->HillClimb);
+	EXPECT_EQ(run->HillClimb->Execution.Mode, GE::HillClimbMode::ForwardPass);
+	params["settings"]["distinct"] = false;
+	EXPECT_EQ(Call("generation.run", params)["error"]["code"], -32602);
+	params["settings"].erase("distinct");
+	params["settings"]["vary_intervals"] = false;
+	EXPECT_EQ(Call("generation.run", params)["error"]["code"], -32602);
+	params["settings"]["vary_costs"] = "yes";
+	EXPECT_EQ(Call("generation.run", params)["error"]["code"], -32602);
+}
+
+TEST_F(AnalysisRpcTest, HybridRunsRoundTripAndCanScreenGeneratedCandidates) {
+	auto params = SaveExample("2 + x ^ 2");
+	params.erase("run_id");
+	Ui::EconomyFiles economies(Directory / "economies");
+	ASSERT_TRUE(economies.Save(1, Source.Economy, false).Committed);
+	params["strategy"] = "hybrid";
+	params["lookahead_depth"] = 2;
+	params["seed"] = 42;
+	auto response = Call("simulation.run", params);
+	ASSERT_TRUE(response.contains("result")) << response.dump();
+	auto runs = Ui::ScenarioFiles(Directory / "economies").ListRuns(1, 1);
+	auto run = runs.at(response["result"]["run_id"].get<size_t>()).Value;
+	ASSERT_TRUE(run);
+	EXPECT_EQ(run->Inputs.Strategy, GE::StrategyKind::Hybrid);
+	EXPECT_EQ(run->Inputs.LookaheadDepth, 2);
+	EXPECT_EQ(Ui::RunLabel(*run, 2, 0), "Run 2: Hybrid 2");
+	params["settings"] = {{"strategy", "hybrid"}, {"lookahead_depth", 1}, {"starts", 1}, {"variations", 2},
+		{"max_passes", 1}, {"optimizer_passes", 1}, {"workers", 1}};
+	auto generation = Call("generation.run", params);
+	ASSERT_TRUE(generation.contains("result")) << generation.dump();
+	ASSERT_FALSE(generation["result"]["candidates"].empty());
+	auto candidate = generation["result"]["candidates"][0];
+	EXPECT_EQ(candidate["save_error"], "");
+	auto generated = Ui::ScenarioFiles(Directory / "economies", candidate["variation_id"].get<size_t>()).ListRuns(1, 1).at(1).Value;
+	ASSERT_TRUE(generated);
+	EXPECT_EQ(generated->Inputs.Strategy, GE::StrategyKind::Hybrid);
+}
+
+TEST_F(AnalysisRpcTest, AStarRunsPersistProofStatisticsAndCanScreenCandidates) {
+	auto params = SaveExample("2 + x ^ 2");
+	params.erase("run_id");
+	Ui::EconomyFiles economies(Directory / "economies");
+	ASSERT_TRUE(economies.Save(1, Source.Economy, false).Committed);
+	params["strategy"] = "astar";
+	auto response = Call("simulation.run", params);
+	ASSERT_TRUE(response.contains("result")) << response.dump();
+	ASSERT_TRUE(response["result"].contains("astar"));
+	auto stats = response["result"]["astar"];
+	EXPECT_FALSE(stats["optimal"].get<bool>());
+	EXPECT_EQ(stats["stop"], "Restricted search complete");
+	EXPECT_EQ(stats["neighbors"], 2);
+	auto run = Ui::ScenarioFiles(Directory / "economies").ListRuns(1, 1).at(response["result"]["run_id"].get<size_t>()).Value;
+	ASSERT_TRUE(run);
+	EXPECT_EQ(run->Inputs.Strategy, GE::StrategyKind::AStar);
+	EXPECT_EQ(Ui::RunLabel(*run, 2, 0), "Run 2: A* 2-choice");
+	ASSERT_TRUE(run->Result.AStar);
+	EXPECT_EQ(run->Result.AStar->Expanded, stats["expanded"]);
+	EXPECT_EQ(run->Result.AStar->Stored, stats["stored"]);
+	EXPECT_EQ(run->Result.AStar->LowerBound, run->Result.Elapsed);
+	EXPECT_EQ(run->Result.AStar->Stop, "Restricted search complete");
+	EXPECT_FALSE(run->Result.AStar->Optimal);
+	EXPECT_EQ(run->Result.AStar->Neighbors, 2u);
+	auto prepared = Ui::PrepareSimulation(run->Economy, run->Inputs);
+	ASSERT_TRUE(prepared);
+	auto unrestricted = GE::RunAStar(run->Economy, prepared->first, prepared->second, {.Neighbors = 0});
+	ASSERT_TRUE(unrestricted);
+	run->Result = std::move(*unrestricted);
+	Ui::ScenarioFiles files(Directory / "economies");
+	auto unrestrictedId = files.SaveRun(1, 1, *run);
+	auto loaded = files.ListRuns(1, 1).at(unrestrictedId).Value;
+	ASSERT_TRUE(loaded && loaded->Result.AStar);
+	EXPECT_EQ(loaded->Result.AStar->Neighbors, 0u);
+	EXPECT_TRUE(loaded->Result.AStar->Optimal);
+	EXPECT_EQ(loaded->Result.AStar->Stop, "Optimal");
+	EXPECT_EQ(Ui::RunLabel(*loaded, 2, 0), "Run 2: A*");
+	params["settings"] = {{"strategy", "astar"}, {"starts", 1}, {"variations", 2},
+		{"max_passes", 1}, {"optimizer_passes", 1}, {"workers", 1}};
+	auto generation = Call("generation.run", params);
+	ASSERT_TRUE(generation.contains("result")) << generation.dump();
+	ASSERT_FALSE(generation["result"]["candidates"].empty());
+	auto candidate = generation["result"]["candidates"][0];
+	EXPECT_EQ(candidate["save_error"], "");
+	auto generated = Ui::ScenarioFiles(Directory / "economies", candidate["variation_id"].get<size_t>()).ListRuns(1, 1);
+	ASSERT_TRUE(generated.at(1).Value);
+	EXPECT_EQ(generated.at(1).Value->Inputs.Strategy, GE::StrategyKind::AStar);
+	ASSERT_TRUE(generated.at(1).Value->Result.AStar);
+	EXPECT_EQ(generated.at(1).Value->Result.AStar->Neighbors, 2u);
+	EXPECT_FALSE(generated.at(1).Value->Result.AStar->Optimal);
+	ASSERT_TRUE(generated.at(2).Value);
+	EXPECT_FALSE(generated.at(2).Value->Result.AStar);
+}
+
 TEST_F(AnalysisRpcTest, GeneratesPlayableVariationsWithRescorableRuns) {
 	auto params = SaveExample("2 + x ^ 2");
 	params.erase("run_id");
@@ -395,6 +517,7 @@ TEST_F(AnalysisRpcTest, GeneratesPlayableVariationsWithRescorableRuns) {
 			{"variation_id", candidate["variation_id"]}, {"scenario_id", candidate["scenario_id"]}, {"strategy", "lookahead"}, {"lookahead_depth", 1}});
 		EXPECT_TRUE(replay.contains("result")) << replay.dump();
 	}
+
 	EXPECT_EQ(economies.List().size(), 1u);
 	auto count = economies.ListVariations(1).size();
 	auto listed = Call("economy.variations.list", {{"root", Path("economies")}, {"economy_id", 1}});
@@ -512,7 +635,7 @@ TEST_F(AnalysisRpcTest, CreatesVariationScenariosAndGeneratesSiblingsWithoutChan
 		{"vary_income", true}, {"vary_shapes", true}, {"vary_intervals", true},
 		{"minimum_interval_seconds", 0.375}, {"maximum_interval_seconds", 0.375},
 		{"strategy", "opportunist"}, {"optimizer", "forward_pass"},
-		{"optimizer_passes", 1}, {"search_seconds", 30}, {"optimizer_seconds", 10}};
+		{"optimizer_passes", 1}, {"optimizer_restarts", 3}, {"seed", 42}, {"search_seconds", 30}, {"optimizer_seconds", 10}};
 	auto generated = Call("generation.run", params);
 	ASSERT_TRUE(generated.contains("result")) << generated.dump();
 	ASSERT_EQ(generated["result"]["candidates"].size(), 1u);
@@ -538,6 +661,8 @@ TEST_F(AnalysisRpcTest, CreatesVariationScenariosAndGeneratesSiblingsWithoutChan
 	EXPECT_EQ(optimized.at(2).Value->Inputs.Strategy, GE::StrategyKind::Opportunist);
 	EXPECT_EQ(optimized.at(2).Value->HillClimb->Execution.Mode, GE::HillClimbMode::ForwardPass);
 	EXPECT_EQ(optimized.at(2).Value->HillClimb->Execution.MaxPasses, 1);
+	EXPECT_EQ(optimized.at(2).Value->HillClimb->Execution.MaxRestarts, 3);
+	EXPECT_EQ(optimized.at(2).Value->HillClimb->Execution.Seed, 42);
 	EXPECT_LE(optimized.at(2).Value->HillClimb->CompletedPasses, 1);
 	EXPECT_EQ(economies.List().size(), 1u);
 	EXPECT_EQ(economies.ListVariations(1).size(), 2u);
