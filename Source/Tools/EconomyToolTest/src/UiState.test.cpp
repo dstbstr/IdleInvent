@@ -25,7 +25,7 @@ TEST_F(UiStateTest, RestoresAllSelectionsAndTabsAcrossInstances) {
 	EXPECT_EQ(store.Load(), UiState{});
 	UiState state{4, 80, 1};
 	for(auto tab : {Screen::Economies, Screen::Scenarios, Screen::Run, Screen::Results,
-		Screen::GrowthCurves, Screen::Fitness, Screen::Generation}) {
+		Screen::GrowthCurves, Screen::Fitness, Screen::Generation, Screen::Playlists}) {
 		state.Tab = tab;
 		store.Save(state);
 		EXPECT_EQ(UiStateFile(path).Load(), state);

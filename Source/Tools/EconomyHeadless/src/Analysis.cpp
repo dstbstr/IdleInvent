@@ -6,6 +6,7 @@
 #include <EconomyTool/GenerationPresets.h>
 #include <EconomyTool/Ui/EconomyFiles.h>
 #include <EconomyTool/Ui/ScenarioFiles.h>
+#include <EconomyTool/Ui/PlaylistFiles.h>
 
 #include <array>
 #include <cmath>
@@ -20,7 +21,8 @@ namespace {
 	using namespace EconomyTool;
 
 	constexpr std::array Families{"constant", "logarithmic", "fractional_power", "linear", "polynomial", "exponential"};
-	constexpr std::array Metrics{"purchase_wait", "streak_length", "completion_time", "optimization_gain", "final_wait"};
+	constexpr std::array Metrics{"purchase_wait", "streak_length", "completion_time", "optimization_gain", "final_wait",
+		"accelerating_stretches", "maximum_wait"};
 
 	const Json& Object(const Json& params, const char* key) {
 		auto& value = params.at(key);
@@ -100,7 +102,8 @@ namespace {
 
 	Json Describe(const FitnessTargets& targets) {
 		Json result = Json::object();
-		std::array settings{targets.PurchaseWait, targets.StreakLength, targets.CompletionTime, targets.OptimizationGain, targets.FinalWait};
+		std::array settings{targets.PurchaseWait, targets.StreakLength, targets.CompletionTime, targets.OptimizationGain, targets.FinalWait,
+			targets.AcceleratingStretches, targets.MaximumWait};
 		for(size_t i = 0; i < settings.size(); ++i) {
 			auto& target = settings[i];
 			result[Metrics[i]] = {{"minimum", target.Minimum}, {"maximum", target.Maximum}, {"weight", target.Weight}, {"penalty_distance", target.PenaltyDistance}};
@@ -112,9 +115,10 @@ namespace {
 
 	FitnessTargets Targets(const Json& value) {
 		FitnessTargets result;
-		std::array settings{&result.PurchaseWait, &result.StreakLength, &result.CompletionTime, &result.OptimizationGain, &result.FinalWait};
+		std::array settings{&result.PurchaseWait, &result.StreakLength, &result.CompletionTime, &result.OptimizationGain, &result.FinalWait,
+			&result.AcceleratingStretches, &result.MaximumWait};
 		for(size_t i = 0; i < settings.size(); ++i) {
-			if(i == 4 && !value.contains(Metrics[i])) continue;
+			if(i >= 4 && !value.contains(Metrics[i])) continue;
 			auto& target = Object(value, Metrics[i]);
 			for(auto key : {"minimum", "maximum", "weight", "penalty_distance"})
 				if(!target.contains(key)) throw std::invalid_argument(std::string("Missing metric field: ") + key);
@@ -209,6 +213,81 @@ namespace {
 			{"objective_type", goal == GE::SimulationGoal::TimeLimit ? "time_limit" : goal == GE::SimulationGoal::ResourceBalance ? "resource_balance" : "resource_income"},
 			{"objective_reached", runs[index].Result.Stop == GE::SimulationStop::ObjectiveReached},
 			{"comparison_run_id", comparison ? Json(ids[*comparison]) : Json(nullptr)}, {"unreadable_runs", std::move(unreadable)}};
+	}
+
+	Json Feedback(std::string_view method, const Json& params) {
+		Ui::ScenarioFiles store(Path(params, "root"), Variation(params));
+		auto economy = Unsigned(params, "economy_id");
+		if(method == "feedback.save") {
+			auto& fields = Object(params, "feedback");
+			for(auto it = fields.begin(); it != fields.end(); ++it)
+				if(it.key() != "fun" && it.key() != "pacing_satisfaction" && it.key() != "difficulty" &&
+					it.key() != "pacing_speed" && it.key() != "participant" && it.key() != "notes")
+					throw std::invalid_argument("Unknown feedback field: " + it.key());
+			auto rating = [&](const char* key) -> std::optional<double> {
+				if(!fields.contains(key) || fields.at(key).is_null()) return {};
+				return Number(fields, key, 0);
+			};
+			Ui::PlaytestFeedback feedback{rating("fun"), rating("pacing_satisfaction"), rating("difficulty"), rating("pacing_speed"),
+				fields.contains("participant") ? Text(fields, "participant") : "",
+				fields.contains("notes") ? Text(fields, "notes") : ""};
+			auto id = store.SaveFeedback(economy, Unsigned(params, "scenario_id"), Unsigned(params, "run_id"), feedback);
+			Json result{{"assessment_id", id}, {"playlist_completed", false}, {"playlist_error", ""}};
+			try {
+				auto assessment = store.ListFeedback(economy).at(id).Value;
+				if(assessment && assessment->Run.Human->Playlist) {
+					auto& source = *assessment->Run.Human->Playlist;
+					result["playlist_completed"] = Ui::PlaylistFiles(Path(params, "root")).Complete(source.ItemId, id);
+				}
+			} catch(const std::exception& error) { result["playlist_error"] = error.what(); }
+			return result;
+		}
+		Json assessments = Json::array(), unreadable = Json::array();
+		auto rating = [](std::optional<double> value) { return value ? Json(*value) : Json(nullptr); };
+		for(auto& [id, entry] : store.ListFeedback(economy)) {
+			if(!entry.Value) { unreadable.push_back({{"assessment_id", id}, {"error", entry.Error}}); continue; }
+			auto& saved = *entry.Value;
+			auto& feedback = saved.Feedback;
+			auto& playlist = saved.Run.Human->Playlist;
+			assessments.push_back({{"assessment_id", id}, {"scenario_id", saved.ScenarioId}, {"run_id", saved.RunId},
+				{"recorded_at", saved.RecordedAt}, {"scale", "unit_interval"}, {"participant", feedback.Participant}, {"notes", feedback.Notes},
+				{"fun", rating(feedback.Fun)}, {"pacing_satisfaction", rating(feedback.PacingSatisfaction)},
+				{"difficulty", rating(feedback.Difficulty)}, {"pacing_speed", rating(feedback.PacingSpeed)},
+				{"playlist", playlist ? Json{{"name", playlist->Name}, {"item_id", playlist->ItemId}} : Json(nullptr)},
+				{"human_elapsed_seconds", std::chrono::duration<double>(saved.Run.Human->Elapsed).count()},
+				{"human_purchase_count", saved.Run.Human->Purchases.size()}});
+		}
+		return {{"assessments", std::move(assessments)}, {"unreadable_assessments", std::move(unreadable)}};
+	}
+
+	Json Playlists(std::string_view method, const Json& params) {
+		Ui::PlaylistFiles store(Path(params, "root"));
+		if(params.contains("name")) throw std::invalid_argument("Playlists are now a single queue; omit name.");
+		if(method == "playlist.add") {
+			auto& items = params.at("items");
+			if(!items.is_array()) throw std::invalid_argument("Playlist items must be an array.");
+			std::vector<Ui::PlaylistTarget> targets;
+			for(auto& item : items) {
+				if(!item.is_object()) throw std::invalid_argument("Playlist item must be an object.");
+				for(auto it = item.begin(); it != item.end(); ++it)
+					if(it.key() != "economy_id" && it.key() != "variation_id" && it.key() != "scenario_id")
+						throw std::invalid_argument("Unknown playlist item field: " + it.key());
+				auto variation = item.contains("variation_id") && !item.at("variation_id").is_null() ? Variation(item) : std::nullopt;
+				targets.push_back({Unsigned(item, "economy_id"), variation, Unsigned(item, "scenario_id")});
+			}
+			store.Add(targets);
+		} else if(method == "playlist.remove") store.Remove(Unsigned(params, "item_id"));
+		else if(method == "playlist.shuffle")
+			store.Shuffle(params.contains("seed") ? Unsigned(params, "seed") : std::random_device{}());
+		else if(method == "playlist.complete")
+			return {{"removed", store.Complete(Unsigned(params, "item_id"), Unsigned(params, "assessment_id"))}};
+		Json items = Json::array();
+		for(auto& item : store.Load()) {
+				items.push_back({{"item_id", item.Id}, {"economy_id", item.Target.EconomyId},
+					{"variation_id", item.Target.VariationId ? Json(*item.Target.VariationId) : Json(nullptr)},
+					{"scenario_id", item.Target.ScenarioId}, {"started", item.Started}});
+		}
+		return {{"items", std::move(items)}};
 	}
 
 	void Strategy(const Json& params, Ui::SimulationInputs& inputs) {
@@ -489,6 +568,8 @@ namespace {
 			return {{"variations", std::move(variations)}};
 		}
 		if(method == "scenario.create" || method == "simulation.run") return Scenario(method, params);
+		if(method == "feedback.save" || method == "feedback.list") return Feedback(method, params);
+		if(method.starts_with("playlist.")) return Playlists(method, params);
 		if(method.starts_with("growth.")) return Growth(method, params);
 		if(method == "fitness.defaults") return Describe(FitnessTargets{});
 		if(method == "fitness.evaluate") return Evaluate(params);
@@ -535,7 +616,8 @@ namespace EconomyHeadless {
 	bool RegisterAnalysis(Rpc::Server& server) {
 		auto generation = std::make_shared<GenerationJob>();
 		for(auto method : {"growth.generate", "growth.shuffle", "growth.sample", "fitness.defaults", "fitness.evaluate", "fitness.profiles.list", "fitness.profiles.save", "scenario.create", "simulation.run",
-			"generation.run", "generation.start", "generation.status", "generation.cancel", "generation.presets.list", "generation.presets.save", "economy.variations.list"}) {
+			"generation.run", "generation.start", "generation.status", "generation.cancel", "generation.presets.list", "generation.presets.save", "economy.variations.list", "feedback.save", "feedback.list",
+			"playlist.list", "playlist.add", "playlist.remove", "playlist.shuffle", "playlist.complete"}) {
 			if(!server.Register(method, [method, generation](const Json& params) -> Rpc::Result {
 				try {
 					return Handle(method, params, *generation);

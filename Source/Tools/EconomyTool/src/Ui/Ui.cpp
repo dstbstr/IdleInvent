@@ -75,6 +75,7 @@ namespace EconomyTool::Ui {
 				if(NavigationItem("Economies", pending == Screen::Economies, running || !Screens::Simulation::CanEditEconomies())) selected = Screen::Economies;
 				if(NavigationItem("Scenarios", pending == Screen::Scenarios, running)) selected = Screen::Scenarios;
 				if(NavigationItem("Run", pending == Screen::Run, running)) selected = Screen::Run;
+				if(NavigationItem("Playlist", pending == Screen::Playlists, running)) selected = Screen::Playlists;
 				if(NavigationItem("Results", pending == Screen::Results, running)) selected = Screen::Results;
 				if(NavigationItem("Fitness", pending == Screen::Fitness, running)) selected = Screen::Fitness;
 				if(NavigationItem("Generation", pending == Screen::Generation, running)) selected = Screen::Generation;
@@ -85,6 +86,12 @@ namespace EconomyTool::Ui {
 				pending.reset();
 			}
 			lastActive = Screens::GetActive();
+			ImGui::BeginDisabled(!Screens::CanRefresh());
+			if(ImGui::Button("Refresh")) Screens::RequestRefresh();
+			ImGui::EndDisabled();
+			if(ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+				ImGui::SetTooltip(Screens::GetActive() == Screen::GrowthCurves ? "No saved data to refresh on this tab."
+					: "Reload the current tab's saved data. Save or discard economy/scenario edits and finish current work first.");
 			ImGui::Separator();
 			if(!StateError.empty()) {
 				ImGui::TextWrapped("UI state: %s", StateError.c_str());

@@ -9,6 +9,7 @@
 #include <charconv>
 #include <cmath>
 #include <fstream>
+#include <format>
 #include <iterator>
 #include <limits>
 #include <set>
@@ -230,7 +231,9 @@ namespace EconomyTool::Ui {
 		json SerializeHuman(const std::optional<HumanRun>& human) {
 			if(!human) return nullptr;
 			json stop = human->Stop ? json(StopName(*human->Stop)) : json(nullptr);
-			return {{"purchases", human->Purchases}, {"elapsedMilliseconds", human->Elapsed.count()}, {"stop", std::move(stop)}};
+			json playlist = human->Playlist ? json{{"name", human->Playlist->Name}, {"itemId", human->Playlist->ItemId}} : json(nullptr);
+			return {{"purchases", human->Purchases}, {"elapsedMilliseconds", human->Elapsed.count()}, {"stop", std::move(stop)},
+				{"playlist", std::move(playlist)}};
 		}
 
 		std::optional<HumanRun> DeserializeHuman(const json& value) {
@@ -240,6 +243,13 @@ namespace EconomyTool::Ui {
 			HumanRun human{.Purchases = value.at("purchases").get<std::vector<size_t>>(),
 				.Elapsed = BaseTime{value.at("elapsedMilliseconds").get<BaseTime::rep>()}};
 			if(!value.at("stop").is_null()) human.Stop = ParseStop(value.at("stop").get<std::string>());
+			if(value.contains("playlist") && !value.at("playlist").is_null()) {
+				auto& playlist = value.at("playlist");
+				auto& id = playlist.at("itemId");
+				if(!id.is_number_integer() || id < 1 || id > std::numeric_limits<size_t>::max())
+					throw std::invalid_argument("Invalid playlist item ID.");
+				human.Playlist = PlaylistSource{playlist.at("name").get<std::string>(), id.get<size_t>()};
+			}
 			return human;
 		}
 
@@ -449,6 +459,10 @@ namespace EconomyTool::Ui {
 				throw std::invalid_argument("Saved run time limit does not match its inputs.");
 
 			if(run.Human) {
+				if(run.Human->Playlist && (!run.Human->Playlist->ItemId ||
+					run.Human->Playlist->Name.find_first_not_of(" \t\r\n") == std::string::npos ||
+					run.Human->Playlist->Name.find('\0') != std::string::npos))
+					throw std::invalid_argument("Invalid playlist provenance.");
 				if(run.Human->Elapsed < ZeroTime || run.Human->Elapsed > run.Options.TimeLimit || run.Human->Purchases.size() > run.Options.MaxActions || run.Human->Stop == GE::SimulationStop::Cancelled)
 					throw std::invalid_argument("Invalid human run metadata.");
 				for(auto index : run.Human->Purchases)
@@ -478,6 +492,49 @@ namespace EconomyTool::Ui {
 				for(const auto& [resource, values] : sample.Resources) actualResources.insert(resource);
 				if(actualResources != expectedResources) throw std::invalid_argument("Saved run sample resource keys do not match its targets.");
 			}
+		}
+
+		void ValidateFeedback(const PlaytestFeedback& feedback) {
+			for(auto rating : {feedback.Fun, feedback.PacingSatisfaction, feedback.Difficulty, feedback.PacingSpeed})
+				if(rating && (!std::isfinite(*rating) || *rating < 0 || *rating > 1))
+					throw std::invalid_argument("Playtest ratings must be finite numbers from 0 to 1.");
+			if(!feedback.Fun && !feedback.PacingSatisfaction && !feedback.Difficulty && !feedback.PacingSpeed &&
+				feedback.Notes.find_first_not_of(" \t\r\n") == std::string::npos)
+				throw std::invalid_argument("Enter at least one rating or a note.");
+			if(feedback.Participant.find('\0') != std::string::npos || feedback.Notes.find('\0') != std::string::npos)
+				throw std::invalid_argument("Playtest text cannot contain null characters.");
+		}
+
+		PlaytestAssessment DeserializeFeedback(const json& value) {
+			RequireObject(value, "Playtest assessment");
+			auto legacy = value.at("version") == 1;
+			if(legacy ? value.at("scalePoints") != 7 : value.at("version") != 2 || value.at("scale") != "unit_interval")
+				throw std::invalid_argument("Unsupported playtest assessment version or scale.");
+			auto rating = [&](const char* key) -> std::optional<double> {
+				auto& item = value.at(key);
+				if(item.is_null()) return {};
+				if(legacy) {
+					if(!item.is_number_integer() || item < 1 || item > 7)
+						throw std::invalid_argument("Legacy playtest ratings must be integers from 1 to 7.");
+					return (item.get<double>() - 1) / 6;
+				}
+				if(!item.is_number()) throw std::invalid_argument("Playtest ratings must be numbers.");
+				return item.get<double>();
+			};
+			for(auto key : {"scenarioId", "runId"})
+				if(!value.at(key).is_number_integer() || value.at(key) < 1 || value.at(key) > std::numeric_limits<size_t>::max())
+					throw std::invalid_argument("Invalid playtest source ID.");
+			PlaytestAssessment result{value.at("scenarioId").get<size_t>(), value.at("runId").get<size_t>(),
+				value.at("recordedAt").get<std::string>(),
+				{rating("fun"), rating("pacingSatisfaction"), rating("difficulty"), rating("pacingSpeed"),
+					value.at("participant").get<std::string>(), value.at("notes").get<std::string>()},
+				DeserializeRun(value.at("run"))};
+			ValidateFeedback(result.Feedback);
+			if(result.RecordedAt.empty()) throw std::invalid_argument("Playtest assessment has no timestamp.");
+			if(!result.Run.Human || result.Run.HillClimb)
+				throw std::invalid_argument("Playtest feedback requires a human playthrough, not an AI or optimized run.");
+			ValidateRun(Scenario{"", result.Run.Economy, result.Run.Inputs}, result.Run);
+			return result;
 		}
 	}
 
@@ -613,5 +670,35 @@ namespace EconomyTool::Ui {
 			if(error) throw fs::filesystem_error("Failed to delete saved run", path, error);
 			throw std::runtime_error("Saved run does not exist: " + path.string());
 		}
+	}
+
+	std::map<size_t, PlaytestAssessmentEntry> ScenarioFiles::ListFeedback(size_t economyId) const {
+		return ListRecords<PlaytestAssessmentEntry>(EconomyPath(economyId) / "feedback", "feedback_", ".json", DeserializeFeedback);
+	}
+
+	size_t ScenarioFiles::SaveFeedback(size_t economyId, size_t scenarioId, size_t runId, const PlaytestFeedback& feedback) const {
+		ValidateFeedback(feedback);
+		auto runs = ListRuns(economyId, scenarioId);
+		auto found = runs.find(runId);
+		if(found == runs.end() || !found->second.Value) throw std::invalid_argument("The selected saved human run is missing or unreadable.");
+		auto& run = *found->second.Value;
+		if(!run.Human || run.HillClimb)
+			throw std::invalid_argument("Playtest feedback requires a human playthrough, not an AI or optimized run.");
+		auto entries = ListFeedback(economyId);
+		if(!entries.empty() && entries.rbegin()->first == std::numeric_limits<size_t>::max())
+			throw std::overflow_error("No playtest assessment IDs remain.");
+		auto id = entries.empty() ? 1 : entries.rbegin()->first + 1;
+		auto rating = [](std::optional<double> value) { return value ? json(*value) : json(nullptr); };
+		auto recordedAt = std::format("{:%FT%TZ}", std::chrono::floor<std::chrono::milliseconds>(std::chrono::system_clock::now()));
+		json record{{"version", 2}, {"scale", "unit_interval"}, {"scenarioId", scenarioId}, {"runId", runId},
+			{"recordedAt", recordedAt}, {"participant", feedback.Participant}, {"notes", feedback.Notes},
+			{"fun", rating(feedback.Fun)}, {"pacingSatisfaction", rating(feedback.PacingSatisfaction)},
+			{"difficulty", rating(feedback.Difficulty)}, {"pacingSpeed", rating(feedback.PacingSpeed)}, {"run", SerializeRun(run)}};
+		auto data = ToText(record);
+		DeserializeFeedback(json::parse(data));
+		auto directory = EconomyPath(economyId) / "feedback";
+		fs::create_directories(directory);
+		WriteAtomically(directory / ("feedback_" + std::to_string(id) + ".json"), data, false);
+		return id;
 	}
 }

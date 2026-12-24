@@ -25,6 +25,24 @@ namespace EconomyTool::Ui {
 		std::string Error;
 	};
 
+	struct PlaytestFeedback {
+		std::optional<double> Fun, PacingSatisfaction, Difficulty, PacingSpeed;
+		std::string Participant, Notes;
+		bool operator==(const PlaytestFeedback&) const = default;
+	};
+
+	struct PlaytestAssessment {
+		size_t ScenarioId{}, RunId{};
+		std::string RecordedAt;
+		PlaytestFeedback Feedback;
+		SimulationRun Run;
+	};
+
+	struct PlaytestAssessmentEntry {
+		std::optional<PlaytestAssessment> Value;
+		std::string Error;
+	};
+
 	class ScenarioFiles {
 	public:
 		explicit ScenarioFiles(std::filesystem::path root, std::optional<size_t> variation = {});
@@ -35,6 +53,8 @@ namespace EconomyTool::Ui {
 		std::map<size_t, SavedRunEntry> ListRuns(size_t economyId, size_t scenarioId) const;
 		size_t SaveRun(size_t economyId, size_t scenarioId, const SimulationRun& run) const;
 		void DeleteRun(size_t economyId, size_t scenarioId, size_t runId) const;
+		std::map<size_t, PlaytestAssessmentEntry> ListFeedback(size_t economyId) const;
+		size_t SaveFeedback(size_t economyId, size_t scenarioId, size_t runId, const PlaytestFeedback& feedback) const;
 
 	private:
 		std::filesystem::path EconomyPath(size_t economyId) const;

@@ -12,6 +12,7 @@ add_library(EconomyAnalysis
 	src/GenerationPresets.cpp
 	src/Ui/EconomyFiles.cpp
 	src/Ui/ScenarioFiles.cpp
+	src/Ui/PlaylistFiles.cpp
 	src/Ui/SimulationRun.cpp
 	src/Ui/UiState.cpp
 )

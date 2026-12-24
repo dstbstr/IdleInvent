@@ -27,6 +27,8 @@ namespace EconomyTool {
 		FitnessTarget OptimizationGain{0, 100, 0, 100};
 		FitnessTarget FinalWait{30, 30, 0, 30};
 		FinalWaitUnit FinalWaitUnits{FinalWaitUnit::Seconds};
+		FitnessTarget AcceleratingStretches{100, 100, 0, 100};
+		FitnessTarget MaximumWait{0, 30, 0, 30};
 		bool operator==(const FitnessTargets&) const = default;
 	};
 
@@ -44,7 +46,7 @@ namespace EconomyTool {
 
 	struct FitnessProfile {
 		double Score;
-		std::array<FitnessMeasurement, 5> Measurements;
+		std::array<FitnessMeasurement, 7> Measurements;
 		size_t Purchases;
 		double LongestWait;
 		size_t LongestStreak;

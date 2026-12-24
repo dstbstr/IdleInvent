@@ -6,11 +6,13 @@
 #include <EconomyTool/Ui/EconomyFiles.h>
 #include <EconomyTool/Ui/ManualSession.h>
 #include <EconomyTool/Ui/ScenarioFiles.h>
+#include <EconomyTool/Ui/PlaylistFiles.h>
 #include <EconomyTool/Ui/SimulationRun.h>
 
 #include <GE/Economy/GeneratorMarshaller.h>
 #include <DesignPatterns/ServiceLocator.h>
 #include <Platform/Platform.h>
+#include <Ui/Widgets/DotSlider.h>
 #include <imgui.h>
 #include <implot.h>
 #include <nlohmann/json.hpp>
@@ -55,6 +57,19 @@ namespace {
 		std::map<size_t, std::string> UnreadableRuns;
 		std::optional<size_t> PendingDeleteRun;
 		std::optional<size_t> PendingDeleteUnreadableRun;
+		std::map<size_t, PlaytestAssessmentEntry> Feedback;
+		std::optional<size_t> FeedbackRun;
+		PlaytestFeedback FeedbackDraft;
+		std::string FeedbackError;
+		bool OpenFeedback{false};
+		std::optional<size_t> FeedbackAssessment;
+		PlaylistFiles PlaylistStore{ServiceLocator::Get().GetRequired<Platform>().GetRootPath() / "EconomyTool" / "economies"};
+		std::vector<PlaylistItem> Playlist;
+		std::map<size_t, std::string> PlaylistLabels;
+		std::string PlaylistError;
+		bool CompletedPlaylist{false};
+		bool PlaylistsLoaded{false}, PlaylistsLoadAttempted{false};
+		std::optional<PlaylistSource> ManualPlaylist;
 		std::string Error;
 		std::string Status;
 		BackgroundSimulation Worker;
@@ -129,6 +144,11 @@ namespace {
 		state.OpponentSelection.reset();
 		state.Opponent.reset();
 		state.RunCompleted = false;
+		state.FeedbackRun.reset();
+		state.FeedbackDraft = {};
+		state.OpenFeedback = false;
+		state.FeedbackAssessment.reset();
+		state.CompletedPlaylist = false;
 	}
 
 	bool Load(Workspace& state, size_t id, std::optional<size_t> variation = {}) {
@@ -138,10 +158,13 @@ namespace {
 			auto root = ServiceLocator::Get().GetRequired<Platform>().GetRootPath() / "EconomyTool" / "economies";
 			ScenarioFiles store(root, variation);
 			auto scenarios = store.ListScenarios(id);
+			auto feedback = store.ListFeedback(id);
 			ResetScenario(state);
 			state.Economy = std::move(economy);
 			state.Scenarios = std::move(scenarios);
 			state.ScenarioStore = std::move(store);
+			state.Feedback = std::move(feedback);
+			state.FeedbackError.clear();
 			state.Selected = id;
 			state.Variation = variation;
 			state.Variations = std::move(variations);
@@ -179,6 +202,7 @@ namespace {
 			state.OpponentSelection.reset();
 			state.Opponent.reset();
 			state.RunCompleted = false;
+			state.CompletedPlaylist = false;
 			state.Error.clear();
 			return true;
 		} catch(const std::exception& error) { state.Error = error.what(); return false; }
@@ -223,10 +247,210 @@ namespace {
 		} catch(const std::exception& error) { state.Error = error.what(); }
 	}
 
+	void BeginFeedback(Workspace& state, size_t index) {
+		state.FeedbackRun = index;
+		state.FeedbackDraft = {0.5, 0.5, 0.5, 0.5};
+		state.FeedbackError.clear();
+		state.OpenFeedback = true;
+		state.FeedbackAssessment.reset();
+	}
+
+	void RefreshPlaylists(Workspace& state) {
+		state.PlaylistsLoadAttempted = true;
+		try {
+			auto lists = state.PlaylistStore.Load();
+			std::map<size_t, std::string> labels;
+			for(auto& item : lists) {
+				try {
+					auto scenario = state.PlaylistStore.Resolve(item.Target);
+					labels[item.Id] = scenario.Economy.Name + " / " + scenario.Name;
+				} catch(const std::exception& error) { labels[item.Id] = std::string("Unavailable: ") + error.what(); }
+			}
+			state.Playlist = std::move(lists);
+			state.PlaylistLabels = std::move(labels);
+			state.PlaylistsLoaded = true;
+			state.PlaylistError.clear();
+		} catch(const std::exception& error) {
+			state.PlaylistError = error.what();
+			state.PlaylistsLoaded = false;
+		}
+	}
+
+	void RefreshFeedback(Workspace& state) {
+		try {
+			state.Feedback = state.ScenarioStore.ListFeedback(*state.Selected);
+			state.FeedbackError.clear();
+		} catch(const std::exception& error) { state.FeedbackError = error.what(); }
+	}
+
+	void StartPlaylist(Workspace& state) {
+		try {
+			if(state.Worker.Running() || state.GenerationWorker.Running() || state.Manual || state.FeedbackRun ||
+				ScenarioDirty(state) || HasUnsavedRuns(state) || Screens::Generators::HasUnsavedChanges())
+				throw std::invalid_argument("Finish the current activity and save or discard edits before starting a playlist.");
+			auto lists = state.PlaylistStore.Load();
+			if(lists.empty()) throw std::invalid_argument("Playlist is empty.");
+			auto item = lists.front();
+			auto progress = state.PlaylistStore.Progress(item);
+			if(progress.AssessmentId) {
+				if(Load(state, item.Target.EconomyId, item.Target.VariationId)) {
+					LoadScenario(state, item.Target.ScenarioId);
+					Screens::Generators::SelectEconomy(item.Target.EconomyId, item.Target.VariationId);
+				}
+				state.PlaylistStore.Complete(item.Id, *progress.AssessmentId);
+				state.CompletedPlaylist = true;
+				RefreshPlaylists(state);
+				state.Status = "Recovered the saved assessment; the completed item has been removed.";
+				return;
+			}
+			if(!Load(state, item.Target.EconomyId, item.Target.VariationId) || !LoadScenario(state, item.Target.ScenarioId))
+				throw std::runtime_error(state.Error);
+			if(!Screens::Generators::SelectEconomy(item.Target.EconomyId, item.Target.VariationId))
+				throw std::runtime_error("Could not select the playlist economy.");
+			state.CompletedPlaylist = false;
+			if(progress.RunId) {
+				auto run = std::find(state.RunIds.begin(), state.RunIds.end(), progress.RunId);
+				if(run == state.RunIds.end()) throw std::runtime_error("Playlist human run could not be loaded.");
+				BeginFeedback(state, static_cast<size_t>(run - state.RunIds.begin()));
+				Screens::SetActive(Screen::Run);
+				state.Status = "The human run is already saved. Rate it to complete this item.";
+			} else {
+				auto prepared = PrepareSimulation(*state.Economy, state.Inputs);
+				if(!prepared) throw std::invalid_argument(prepared.error());
+				auto session = ManualSession::Create(*state.Economy, prepared->first, prepared->second);
+				if(!session) throw std::invalid_argument(session.error());
+				auto started = state.PlaylistStore.Begin();
+				if(started.Id != item.Id) throw std::runtime_error("Playlist changed; refresh and try again.");
+				state.ManualPlaylist = PlaylistSource{"Playlist", item.Id};
+				state.Manual = std::move(*session);
+				state.ManualStarted = std::chrono::steady_clock::now();
+				state.ManualFinished = false;
+				state.RunCompleted = false;
+				state.Error.clear();
+				state.Status.clear();
+				Screens::SetActive(Screen::Run);
+			}
+			RefreshPlaylists(state);
+		} catch(const std::exception& error) { state.PlaylistError = error.what(); }
+	}
+
+	void RenderPlaylistCompletion(Workspace& state) {
+		if(!state.CompletedPlaylist) return;
+		ImGui::SeparatorText("Playlist item complete");
+		ImGui::TextWrapped("The human run and feedback are saved. This item has been removed from the playlist.");
+	}
+
+	bool SubmitFeedback(Workspace& state) {
+		try {
+			auto index = state.FeedbackRun.value();
+			if(!state.FeedbackAssessment)
+				state.FeedbackAssessment = state.ScenarioStore.SaveFeedback(*state.Selected, *state.SelectedScenario, state.RunIds.at(index).value(), state.FeedbackDraft);
+			auto id = *state.FeedbackAssessment;
+			auto& human = state.Runs.at(index).Human;
+			if(human && human->Playlist) {
+				auto& source = *human->Playlist;
+				if(state.PlaylistStore.Complete(source.ItemId, id)) {
+					state.CompletedPlaylist = true;
+					RefreshPlaylists(state);
+					Screens::SetActive(Screen::Playlists);
+				}
+			}
+			state.FeedbackRun.reset();
+			state.FeedbackAssessment.reset();
+			state.FeedbackDraft = {};
+			state.Status = "Playtest assessment " + std::to_string(id) + " saved.";
+			RefreshFeedback(state);
+			return true;
+		} catch(const std::exception& error) { state.FeedbackError = error.what(); return false; }
+	}
+
+	void RenderFeedbackRatings(PlaytestFeedback& feedback, bool readOnly = false) {
+		auto rating = [&](const char* label, const char* left, const char* right, std::optional<double>& value, bool centered = false) {
+			ImGui::PushID(label);
+			auto header = centered ? std::format("{} ({} -> About right -> {})", label, left, right)
+				: std::format("{} ({} -> {})", label, left, right);
+			ImGui::SeparatorText(header.c_str());
+			if(value) {
+				auto position = static_cast<float>(*value);
+				ImGui::BeginDisabled(readOnly);
+				::Ui::DotSlider("##Rating", position, "", "", centered ? 1 : 0);
+				ImGui::EndDisabled();
+				if(!readOnly && position != static_cast<float>(*value)) value = position;
+			} else ImGui::TextDisabled("Unanswered");
+			ImGui::PopID();
+		};
+		rating("Fun", "Not enjoyable", "Very enjoyable", feedback.Fun);
+		rating("Pacing satisfaction", "Very dissatisfied", "Very satisfied", feedback.PacingSatisfaction);
+		rating("Difficulty", "Much too easy", "Much too difficult", feedback.Difficulty, true);
+		rating("Pacing speed", "Much too slow", "Much too fast", feedback.PacingSpeed, true);
+	}
+
+	void RenderFeedbackEditor(Workspace& state) {
+		if(state.OpenFeedback) {
+			ImGui::OpenPopup("Rate your playthrough");
+			state.OpenFeedback = false;
+		}
+		ImGui::SetNextWindowSize({std::min(760.0f, ImGui::GetMainViewport()->WorkSize.x - 40), 0}, ImGuiCond_Appearing);
+		if(!ImGui::BeginPopupModal("Rate your playthrough", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) return;
+		if(state.FeedbackRun) {
+			ImGui::Text("Scenario %zu, human run %zu", *state.SelectedScenario, *state.RunIds.at(*state.FeedbackRun));
+			ImGui::TextWrapped("Drag each dot to rate your experience. Saving accepts unchanged middle positions. Each submission is saved separately.");
+			auto& draft = state.FeedbackDraft;
+			ImGui::BeginDisabled(state.FeedbackAssessment.has_value());
+			std::vector<char> participant(std::max(size_t{256}, draft.Participant.size() + 256));
+			std::copy(draft.Participant.begin(), draft.Participant.end(), participant.begin());
+			if(ImGui::InputText("Participant alias (optional)", participant.data(), participant.size())) draft.Participant = participant.data();
+			RenderFeedbackRatings(draft);
+			ImGui::SeparatorText("Notes");
+			std::vector<char> notes(std::max(size_t{4096}, draft.Notes.size() + 1024));
+			std::copy(draft.Notes.begin(), draft.Notes.end(), notes.begin());
+			if(ImGui::InputTextMultiline("##Playtest notes", notes.data(), notes.size(), {-1, 4 * ImGui::GetTextLineHeight()}, ImGuiInputTextFlags_WordWrap)) draft.Notes = notes.data();
+			ImGui::TextWrapped("For example: early waits felt long, or the last generator wasn't needed.");
+			ImGui::EndDisabled();
+			if(state.FeedbackAssessment) ImGui::TextWrapped("Feedback is saved. Retry to update the playlist; no second assessment will be created.");
+			if(!state.FeedbackError.empty()) ImGui::TextWrapped("%s", state.FeedbackError.c_str());
+			if(ImGui::Button("Save assessment") && SubmitFeedback(state)) ImGui::CloseCurrentPopup();
+			ImGui::SameLine();
+			if(ImGui::Button("Discard / skip")) {
+				state.FeedbackRun.reset();
+				state.FeedbackDraft = {};
+				state.FeedbackAssessment.reset();
+				state.FeedbackError.clear();
+				ImGui::CloseCurrentPopup();
+			}
+		} else ImGui::CloseCurrentPopup();
+		ImGui::EndPopup();
+	}
+
+	void RenderFeedbackHistory(Workspace& state) {
+		if(!ImGui::CollapsingHeader("Playtest feedback (this economy / variation)")) return;
+		ImGui::TextWrapped("Subjective ratings, separate from fitness. The middle means about right for difficulty and speed. Each assessment retains its original playthrough snapshot, even if source runs are removed or IDs reused.");
+		if(!state.FeedbackError.empty()) ImGui::TextWrapped("%s", state.FeedbackError.c_str());
+		if(state.Feedback.empty()) ImGui::TextDisabled("No assessments yet. Play a scenario, or rate a saved human run below.");
+		for(auto& [id, entry] : state.Feedback) {
+			ImGui::PushID(std::to_string(id).c_str());
+			if(!entry.Value) ImGui::TextWrapped("Assessment %zu could not be read: %s", id, entry.Error.c_str());
+			else {
+				auto& assessment = *entry.Value;
+				auto& feedback = assessment.Feedback;
+				auto label = std::to_string(id) + ": " + assessment.RecordedAt + " - " + (feedback.Participant.empty() ? "Anonymous" : feedback.Participant);
+				if(ImGui::TreeNode("Assessment", "%s", label.c_str())) {
+					ImGui::Text("Source scenario %zu, human run %zu; %.3f s played", assessment.ScenarioId, assessment.RunId,
+						std::chrono::duration<double>(assessment.Run.Human->Elapsed).count());
+					RenderFeedbackRatings(feedback, true);
+					if(!feedback.Notes.empty()) ImGui::TextWrapped("%s", feedback.Notes.c_str());
+					ImGui::TreePop();
+				}
+			}
+			ImGui::PopID();
+		}
+	}
+
 	void SaveRun(Workspace& state, size_t index) {
 		try {
 			state.RunIds[index] = state.ScenarioStore.SaveRun(*state.Selected, *state.SelectedScenario, state.Runs[index]);
 			state.Error.clear();
+			if(state.Runs[index].Human && !state.Runs[index].HillClimb) BeginFeedback(state, index);
 		} catch(const std::exception& error) { state.Error = std::string("Could not save run; retry from Results: ") + error.what(); }
 	}
 
@@ -258,7 +482,7 @@ namespace {
 			state.RunIds.push_back(std::nullopt);
 			SaveRun(state, state.Runs.size() - 1);
 			state.RunCompleted = true;
-			if(state.ManualReplaying) { state.Manual.reset(); state.Opponent.reset(); }
+			if(state.ManualReplaying) { state.Manual.reset(); state.Opponent.reset(); state.ManualPlaylist.reset(); }
 		} else state.Status = state.ManualReplaying ? "Replay cancelled; retry to save the human run." : "Simulation cancelled; no completed result.";
 		state.ManualReplaying = false;
 	}
@@ -266,7 +490,7 @@ namespace {
 	void FinishManual(Workspace& state) {
 		state.ManualFinished = true;
 		try {
-			HumanRun human{.Purchases = state.Manual->Actions(), .Elapsed = state.Manual->Elapsed(), .Stop = state.Manual->Stop()};
+			HumanRun human{.Purchases = state.Manual->Actions(), .Elapsed = state.Manual->Elapsed(), .Stop = state.Manual->Stop(), .Playlist = state.ManualPlaylist};
 			state.Worker.StartHumanReplay(*state.Economy, state.Inputs, std::move(human));
 			state.ManualReplaying = true;
 			state.Started = std::chrono::steady_clock::now();
@@ -592,7 +816,7 @@ namespace {
 		auto rates = session.IncomeRates();
 		if(!rates) { state.Error = rates.error(); return false; }
 		for(const auto& [resource, rate] : *rates)
-			ImGui::Text("%s: %.0f (+%.0f/s)", resource.c_str(), std::ceil(session.State().Resources.GetBalance(resource)), std::ceil(rate));
+			ImGui::Text("%s: %.0f (+%.2f/s)", resource.c_str(), std::ceil(session.State().Resources.GetBalance(resource)), rate);
 		return true;
 	}
 
@@ -659,8 +883,10 @@ namespace {
 		if(state.Inputs.Goal == GE::SimulationGoal::TimeLimit) ImGui::Text("Run until %.0f s", std::ceil(state.Inputs.TimeLimitSeconds));
 		else {
 			ImGui::TextUnformatted(state.Inputs.Goal == GE::SimulationGoal::ResourceBalance ? "Reach all resource balances:" : "Reach all resource income rates:");
-			for(const auto& [resource, target] : state.Inputs.Targets)
-				ImGui::Text("%s: %.0f%s", resource.c_str(), std::ceil(target), state.Inputs.Goal == GE::SimulationGoal::ResourceIncome ? "/s" : "");
+			for(const auto& [resource, target] : state.Inputs.Targets) {
+				if(state.Inputs.Goal == GE::SimulationGoal::ResourceIncome) ImGui::Text("%s: %.2f/s", resource.c_str(), target);
+				else ImGui::Text("%s: %.0f", resource.c_str(), std::ceil(target));
+			}
 			ImGui::Text("Time limit: %.0f s", std::ceil(state.Inputs.TimeLimitSeconds));
 		}
 		if(state.ManualFinished) {
@@ -671,7 +897,7 @@ namespace {
 				if(ImGui::Button("Discard human run")) ImGui::OpenPopup("Discard human run?");
 				if(ImGui::BeginPopupModal("Discard human run?", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
 					ImGui::TextUnformatted("Discard this purchase sequence? This cannot be undone.");
-					if(ImGui::Button("Discard")) { state.Manual.reset(); state.Opponent.reset(); state.Error.clear(); ImGui::CloseCurrentPopup(); }
+					if(ImGui::Button("Discard")) { state.Manual.reset(); state.Opponent.reset(); state.ManualPlaylist.reset(); state.Error.clear(); ImGui::CloseCurrentPopup(); }
 					ImGui::SameLine();
 					if(ImGui::Button("Cancel")) ImGui::CloseCurrentPopup();
 					ImGui::EndPopup();
@@ -694,6 +920,8 @@ namespace {
 		ImGui::Separator();
 		RenderProgress(state);
 		if(state.Manual) { RenderManual(state); return; }
+		RenderPlaylistCompletion(state);
+		if(state.Manual || state.FeedbackRun) return;
 		ImGui::BeginDisabled(state.Worker.Running());
 		if(state.Economy && state.SelectedScenario) {
 			ImGui::Text("Economy: %s", state.Economy->Name.c_str());
@@ -741,6 +969,7 @@ namespace {
 			ImGui::BeginDisabled(state.Economy->Generators.empty() || state.Inputs.Targets.empty() || ScenarioDirty(state));
 			if(ImGui::Button("Run simulation")) {
 				try {
+					state.CompletedPlaylist = false;
 					state.Worker.Start(*state.Economy, state.Inputs);
 					state.Started = std::chrono::steady_clock::now();
 					state.RunCompleted = false;
@@ -753,6 +982,8 @@ namespace {
 				auto prepared = PrepareSimulation(*state.Economy, state.Inputs);
 				if(!prepared) state.Error = prepared.error();
 				else {
+					state.ManualPlaylist.reset();
+					state.CompletedPlaylist = false;
 					auto session = ManualSession::Create(*state.Economy, prepared->first, prepared->second);
 					std::optional<ReplaySession> opponent;
 					std::string error;
@@ -786,6 +1017,9 @@ namespace {
 		ImGui::TextUnformatted("Results");
 		ImGui::Separator();
 		RenderProgress(state);
+		RenderPlaylistCompletion(state);
+		if(state.Manual || state.FeedbackRun) return;
+		RenderFeedbackHistory(state);
 		ImGui::BeginDisabled(state.Worker.Running());
 		ImGui::SeparatorText("Runs");
 		ImGui::Combo("Optimizer", &state.OptimizerChoice, "Hill climb\0Forward pass\0");
@@ -812,6 +1046,12 @@ namespace {
 				ImGui::SameLine();
 			}
 			auto label = RunLabel(state, i);
+			if(run.Human && !run.HillClimb) {
+				ImGui::BeginDisabled(!state.RunIds[i]);
+				if(ImGui::SmallButton("Rate playthrough")) BeginFeedback(state, i);
+				ImGui::EndDisabled();
+				ImGui::SameLine();
+			}
 			ImGui::Checkbox("##Plot run", &run.Selected);
 			if(ImGui::IsItemHovered()) ImGui::SetTooltip("Include this run in the plots");
 			ImGui::SameLine();
@@ -946,7 +1186,6 @@ namespace {
 
 	void RenderFitnessProfiles(Workspace& state) {
 		LoadFitnessProfiles(state);
-		if(!state.FitnessLoaded && ImGui::Button("Retry profile load")) state.FitnessLoadAttempted = false;
 		auto dirty = state.FitnessName != state.SavedFitnessName || state.FitnessSettings != state.SavedFitnessSettings;
 		ImGui::BeginDisabled(dirty || !state.FitnessLoaded);
 		if(ImGui::BeginCombo("Profile", state.SavedFitnessName.empty() ? "<new>" : state.SavedFitnessName.c_str())) {
@@ -991,8 +1230,8 @@ namespace {
 	}
 
 	void RenderFitnessRadar(const EconomyTool::FitnessProfile& profile) {
-		std::array<const char*, 5> names{"Waits", "Streaks", "Completion", "Optimization gain", "Final wait"};
-		std::array<size_t, 5> axes{};
+		std::array<const char*, 7> names{"Waits", "Streaks", "Completion", "Optimization gain", "Final wait", "Acceleration", "Maximum wait"};
+		std::array<size_t, 7> axes{};
 		size_t count = 0;
 		for(size_t i = 0; i < profile.Measurements.size(); ++i)
 			if(profile.Measurements[i].WeightFraction > 0) axes[count++] = i;
@@ -1008,7 +1247,7 @@ namespace {
 		auto radius = std::min(width / 2 - 8 * font, 7.5f * font);
 		ImGui::Dummy(ImVec2{width, height});
 		auto* draw = ImGui::GetWindowDrawList();
-		std::array<ImVec2, 5> boundary{}, values{}, directions{};
+		std::array<ImVec2, 7> boundary{}, values{}, directions{};
 		for(size_t i = 0; i < count; ++i) {
 			auto angle = -std::numbers::pi_v<float> / 2 + 2 * std::numbers::pi_v<float> * static_cast<float>(i) / static_cast<float>(count);
 			directions[i] = {std::cos(angle), std::sin(angle)};
@@ -1045,6 +1284,36 @@ namespace {
 namespace EconomyTool::Ui::Screens::Simulation {
 	bool Running() { return GetWorkspace().Worker.Running() || GetWorkspace().GenerationWorker.Running() || GetWorkspace().Manual.has_value(); }
 	bool CanEditEconomies() { return !ScenarioDirty(GetWorkspace()) && !HasUnsavedRuns(GetWorkspace()); }
+	bool CanRefresh() {
+		return !Running() && CanEditEconomies() && !Generators::HasUnsavedChanges() && !GetWorkspace().FeedbackRun;
+	}
+
+	void RefreshCurrent(Screen screen) {
+		if(!CanRefresh()) return;
+		auto& state = GetWorkspace();
+		Refresh(state);
+		if(screen == Screen::Playlists) {
+			RefreshPlaylists(state);
+			try {
+				if(state.Selected) state.Scenarios = state.ScenarioStore.ListScenarios(*state.Selected);
+			} catch(const std::exception& error) { state.Error = error.what(); }
+			return;
+		}
+		if(state.Selected) {
+			auto id = *state.Selected;
+			auto variation = state.Variation;
+			auto scenario = state.SelectedScenario;
+			if(Load(state, id, variation)) {
+				if(!Generators::SelectEconomy(id, variation)) state.Error = "Could not reload the economy editor.";
+				else if(scenario && state.Scenarios.contains(*scenario)) LoadScenario(state, *scenario);
+			}
+		}
+		if(screen == Screen::Fitness || screen == Screen::Generation) {
+			state.FitnessLoaded = false;
+			state.FitnessLoadAttempted = false;
+			LoadFitnessProfiles(state);
+		}
+	}
 	std::optional<size_t> SelectedEconomy() { return GetWorkspace().Selected; }
 	std::optional<size_t> SelectedVariation() { return GetWorkspace().Variation; }
 	std::optional<size_t> SelectedScenario() { return GetWorkspace().SelectedScenario; }
@@ -1108,7 +1377,7 @@ namespace EconomyTool::Ui::Screens::Simulation {
 				auto advanced = state.Manual->Advance(elapsed);
 				if(!advanced) MessageBoxA(nullptr, advanced.error().c_str(), "Human run failed", MB_OK | MB_ICONERROR | MB_TASKMODAL);
 			}
-			HumanRun human{.Purchases = state.Manual->Actions(), .Elapsed = state.Manual->Elapsed(), .Stop = state.Manual->Stop()};
+			HumanRun human{.Purchases = state.Manual->Actions(), .Elapsed = state.Manual->Elapsed(), .Stop = state.Manual->Stop(), .Playlist = state.ManualPlaylist};
 			while(true) {
 				auto replay = ReplayHuman(*state.Economy, state.Inputs, human);
 				if(replay) {
@@ -1127,6 +1396,14 @@ namespace EconomyTool::Ui::Screens::Simulation {
 				if(state.RunIds[i]) break;
 				auto message = state.Error + "\n\nRetry saving, or cancel to discard this run and exit.";
 				if(MessageBoxA(nullptr, message.c_str(), "Unable to save run", MB_RETRYCANCEL | MB_ICONERROR | MB_TASKMODAL) != IDRETRY) break;
+			}
+		}
+		if(state.FeedbackRun && state.FeedbackDraft != PlaytestFeedback{0.5, 0.5, 0.5, 0.5} &&
+			MessageBoxA(nullptr, "Save your unfinished playtest assessment before exiting? Choose No to discard it.",
+				"Playtest feedback", MB_YESNO | MB_ICONQUESTION | MB_TASKMODAL) == IDYES) {
+			while(!SubmitFeedback(state)) {
+				auto message = state.FeedbackError + "\n\nRetry saving, or cancel to discard this assessment and exit.";
+				if(MessageBoxA(nullptr, message.c_str(), "Unable to save feedback", MB_RETRYCANCEL | MB_ICONERROR | MB_TASKMODAL) != IDRETRY) break;
 			}
 		}
 	}
@@ -1234,6 +1511,7 @@ namespace EconomyTool::Ui::Screens::Simulation {
 			if(!Generators::Error().empty()) ImGui::TextWrapped("%s", Generators::Error().c_str());
 		}
 		if(!state.Error.empty()) ImGui::TextWrapped("%s", state.Error.c_str());
+		RenderFeedbackEditor(state);
 	}
 
 	void RenderScenarios() {
@@ -1258,6 +1536,81 @@ namespace EconomyTool::Ui::Screens::Simulation {
 		RenderMessages(state);
 	}
 
+	void RenderPlaylists() {
+		auto& state = Update();
+		if(!state.PlaylistsLoadAttempted) RefreshPlaylists(state);
+		ImGui::TextUnformatted("Playlist");
+		ImGui::Separator();
+		RenderPlaylistCompletion(state);
+		if(state.Manual || state.FeedbackRun) return;
+		ImGui::TextWrapped("Play an item, then rate it to remove it from the queue. Runs and feedback remain saved.");
+		auto blocked = Running() || ScenarioDirty(state) || HasUnsavedRuns(state) || Generators::HasUnsavedChanges();
+		ImGui::BeginDisabled(blocked);
+		if(!state.PlaylistsLoaded) {
+			ImGui::TextWrapped("%s", state.PlaylistError.c_str());
+			ImGui::EndDisabled();
+			return;
+		}
+		{
+			ImGui::BeginDisabled(!state.Selected || !state.SelectedScenario);
+			if(ImGui::Button("Add selected scenario")) {
+				try {
+					state.PlaylistStore.Add({{*state.Selected, state.Variation, *state.SelectedScenario}});
+					RefreshPlaylists(state);
+				} catch(const std::exception& error) { state.PlaylistError = error.what(); }
+			}
+			ImGui::EndDisabled();
+			ImGui::TextDisabled("Duplicate entries are allowed; adding saves immediately.");
+			auto items = state.Playlist;
+			ImGui::Text("%zu items queued", items.size());
+			ImGui::PushID("Queue controls");
+			ImGui::BeginDisabled(items.empty());
+			if(ImGui::Button("Play")) StartPlaylist(state);
+			ImGui::EndDisabled();
+			ImGui::PopID();
+			std::optional<size_t> remove;
+			if(ImGui::CollapsingHeader("Items")) {
+				auto unstarted = std::count_if(items.begin(), items.end(), [](auto& item) { return !item.Started; });
+				ImGui::BeginDisabled(unstarted < 2);
+				if(ImGui::Button("Shuffle remaining")) {
+					try {
+						state.PlaylistStore.Shuffle(static_cast<std::uint64_t>(std::chrono::steady_clock::now().time_since_epoch().count()));
+						RefreshPlaylists(state);
+						items = state.Playlist;
+					} catch(const std::exception& error) { state.PlaylistError = error.what(); }
+				}
+				ImGui::EndDisabled();
+				for(auto& item : items) {
+					ImGui::PushID(std::to_string(item.Id).c_str());
+					if(ImGui::SmallButton("Remove")) ImGui::OpenPopup("Remove item?");
+					if(ImGui::BeginPopupModal("Remove item?", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+						ImGui::TextWrapped("Remove this entry from the queue? Any saved run or assessment will be kept.");
+						if(ImGui::Button("Remove entry")) { remove = item.Id; ImGui::CloseCurrentPopup(); }
+						ImGui::SameLine();
+						if(ImGui::Button("Cancel")) ImGui::CloseCurrentPopup();
+						ImGui::EndPopup();
+					}
+					ImGui::SameLine();
+					ImGui::TextWrapped("%s%s", item.Started ? "[In progress] " : "", state.PlaylistLabels[item.Id].c_str());
+					auto variation = item.Target.VariationId ? std::to_string(*item.Target.VariationId) : "Original";
+					ImGui::TextDisabled("Economy %zu / %s / Scenario %zu (entry %zu)",
+						item.Target.EconomyId, variation.c_str(), item.Target.ScenarioId, item.Id);
+					ImGui::PopID();
+				}
+			}
+			if(remove) {
+				try {
+					state.PlaylistStore.Remove(*remove);
+					RefreshPlaylists(state);
+				} catch(const std::exception& error) { state.PlaylistError = error.what(); }
+			}
+		}
+		ImGui::EndDisabled();
+		if(blocked) ImGui::TextDisabled("Finish current work and save or discard edits before changing playlists.");
+		if(!state.PlaylistError.empty()) ImGui::TextWrapped("%s", state.PlaylistError.c_str());
+		RenderMessages(state);
+	}
+
 	void RenderGeneration() {
 		struct Settings : EconomyTool::GenerationSettings {
 			std::string Profile;
@@ -1268,6 +1621,10 @@ namespace EconomyTool::Ui::Screens::Simulation {
 		};
 		static Settings settings;
 		auto& state = Update();
+		if(Screens::RefreshRequested()) {
+			settings.Loaded = false;
+			settings.LoadAttempted = false;
+		}
 		LoadFitnessProfiles(state);
 		ImGui::TextUnformatted("Economy generation");
 		ImGui::TextDisabled("Retained candidates are saved as variations; the original is unchanged.");
@@ -1281,14 +1638,18 @@ namespace EconomyTool::Ui::Screens::Simulation {
 				if(ImGui::Selectable(name.c_str(), settings.Profile == name)) settings.Profile = name;
 			ImGui::EndCombo();
 		}
-		if(!state.FitnessLoaded && ImGui::Button("Retry profile load")) state.FitnessLoadAttempted = false;
 		if(!state.FitnessError.empty()) ImGui::TextWrapped("%s", state.FitnessError.c_str());
 		if(ImGui::SmallButton("Edit fitness profiles")) Screens::SetActive(Screen::Fitness);
 		if(ImGui::IsItemHovered()) ImGui::SetTooltip("Uses saved profile values, not unsaved Fitness tab edits.");
 		ImGui::InputScalar("Search seed", ImGuiDataType_U64, &settings.Seed);
 		if(!settings.LoadAttempted) {
 			settings.LoadAttempted = true;
-			try { settings.Presets = settings.Store.Load(); settings.Loaded = true; settings.Error.clear(); }
+			try {
+				settings.Presets = settings.Store.Load();
+				if(!settings.Presets.contains(settings.SavedName)) settings.SavedName.clear();
+				settings.Loaded = true;
+				settings.Error.clear();
+			}
 			catch(const std::exception& error) { settings.Error = error.what(); }
 		}
 		ImGui::SeparatorText("Search preset");
@@ -1304,7 +1665,6 @@ namespace EconomyTool::Ui::Screens::Simulation {
 		}
 		ImGui::SameLine();
 		ImGui::Checkbox("Edit search settings", &settings.Editing);
-		if(!settings.Loaded && ImGui::Button("Retry preset load")) settings.LoadAttempted = false;
 		auto savedSearch = static_cast<EconomyTool::GenerationSettings>(settings);
 		EconomyTool::ApplyGenerationPreset(savedSearch, EconomyTool::DescribeGenerationPreset(
 			settings.SavedName.empty() ? EconomyTool::GenerationSettings{} : settings.Presets.at(settings.SavedName)));
@@ -1496,10 +1856,11 @@ namespace EconomyTool::Ui::Screens::Simulation {
 		ImGui::SeparatorText("Targets");
 		if(ImGui::IsItemHovered()) ImGui::SetTooltip("Ranges have zero penalty inside their bounds. Curves compare RMS relative error in percent. Penalty distance gives 0.5 penalty at that distance/error; weight zero disables a metric.");
 		auto percentFinalWait = state.FitnessSettings.FinalWaitUnits == EconomyTool::FinalWaitUnit::CompletionPercent;
-		std::array<const char*, 5> names{"Purchase waits (s)", "Same-generator streaks", "Completion time (s)", "Optimization gain (%)",
-			percentFinalWait ? "Final wait (% of runtime)" : "Final wait (s)"};
+		std::array<const char*, 7> names{"Purchase waits (s)", "Same-generator streaks", "Completion time (s)", "Optimization gain (%)",
+			percentFinalWait ? "Final wait (% of runtime)" : "Final wait (s)", "Accelerating stretches (%)", "Maximum wait (s)"};
 		std::array settings{&state.FitnessSettings.PurchaseWait, &state.FitnessSettings.StreakLength,
-			&state.FitnessSettings.CompletionTime, &state.FitnessSettings.OptimizationGain, &state.FitnessSettings.FinalWait};
+			&state.FitnessSettings.CompletionTime, &state.FitnessSettings.OptimizationGain, &state.FitnessSettings.FinalWait,
+			&state.FitnessSettings.AcceleratingStretches, &state.FitnessSettings.MaximumWait};
 		if(ImGui::BeginTable("Fitness targets", 6, ImGuiTableFlags_Borders | ImGuiTableFlags_SizingStretchSame)) {
 			for(auto label : {"Measurement", "Target", "Minimum / expression", "Maximum", "Weight", "Penalty distance"}) ImGui::TableSetupColumn(label);
 			ImGui::TableHeadersRow();
@@ -1508,6 +1869,8 @@ namespace EconomyTool::Ui::Screens::Simulation {
 				ImGui::PushID(static_cast<int>(i));
 				ImGui::TableNextRow();
 				ImGui::TableNextColumn(); ImGui::TextUnformatted(names[i]);
+				if(i == 5 && ImGui::IsItemHovered()) ImGui::SetTooltip("Consecutive strictly decreasing waits on the same generator earn k*k/(k+1) credit for k decreases, divided by all purchase transitions. Flat/increasing waits and generator changes reset the stretch; no purchases gives zero.");
+				if(i == 6 && ImGui::IsItemHovered()) ImGui::SetTooltip("Longest idle interval, including the opening wait and final wait. Independent of curve matching.");
 				ImGui::TableNextColumn();
 				if(i < 2) {
 					auto mode = target.Curve ? 1 : 0;
@@ -1594,6 +1957,8 @@ namespace EconomyTool::Ui::Screens::Simulation {
 					: i == 0 ? "Includes the first purchase wait, excludes the final idle tail. Human runs use replay timing; penalties are per wait."
 					: i == 1 ? "Maximal same-generator streaks; penalties are per streak."
 					: i == 4 ? "Completion minus last purchase time; the whole run if no purchases. Percentage is of actual runtime (zero for an instantaneous run)."
+					: i == 5 ? "Length-weighted share of strictly decreasing waits within same-generator stretches. Higher means more sustained acceleration."
+					: i == 6 ? "Maximum idle interval in seconds, including the opening wait and final tail."
 					: "Elapsed simulation seconds.");
 				for(auto value : {metric.Value, i < 2 ? metric.Minimum : std::nullopt, i < 2 ? metric.Maximum : std::nullopt}) {
 					ImGui::TableNextColumn();

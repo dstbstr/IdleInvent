@@ -5,7 +5,7 @@
 #include <string>
 
 namespace EconomyTool::Ui {
-	enum class Screen { Economies, Scenarios, Run, Results, GrowthCurves, Fitness, Generation };
+	enum class Screen { Economies, Scenarios, Run, Results, GrowthCurves, Fitness, Generation, Playlists };
 
 	namespace Screens {
 		bool Initialize();
@@ -13,6 +13,9 @@ namespace EconomyTool::Ui {
 		void ShutDown();
 		void SetActive(Screen screen);
 		Screen GetActive();
+		bool CanRefresh();
+		void RequestRefresh();
+		bool RefreshRequested();
 
 		namespace GrowthCurves {
 			void Render();
@@ -35,8 +38,11 @@ namespace EconomyTool::Ui {
 			void RenderResults();
 			void RenderFitness();
 			void RenderGeneration();
+			void RenderPlaylists();
 			bool Running();
 			bool CanEditEconomies();
+			bool CanRefresh();
+			void RefreshCurrent(Screen screen);
 			void ShutDown();
 		}
 	}

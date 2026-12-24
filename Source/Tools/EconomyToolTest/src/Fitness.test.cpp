@@ -54,6 +54,68 @@ TEST(FitnessTest, MeasuresIntervalsAndMaximalStreaksIncludingFirstAndLast) {
 	EXPECT_DOUBLE_EQ(result->Measurements[3].Contribution, 0);
 }
 
+TEST(FitnessTest, AccelerationRewardsSustainedDecreasesRatherThanIsolatedDipsOrFlatWaits) {
+	auto targets = Targets();
+	targets.PurchaseWait.Weight = targets.StreakLength.Weight = targets.CompletionTime.Weight = 0;
+	targets.AcceleratingStretches.Weight = 1;
+	auto measure = [&](std::initializer_list<int> waits) {
+		auto run = Example();
+		run.Result.Actions.clear();
+		auto elapsed = ZeroTime;
+		for(auto wait : waits) {
+			elapsed += wait * OneSecond;
+			run.Result.Actions.push_back({0, elapsed});
+		}
+		run.Result.Elapsed = elapsed;
+		auto result = EvaluateFitness(run, targets);
+		EXPECT_TRUE(result);
+		return result.value().Measurements[5].Value.value();
+	};
+	EXPECT_DOUBLE_EQ(measure({8, 6, 4, 2}), 75);
+	EXPECT_DOUBLE_EQ(measure({8, 4, 6, 2}), 100.0 / 3);
+	EXPECT_DOUBLE_EQ(measure({2, 4, 6, 8}), 0);
+	EXPECT_DOUBLE_EQ(measure({4, 4, 4, 4}), 0);
+	EXPECT_DOUBLE_EQ(measure({0, 0, 0}), 0);
+	EXPECT_DOUBLE_EQ(measure({4}), 0);
+	EXPECT_DOUBLE_EQ(measure({}), 0);
+}
+
+TEST(FitnessTest, TierChangesResetAccelerationAndMaximumWaitIncludesOpeningAndTail) {
+	auto run = Example();
+	run.Result.Actions = {{0, 8 * OneSecond}, {0, 14 * OneSecond}, {0, 18 * OneSecond},
+		{1, 28 * OneSecond}, {1, 36 * OneSecond}, {1, 42 * OneSecond}};
+	run.Result.Elapsed = 42 * OneSecond;
+	auto targets = Targets();
+	targets.AcceleratingStretches.Weight = 2;
+	targets.MaximumWait = {0, 30, 1, 30};
+	targets.PurchaseWait.Curve = "10";
+	auto result = EvaluateFitness(run, targets);
+	ASSERT_TRUE(result);
+	EXPECT_NEAR(*result->Measurements[5].Value, 100 * (8.0 / 3) / 5, 1e-12);
+	EXPECT_DOUBLE_EQ(*result->Measurements[6].Value, 10);
+	EXPECT_DOUBLE_EQ(*result->Measurements[6].Penalty, 0);
+	run.Result.Elapsed += 60 * OneSecond;
+	targets.FinalWaitUnits = FinalWaitUnit::CompletionPercent;
+	result = EvaluateFitness(run, targets);
+	ASSERT_TRUE(result);
+	EXPECT_DOUBLE_EQ(*result->Measurements[6].Value, 60);
+	EXPECT_DOUBLE_EQ(*result->Measurements[6].Penalty, 0.5);
+	EXPECT_DOUBLE_EQ(result->LongestWait, 10);
+	run.Result.Actions.clear();
+	result = EvaluateFitness(run, targets);
+	EXPECT_FALSE(result);
+	targets.PurchaseWait.Weight = targets.StreakLength.Weight = 0;
+	targets.PurchaseWait.Curve.reset();
+	result = EvaluateFitness(run, targets);
+	ASSERT_TRUE(result);
+	EXPECT_DOUBLE_EQ(*result->Measurements[6].Value, 102);
+	targets.AcceleratingStretches.Maximum = 101;
+	EXPECT_FALSE(ValidateFitnessTargets(targets));
+	targets.AcceleratingStretches.Maximum = 100;
+	targets.MaximumWait.Curve = "x";
+	EXPECT_FALSE(ValidateFitnessTargets(targets));
+}
+
 TEST(FitnessTest, FinalWaitIsSeparateFromPurchaseWaitsAndSupportsBothUnits) {
 	auto targets = Targets();
 	targets.FinalWait = {30, 30, 2, 30};

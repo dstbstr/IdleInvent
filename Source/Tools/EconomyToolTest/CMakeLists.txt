@@ -3,6 +3,7 @@ project(EconomyToolTest)
 add_executable(${PROJECT_NAME}
 	src/EconomyFiles.test.cpp
 	src/ScenarioFiles.test.cpp
+	src/PlaylistFiles.test.cpp
 	src/Editor.test.cpp
 	src/ThresholdPlot.test.cpp
 	src/SimulationRun.test.cpp

@@ -14,7 +14,7 @@
 namespace {
 	using namespace EconomyTool::Ui;
 	using Json = nlohmann::json;
-	constexpr std::array Tabs{"economies", "scenarios", "run", "results", "growth_curves", "fitness", "generation"};
+	constexpr std::array Tabs{"economies", "scenarios", "run", "results", "growth_curves", "fitness", "generation", "playlists"};
 
 	std::optional<size_t> Id(const Json& value) {
 		if(value.is_null()) return {};

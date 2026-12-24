@@ -59,7 +59,8 @@ namespace EconomyTool {
 	}
 
 	std::expected<void, std::string> ValidateFitnessTargets(const FitnessTargets& targets) {
-		std::array settings{targets.PurchaseWait, targets.StreakLength, targets.CompletionTime, targets.OptimizationGain, targets.FinalWait};
+		std::array settings{targets.PurchaseWait, targets.StreakLength, targets.CompletionTime, targets.OptimizationGain, targets.FinalWait,
+			targets.AcceleratingStretches, targets.MaximumWait};
 		double maxWeight = 0;
 		for(auto& target : settings) {
 			if(!std::isfinite(target.Minimum) || !std::isfinite(target.Maximum) || target.Minimum > target.Maximum
@@ -74,7 +75,10 @@ namespace EconomyTool {
 			return std::unexpected("Wait, streak and completion ranges must be nonnegative.");
 		if(targets.FinalWaitUnits == FinalWaitUnit::CompletionPercent && targets.FinalWait.Maximum > 100)
 			return std::unexpected("Final wait percentage must be between zero and 100.");
-		if(targets.CompletionTime.Curve || targets.OptimizationGain.Curve || targets.FinalWait.Curve)
+		if(targets.AcceleratingStretches.Minimum < 0 || targets.AcceleratingStretches.Maximum > 100 || targets.MaximumWait.Minimum < 0)
+			return std::unexpected("Accelerating stretches must be between zero and 100 percent; maximum wait must be nonnegative.");
+		if(targets.CompletionTime.Curve || targets.OptimizationGain.Curve || targets.FinalWait.Curve ||
+			targets.AcceleratingStretches.Curve || targets.MaximumWait.Curve)
 			return std::unexpected("Only purchase waits and same-generator streaks support curve targets.");
 		for(auto* target : {&targets.PurchaseWait, &targets.StreakLength}) {
 			if(!target->Curve) continue;
@@ -92,7 +96,8 @@ namespace EconomyTool {
 		const Ui::SimulationRun* comparison) {
 		auto valid = ValidateFitnessTargets(targets);
 		if(!valid) return std::unexpected(valid.error());
-		std::array settings{targets.PurchaseWait, targets.StreakLength, targets.CompletionTime, targets.OptimizationGain, targets.FinalWait};
+		std::array settings{targets.PurchaseWait, targets.StreakLength, targets.CompletionTime, targets.OptimizationGain, targets.FinalWait,
+			targets.AcceleratingStretches, targets.MaximumWait};
 		double maxWeight = 0;
 		for(auto& target : settings) maxWeight = std::max(maxWeight, target.Weight);
 		if(!Completed(run)) return std::unexpected("Run is incomplete; no fitness score.");
@@ -116,6 +121,13 @@ namespace EconomyTool {
 			return 0;
 		};
 		std::optional<size_t> previousGenerator;
+		double previousWait = 0, acceleratingCredit = 0;
+		size_t decreasing = 0;
+		auto finishAcceleration = [&]() {
+			auto length = static_cast<double>(decreasing);
+			acceleratingCredit += length * length / (length + 1);
+			decreasing = 0;
+		};
 		auto previousTime = ZeroTime;
 		auto recordRange = [](FitnessMeasurement& metric, double value) {
 			metric.Minimum = metric.Minimum ? std::min(*metric.Minimum, value) : value;
@@ -135,6 +147,9 @@ namespace EconomyTool {
 			if(action.GeneratorIndex >= run.Economy.Generators.size() || action.Elapsed < previousTime || action.Elapsed > run.Result.Elapsed)
 				return std::unexpected("Run contains an invalid generator index or purchase timestamp.");
 			auto wait = std::chrono::duration<double>(action.Elapsed - previousTime).count();
+			if(previousGenerator == action.GeneratorIndex && wait < previousWait) ++decreasing;
+			else finishAcceleration();
+			previousWait = wait;
 			++purchase;
 			auto penalty = score(0, wait, purchase, purchase);
 			if(!penalty) return std::unexpected(penalty.error());
@@ -152,6 +167,9 @@ namespace EconomyTool {
 			previousTime = action.Elapsed;
 		}
 		if(auto finished = finishStreak(); !finished) return std::unexpected(finished.error());
+		finishAcceleration();
+		auto acceleration = profile.Purchases > 1 ? 100 * acceleratingCredit / static_cast<double>(profile.Purchases - 1) : 0;
+		measures[5] = {acceleration, Penalty(acceleration, targets.AcceleratingStretches), acceleration, acceleration};
 		if(profile.Purchases > 0) {
 			auto purchases = static_cast<double>(profile.Purchases);
 			auto streaks = static_cast<double>(streakCount);
@@ -165,6 +183,8 @@ namespace EconomyTool {
 		auto elapsed = std::chrono::duration<double>(run.Result.Elapsed).count();
 		measures[2] = {elapsed, Penalty(elapsed, targets.CompletionTime), elapsed, elapsed};
 		auto finalWait = std::chrono::duration<double>(run.Result.Elapsed - previousTime).count();
+		auto maximumWait = std::max(profile.LongestWait, finalWait);
+		measures[6] = {maximumWait, Penalty(maximumWait, targets.MaximumWait), maximumWait, maximumWait};
 		if(targets.FinalWaitUnits == FinalWaitUnit::CompletionPercent) finalWait = elapsed == 0 ? 0 : 100 * (finalWait / elapsed);
 		measures[4] = {finalWait, Penalty(finalWait, targets.FinalWait), finalWait, finalWait};
 		if(comparison) {

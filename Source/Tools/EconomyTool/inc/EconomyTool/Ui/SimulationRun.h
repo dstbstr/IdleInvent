@@ -38,10 +38,17 @@ namespace EconomyTool::Ui {
 		size_t Restarts{};
 	};
 
+	struct PlaylistSource {
+		std::string Name;
+		size_t ItemId{};
+		bool operator==(const PlaylistSource&) const = default;
+	};
+
 	struct HumanRun {
 		std::vector<size_t> Purchases;
 		BaseTime Elapsed{};
 		std::optional<GE::SimulationStop> Stop;
+		std::optional<PlaylistSource> Playlist;
 	};
 
 	struct SimulationRun {

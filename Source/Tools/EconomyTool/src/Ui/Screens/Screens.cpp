@@ -13,9 +13,11 @@ namespace {
 		::Ui::ScreenDefinition<Screen>{.Id = Screen::Results, .Render = Screens::Simulation::RenderResults},
 		::Ui::ScreenDefinition<Screen>{.Id = Screen::GrowthCurves, .Render = Screens::GrowthCurves::Render},
 		::Ui::ScreenDefinition<Screen>{.Id = Screen::Fitness, .Render = Screens::Simulation::RenderFitness},
-		::Ui::ScreenDefinition<Screen>{.Id = Screen::Generation, .Render = Screens::Simulation::RenderGeneration}
+		::Ui::ScreenDefinition<Screen>{.Id = Screen::Generation, .Render = Screens::Simulation::RenderGeneration},
+		::Ui::ScreenDefinition<Screen>{.Id = Screen::Playlists, .Render = Screens::Simulation::RenderPlaylists}
 	};
 	::Ui::ScreenManager<Screen> Manager{Definitions};
+	std::optional<Screen> PendingRefresh;
 }
 
 namespace EconomyTool::Ui::Screens {
@@ -24,7 +26,14 @@ namespace EconomyTool::Ui::Screens {
 		return Manager.Initialize();
 	}
 
-	void Render() { Manager.Render(); }
+	void Render() {
+		if(RefreshRequested()) Simulation::RefreshCurrent(GetActive());
+		Manager.Render();
+		PendingRefresh.reset();
+	}
+	bool CanRefresh() { return GetActive() != Screen::GrowthCurves && Simulation::CanRefresh(); }
+	void RequestRefresh() { if(CanRefresh()) PendingRefresh = GetActive(); }
+	bool RefreshRequested() { return PendingRefresh == GetActive(); }
 	void ShutDown() { Simulation::ShutDown(); Manager.ShutDown(); }
 	void SetActive(Screen screen) { Manager.SetActiveScreen(screen); }
 	Screen GetActive() { return Manager.GetActiveScreen(); }

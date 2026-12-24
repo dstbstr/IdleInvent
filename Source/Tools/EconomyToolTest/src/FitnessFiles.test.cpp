@@ -29,6 +29,8 @@ TEST_F(FitnessFilesTest, RoundTripsNamedProfilesAndEveryTargetField) {
 	sprint.OptimizationGain = {-20, 200, 1, 10};
 	sprint.FinalWait = {5, 5, 2, 5};
 	sprint.FinalWaitUnits = FinalWaitUnit::CompletionPercent;
+	sprint.AcceleratingStretches = {75, 100, 3, 25};
+	sprint.MaximumWait = {0, 30, 2, 30};
 	day.CompletionTime = {80000, 90000, 2, 86400};
 	store.Save({{"10-minute sprint", sprint}, {"1-day run", day}});
 	auto loaded = FitnessFiles(Root / "profiles.json").Load();
@@ -53,8 +55,19 @@ TEST_F(FitnessFilesTest, LoadsLegacyFourMetricProfilesWithFinalWaitDisabled) {
 	auto loaded = store.Load();
 	EXPECT_EQ(loaded.at("Legacy").FinalWait, FitnessTargets{}.FinalWait);
 	EXPECT_EQ(loaded.at("Legacy").FinalWaitUnits, FinalWaitUnit::Seconds);
+	EXPECT_EQ(loaded.at("Legacy").AcceleratingStretches.Weight, 0);
+	EXPECT_EQ(loaded.at("Legacy").MaximumWait.Weight, 0);
 	store.Save(loaded);
 	EXPECT_EQ(store.Load(), loaded);
+}
+
+TEST_F(FitnessFilesTest, LoadsFiveMetricProfilesWithNewMetricsDisabled) {
+	auto metric = R"({"minimum":1,"maximum":2,"weight":1,"penaltyDistance":5})";
+	std::ofstream(Root / "profiles.json") << "{\"version\":1,\"profiles\":{\"Legacy\":["
+		<< metric << ',' << metric << ',' << metric << ',' << metric << ',' << metric << "]}}";
+	auto loaded = FitnessFiles(Root / "profiles.json").Load();
+	EXPECT_EQ(loaded.at("Legacy").AcceleratingStretches.Weight, 0);
+	EXPECT_EQ(loaded.at("Legacy").MaximumWait.Weight, 0);
 }
 
 TEST_F(FitnessFilesTest, RejectsInvalidProfilesWithoutReplacingSavedData) {

@@ -3,6 +3,7 @@
 #include <EconomyTool/GrowthCurve.h>
 #include <EconomyTool/Ui/EconomyFiles.h>
 #include <EconomyTool/Ui/ScenarioFiles.h>
+#include <EconomyTool/Ui/PlaylistFiles.h>
 #include <gtest/gtest.h>
 
 #include <algorithm>
@@ -77,6 +78,129 @@ TEST_F(AnalysisRpcTest, GeneratesAllCurveFamiliesWithoutAnEconomySession) {
 		EXPECT_EQ(response["result"]["expression"], expected->GetExpression());
 		EXPECT_EQ(response["result"]["family"], families[i]);
 	}
+
+}
+
+TEST_F(AnalysisRpcTest, AccelerationAndMaximumWaitRoundTripAndScoreThroughRpc) {
+	auto params = SaveExample();
+	auto targets = Call("fitness.defaults")["result"];
+	for(auto& target : targets) target["weight"] = 0;
+	targets["accelerating_stretches"]["weight"] = 3;
+	targets["maximum_wait"]["weight"] = 1;
+	auto path = Path("profiles.json");
+	ASSERT_TRUE(Call("fitness.profiles.save", {{"path", path}, {"name", "Acceleration"}, {"targets", targets}}).contains("result"));
+	EXPECT_EQ(Call("fitness.profiles.list", {{"path", path}})["result"]["profiles"]["Acceleration"], targets);
+	params["profiles_path"] = path;
+	params["profile"] = "Acceleration";
+	auto scored = Call("fitness.evaluate", params);
+	ASSERT_TRUE(scored.contains("result")) << scored.dump();
+	auto expected = EvaluateFitness(Source, FitnessFiles(Directory / "profiles.json").Load().at("Acceleration"));
+	ASSERT_TRUE(expected);
+	EXPECT_DOUBLE_EQ(scored["result"]["score"].get<double>(), expected->Score);
+	EXPECT_DOUBLE_EQ(scored["result"]["metrics"]["accelerating_stretches"]["average"].get<double>(), *expected->Measurements[5].Value);
+	EXPECT_DOUBLE_EQ(scored["result"]["metrics"]["maximum_wait"]["average"].get<double>(), *expected->Measurements[6].Value);
+	params.erase("profiles_path");
+	params.erase("profile");
+	auto legacy = Call("fitness.defaults")["result"];
+	legacy.erase("accelerating_stretches");
+	legacy.erase("maximum_wait");
+	params["targets"] = legacy;
+	scored = Call("fitness.evaluate", params);
+	ASSERT_TRUE(scored.contains("result"));
+	EXPECT_EQ(scored["result"]["metrics"]["maximum_wait"]["weight_fraction"], 0);
+}
+
+TEST_F(AnalysisRpcTest, FeedbackAppendsContinuousHumanAssessmentsAndListsHistoricalData) {
+	auto params = SaveExample();
+	params["feedback"] = {{"fun", 1}, {"pacing_satisfaction", 0.812345}, {"difficulty", 0.5},
+		{"pacing_speed", 0}, {"participant", "P01"}, {"notes", "Opening felt slow."}};
+	EXPECT_EQ(Call("feedback.save", params)["error"]["code"], -32602);
+	auto human = Ui::ReplayHuman(Source.Economy, Source.Inputs, {{}, OneSecond * 20, GE::SimulationStop::ObjectiveReached});
+	ASSERT_TRUE(human);
+	Ui::ScenarioFiles store(Directory / "economies");
+	auto runId = store.SaveRun(1, 1, *human);
+	params["run_id"] = runId;
+	auto first = Call("feedback.save", params);
+	ASSERT_TRUE(first.contains("result")) << first.dump();
+	params["feedback"] = {{"fun", nullptr}, {"notes", "Reconsidered after other playtests."}};
+	auto second = Call("feedback.save", params);
+	ASSERT_TRUE(second.contains("result")) << second.dump();
+	EXPECT_NE(first["result"]["assessment_id"], second["result"]["assessment_id"]);
+	for(auto invalid : {Json(-0.01), Json(1.01), Json(3.5), Json(true), Json("0.5"), Json(4294967296ULL)}) {
+		params["feedback"] = {{"difficulty", invalid}};
+		EXPECT_EQ(Call("feedback.save", params)["error"]["code"], -32602);
+	}
+	params["feedback"] = {{"pacing", 5}};
+	EXPECT_EQ(Call("feedback.save", params)["error"]["code"], -32602);
+	params["feedback"] = Json::object();
+	EXPECT_EQ(Call("feedback.save", params)["error"]["code"], -32602);
+	store.DeleteScenario(1, 1);
+	auto listed = Call("feedback.list", {{"root", Path("economies")}, {"economy_id", 1}});
+	ASSERT_TRUE(listed.contains("result")) << listed.dump();
+	auto rows = listed["result"]["assessments"];
+	ASSERT_EQ(rows.size(), 2u);
+	EXPECT_EQ(rows[0]["fun"], 1);
+	EXPECT_EQ(rows[0]["pacing_satisfaction"], 0.812345);
+	EXPECT_EQ(rows[0]["pacing_speed"], 0);
+	EXPECT_EQ(rows[0]["difficulty"], 0.5);
+	EXPECT_EQ(rows[0]["participant"], "P01");
+	EXPECT_EQ(rows[0]["scale"], "unit_interval");
+	EXPECT_EQ(rows[0]["human_elapsed_seconds"], 20);
+	EXPECT_TRUE(rows[0]["recorded_at"].get<std::string>().ends_with("Z"));
+	EXPECT_TRUE(rows[1]["fun"].is_null());
+	EXPECT_TRUE(rows[1]["pacing_satisfaction"].is_null());
+	EXPECT_TRUE(listed["result"]["unreadable_assessments"].empty());
+	EXPECT_TRUE(Call("feedback.list", {{"root", Path("economies")}, {"economy_id", 1}, {"variation_id", 2}})["result"]["assessments"].empty());
+}
+
+TEST_F(AnalysisRpcTest, PlaylistsQueueDuplicatesAndCompleteOnlyAfterMatchingFeedback) {
+	auto params = SaveExample();
+	ASSERT_TRUE(Ui::EconomyFiles(Directory / "economies").Save(1, Source.Economy, false).Committed);
+	Json request{{"root", Path("economies")}};
+	EXPECT_TRUE(Call("playlist.list", request)["result"]["items"].empty());
+	EXPECT_EQ(Call("playlist.create", request)["error"]["code"], -32601);
+	request["items"] = Json::array({{{"economy_id", 1}, {"scenario_id", 1}}, {{"economy_id", 1}, {"variation_id", nullptr}, {"scenario_id", 1}}});
+	auto added = Call("playlist.add", request);
+	ASSERT_TRUE(added.contains("result")) << added.dump();
+	auto items = added["result"]["items"];
+	ASSERT_EQ(items.size(), 2u);
+	EXPECT_NE(items[0]["item_id"], items[1]["item_id"]);
+	request["items"][1]["scenario_id"] = 0;
+	EXPECT_EQ(Call("playlist.add", request)["error"]["code"], -32602);
+	Ui::PlaylistFiles files(Directory / "economies");
+	auto item = files.Begin();
+	request["seed"] = 42;
+	auto shuffled = Call("playlist.shuffle", request);
+	EXPECT_EQ(shuffled["result"]["items"][0]["item_id"], item.Id);
+	auto human = Ui::ReplayHuman(Source.Economy, Source.Inputs, {{}, OneSecond * 20, {}, Ui::PlaylistSource{"Pacing study", item.Id}});
+	ASSERT_TRUE(human);
+	params["run_id"] = Ui::ScenarioFiles(Directory / "economies").SaveRun(1, 1, *human);
+	params["feedback"] = {{"fun", 0.75}, {"difficulty", 0.5}};
+	std::ofstream(Directory / "economies" / "playlists.json.tmp") << "existing";
+	auto saved = Call("feedback.save", params);
+	ASSERT_TRUE(saved.contains("result")) << saved.dump();
+	EXPECT_FALSE(saved["result"]["playlist_completed"].get<bool>());
+	EXPECT_FALSE(saved["result"]["playlist_error"].get<std::string>().empty());
+	EXPECT_EQ(files.Load().size(), 2u);
+	std::filesystem::remove(Directory / "economies" / "playlists.json.tmp");
+	request["item_id"] = item.Id;
+	request["assessment_id"] = saved["result"]["assessment_id"];
+	EXPECT_TRUE(Call("playlist.complete", request)["result"]["removed"].get<bool>());
+	EXPECT_FALSE(Call("playlist.complete", request)["result"]["removed"].get<bool>());
+	auto remaining = Call("playlist.list", request)["result"]["items"];
+	ASSERT_EQ(remaining.size(), 1u);
+	request["item_id"] = remaining[0]["item_id"];
+	EXPECT_EQ(Call("playlist.complete", request)["error"]["code"], -32602);
+	auto next = files.Begin();
+	human->Human->Playlist->ItemId = next.Id;
+	params["run_id"] = Ui::ScenarioFiles(Directory / "economies").SaveRun(1, 1, *human);
+	auto completed = Call("feedback.save", params);
+	ASSERT_TRUE(completed.contains("result")) << completed.dump();
+	EXPECT_TRUE(completed["result"]["playlist_completed"].get<bool>());
+	EXPECT_TRUE(Call("playlist.list", request)["result"]["items"].empty());
+	auto feedback = Call("feedback.list", params)["result"]["assessments"];
+	ASSERT_EQ(feedback.size(), 2u);
+	EXPECT_EQ(feedback[1]["playlist"]["item_id"], next.Id);
 }
 
 TEST_F(AnalysisRpcTest, CustomGrowthEquationsRoundTripAndDriveSampling) {

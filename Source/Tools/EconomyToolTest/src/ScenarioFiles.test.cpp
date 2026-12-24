@@ -76,6 +76,145 @@ namespace {
 		EXPECT_EQ(files.ListScenarios(6).at(id).Value->Name, draft.Name);
 	}
 
+	TEST_F(ScenarioFilesTest, FeedbackAppendsIndependentRatingsAndRetainsPlaythroughAfterSourceChanges) {
+		ScenarioFiles files(Root, 3);
+		auto scenario = MakeScenario();
+		EconomyFiles economies(Root);
+		ASSERT_TRUE(economies.Save(7, scenario.Economy, false, 3).Committed);
+		auto scenarioId = files.CreateScenario(7, scenario);
+		auto human = ReplayHuman(scenario.Economy, scenario.Inputs, {{}, OneSecond * 3, GE::SimulationStop::ObjectiveReached});
+		ASSERT_TRUE(human);
+		auto runId = files.SaveRun(7, scenarioId, *human);
+		PlaytestFeedback first{1, 0.812345, 0.5, 0, "P01", "The early wait was too long.\nThe last generator wasn't needed."};
+		auto firstId = files.SaveFeedback(7, scenarioId, runId, first);
+		auto second = first;
+		second.Fun = 0.314159;
+		second.PacingSpeed = 0.7654321;
+		auto secondId = files.SaveFeedback(7, scenarioId, runId, second);
+		auto replayId = files.SaveRun(7, scenarioId, *human);
+		auto thirdId = files.SaveFeedback(7, scenarioId, replayId, {.Notes = "Different on replay."});
+		auto reopened = ScenarioFiles(Root, 3).ListFeedback(7);
+		ASSERT_EQ(reopened.size(), 3u);
+		ASSERT_TRUE(reopened.at(firstId).Value);
+		EXPECT_EQ(reopened.at(firstId).Value->Feedback, first);
+		EXPECT_EQ(reopened.at(secondId).Value->Feedback, second);
+		EXPECT_EQ(reopened.at(thirdId).Value->RunId, replayId);
+		EXPECT_FALSE(reopened.at(thirdId).Value->Feedback.Fun);
+		EXPECT_TRUE(reopened.at(thirdId).Value->Feedback.Participant.empty());
+		EXPECT_TRUE(reopened.at(firstId).Value->RecordedAt.ends_with("Z"));
+		EXPECT_TRUE(ScenarioFiles(Root).ListFeedback(7).empty());
+		EXPECT_TRUE(ScenarioFiles(Root, 4).ListFeedback(7).empty());
+		EXPECT_TRUE(files.ListFeedback(8).empty());
+		files.DeleteRun(7, scenarioId, runId);
+		scenario.Inputs.TimeLimitSeconds = 10;
+		ASSERT_TRUE(files.SaveScenario(7, scenarioId, scenario).Committed);
+		files.DeleteScenario(7, scenarioId);
+		reopened = files.ListFeedback(7);
+		ASSERT_TRUE(reopened.at(firstId).Value) << reopened.at(firstId).Error;
+		EXPECT_EQ(reopened.at(firstId).Value->Run.Inputs.TimeLimitSeconds, 5);
+		EXPECT_EQ(reopened.at(firstId).Value->Run.Human->Elapsed, OneSecond * 3);
+		EXPECT_EQ(reopened.at(firstId).Value->Feedback, first);
+		auto newScenario = files.CreateScenario(7, scenario);
+		auto laterHuman = ReplayHuman(scenario.Economy, scenario.Inputs, {{}, OneSecond * 3, {}});
+		ASSERT_TRUE(laterHuman);
+		auto laterId = files.SaveRun(7, newScenario, *laterHuman);
+		auto otherParticipant = files.SaveFeedback(7, newScenario, laterId, {.Fun = 0.6, .Participant = "P02"});
+		scenario.Economy.Generators[0].Income = GE::Curve{"2 * x"};
+		ASSERT_TRUE(economies.Save(7, scenario.Economy, true, 3).Committed);
+		EXPECT_TRUE(files.ListScenarios(7).empty());
+		reopened = files.ListFeedback(7);
+		ASSERT_EQ(reopened.size(), 4u);
+		EXPECT_EQ(reopened.at(otherParticipant).Value->Feedback.Participant, "P02");
+		EXPECT_EQ(reopened.at(firstId).Value->Run.Economy.Generators[0].Income.GetExpression(), "x");
+	}
+
+	TEST_F(ScenarioFilesTest, FeedbackRejectsInvalidRatingsAndNonHumanSourcesWithoutReplacingEvidence) {
+		ScenarioFiles files(Root);
+		auto scenario = MakeScenario();
+		auto scenarioId = files.CreateScenario(7, scenario);
+		auto aiId = files.SaveRun(7, scenarioId, MakeRun(scenario));
+		EXPECT_THROW(files.SaveFeedback(7, scenarioId, aiId, {.Fun = 0.6}), std::invalid_argument);
+		auto human = ReplayHuman(scenario.Economy, scenario.Inputs, {{}, OneSecond * 3, {}});
+		ASSERT_TRUE(human);
+		auto humanId = files.SaveRun(7, scenarioId, *human);
+		human->HillClimb = HillClimbStats{};
+		auto optimizedId = files.SaveRun(7, scenarioId, *human);
+		EXPECT_THROW(files.SaveFeedback(7, scenarioId, optimizedId, {.Fun = 0.6}), std::invalid_argument);
+		EXPECT_THROW(files.SaveFeedback(7, scenarioId, 999, {.Fun = 0.6}), std::invalid_argument);
+		for(auto feedback : {PlaytestFeedback{.Fun = -0.01}, PlaytestFeedback{.PacingSatisfaction = 1.01},
+			PlaytestFeedback{.Difficulty = std::numeric_limits<double>::quiet_NaN()},
+			PlaytestFeedback{.PacingSpeed = std::numeric_limits<double>::infinity()}, PlaytestFeedback{},
+			PlaytestFeedback{.Participant = "P01", .Notes = " \t\n"}})
+			EXPECT_THROW(files.SaveFeedback(7, scenarioId, humanId, feedback), std::invalid_argument);
+		EXPECT_TRUE(files.ListFeedback(7).empty());
+		auto id = files.SaveFeedback(7, scenarioId, humanId, {.Fun = 0, .PacingSatisfaction = 1, .Difficulty = 0.5});
+		auto path = Root / "7" / "feedback" / ("feedback_" + std::to_string(id) + ".json");
+		nlohmann::json original;
+		{ std::ifstream input(path); input >> original; }
+		for(auto invalid : {nlohmann::json(2.5), nlohmann::json(true), nlohmann::json(8), nlohmann::json("5")}) {
+			auto damaged = original;
+			damaged["fun"] = invalid;
+			std::ofstream(path) << damaged.dump();
+			auto entries = files.ListFeedback(7);
+			EXPECT_FALSE(entries.at(id).Value);
+			EXPECT_FALSE(entries.at(id).Error.empty());
+		}
+		auto next = files.SaveFeedback(7, scenarioId, humanId, {.Notes = "Preserve unreadable evidence too."});
+		EXPECT_GT(next, id);
+		EXPECT_FALSE(files.ListFeedback(7).at(id).Value);
+		EXPECT_TRUE(files.ListFeedback(7).at(next).Value);
+		auto pending = Root / "7" / "feedback" / ("feedback_" + std::to_string(next + 1) + ".json.tmp");
+		std::ofstream(pending) << "Existing pending write";
+		EXPECT_THROW(files.SaveFeedback(7, scenarioId, humanId, {.Fun = 0.8}), std::runtime_error);
+		EXPECT_EQ(files.ListFeedback(7).size(), 2u);
+		std::string untouched;
+		{ std::ifstream input(pending); std::getline(input, untouched); }
+		EXPECT_EQ(untouched, "Existing pending write");
+		ASSERT_TRUE(fs::remove(pending));
+		auto retried = files.SaveFeedback(7, scenarioId, humanId, {.Fun = 0.8});
+		EXPECT_EQ(files.ListFeedback(7).at(retried).Value->Feedback.Fun, 0.8);
+	}
+
+	TEST_F(ScenarioFilesTest, FeedbackNormalizesLegacyRatingsWithoutRewritingOriginals) {
+		ScenarioFiles files(Root);
+		auto scenario = MakeScenario();
+		auto scenarioId = files.CreateScenario(7, scenario);
+		auto human = ReplayHuman(scenario.Economy, scenario.Inputs, {{}, OneSecond * 3, {}});
+		ASSERT_TRUE(human);
+		auto runId = files.SaveRun(7, scenarioId, *human);
+		auto id = files.SaveFeedback(7, scenarioId, runId, {0.5, 0.5, 0.5, 0.5});
+		auto path = Root / "7" / "feedback" / ("feedback_" + std::to_string(id) + ".json");
+		nlohmann::json record;
+		{ std::ifstream input(path); input >> record; }
+		EXPECT_EQ(record["version"], 2);
+		EXPECT_EQ(record["scale"], "unit_interval");
+		EXPECT_EQ(record["fun"], 0.5);
+		record["version"] = 1;
+		record.erase("scale");
+		record["scalePoints"] = 7;
+		for(int score = 1; score <= 7; ++score) {
+			record["fun"] = score;
+			record["pacingSatisfaction"] = nullptr;
+			record["difficulty"] = 4;
+			record["pacingSpeed"] = 7;
+			auto original = record.dump();
+			std::ofstream(path) << original;
+			auto entries = files.ListFeedback(7);
+			ASSERT_TRUE(entries.at(id).Value) << entries.at(id).Error;
+			auto& feedback = entries.at(id).Value->Feedback;
+			EXPECT_DOUBLE_EQ(*feedback.Fun, (score - 1) / 6.0);
+			EXPECT_FALSE(feedback.PacingSatisfaction);
+			EXPECT_EQ(feedback.Difficulty, 0.5);
+			EXPECT_EQ(feedback.PacingSpeed, 1);
+			std::string unchanged;
+			{ std::ifstream input(path); std::getline(input, unchanged); }
+			EXPECT_EQ(unchanged, original);
+		}
+		record["fun"] = 3.5;
+		std::ofstream(path) << record.dump();
+		EXPECT_FALSE(files.ListFeedback(7).at(id).Value);
+	}
+
 	TEST_F(ScenarioFilesTest, RejectsStructurallyInvalidScenarioSnapshotsButAcceptsDrafts) {
 		ScenarioFiles files(Root);
 		auto scenario = MakeScenario();
