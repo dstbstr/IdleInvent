@@ -74,7 +74,7 @@ namespace {
 			Json costs = Json::object(), costCurves = Json::object();
 			for(const auto& [name, curve] : gen.Costs) { costs[name] = curve.GetExpression(); costCurves[name] = DescribeCurve(curve); }
 			Json thresholds = Json::array();
-			for(const auto& item : gen.Thresholds) thresholds.push_back({{"count", item.Index}, {"income_multiplier", item.IncomeMultiplier}, {"speed_multiplier", item.SpeedMultiplier}});
+			for(const auto& item : gen.Thresholds) thresholds.push_back({{"count", item.Index}, {"income_multiplier", item.IncomeMultiplier}, {"speed_multiplier", item.SpeedMultiplier}, {"all_generators", item.AllGenerators}});
 			generators.push_back({{"name", gen.Name}, {"output_resource", gen.OutputResource}, {"income", gen.Income.GetExpression()},
 				{"payout_interval_ms", gen.TimePerIncome.count()}, {"costs", std::move(costs)}, {"thresholds", std::move(thresholds)},
 				{"income_curve", DescribeCurve(gen.Income)}, {"interval_curve", DescribeCurve(gen.PayoutIntervalMultiplier)}, {"cost_curves", std::move(costCurves)}});
@@ -245,6 +245,10 @@ namespace EconomyHeadless {
 			if(!count || *count > static_cast<size_t>(std::numeric_limits<s32>::max())) return Invalid("Expected valid threshold count");
 			for(auto key : {"income_multiplier", "speed_multiplier"}) if(!params.contains(key) || !params[key].is_number()) return Invalid(std::string("Expected numeric parameter: ") + key);
 			GE::Threshold threshold{.Index = static_cast<s32>(*count), .IncomeMultiplier = params["income_multiplier"].get<double>(), .SpeedMultiplier = params["speed_multiplier"].get<double>()};
+			if(params.contains("all_generators")) {
+				if(!params["all_generators"].is_boolean()) return Invalid("Expected boolean: all_generators");
+				threshold.AllGenerators = params["all_generators"].get<bool>();
+			}
 			if(method == "threshold.add") return Done(editor.AddThreshold(*index, threshold));
 			return Done(editor.SetThreshold(*index, thresholdIndex, threshold));
 		}

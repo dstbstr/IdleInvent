@@ -41,7 +41,7 @@ namespace GE {
 		virtual std::expected<std::optional<size_t>, std::string> Choose(const EventStrategyContext& context, std::span<const PurchaseCandidate> candidates) = 0;
 	};
 
-	enum class StrategyKind { Greedy, Random, Lookahead, Opportunist, Hybrid, AStar };
+	enum class StrategyKind { Greedy, Random, Lookahead, Opportunist, Hybrid, AStar, MilestoneHybrid };
 	inline constexpr size_t MaxLookaheadDepth = 3;
 
 	struct ResourceSample {

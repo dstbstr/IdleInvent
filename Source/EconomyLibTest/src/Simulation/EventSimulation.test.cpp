@@ -269,6 +269,98 @@ namespace {
 		EXPECT_TRUE(cancelled->Actions.empty());
 	}
 
+	TEST(EventSimulationTest, MilestoneHybridCommitsThroughLocalValleyWithSequentialCostsAndIncome) {
+		Economy economy{.Generators = {
+			{.Name = "Starter", .OutputResource = "food", .Income = Curve{"x"}, .Costs = {{"food", Curve{"10000"}}}},
+			{.Name = "School", .OutputResource = "food", .Income = Curve{"0.01 * x"}, .Costs = {{"food", Curve{"10"}}}}
+		}};
+		economy.Generators[1].Thresholds = {{5, 10000, 1}};
+		economy.Generators[1].Costs.at("food").Thresholds = {{2, 2}};
+		SimulationState state{.Generators = {{1, ZeroTime}, {0, ZeroTime}}};
+		SimulationOptions options{.Goal = SimulationGoal::ResourceBalance, .TimeLimit = OneSecond * 1000,
+			.MaxActions = 100, .MaxEvents = 10000, .Targets = {{"food", 200}}};
+		auto old = RunEventSimulation(economy, state, options, StrategyKind::Hybrid, 42, 1);
+		auto result = RunEventSimulation(economy, state, options, StrategyKind::MilestoneHybrid, 42, 1);
+		auto repeated = RunEventSimulation(economy, state, options, StrategyKind::MilestoneHybrid, 42, 1);
+		ASSERT_TRUE(old);
+		ASSERT_TRUE(result) << result.error();
+		ASSERT_TRUE(repeated);
+		EXPECT_TRUE(old->Actions.empty());
+		EXPECT_EQ(result->Stop, SimulationStop::ObjectiveReached);
+		EXPECT_LT(result->Elapsed, old->Elapsed);
+		ASSERT_GE(result->Actions.size(), 5u);
+		for(size_t i = 0; i < 5; ++i) EXPECT_EQ(result->Actions[i].GeneratorIndex, 1u);
+		EXPECT_EQ(result->Actions[0].Elapsed, 10 * OneSecond);
+		EXPECT_GT(result->Actions[2].Elapsed - result->Actions[1].Elapsed, 10 * OneSecond);
+		EXPECT_EQ(result->Elapsed, repeated->Elapsed);
+		ASSERT_EQ(result->Actions.size(), repeated->Actions.size());
+		for(size_t i = 0; i < result->Actions.size(); ++i) {
+			EXPECT_EQ(result->Actions[i].GeneratorIndex, repeated->Actions[i].GeneratorIndex);
+			EXPECT_EQ(result->Actions[i].Elapsed, repeated->Actions[i].Elapsed);
+		}
+		economy.Generators[1].Thresholds.clear();
+		economy.Generators[1].Income.Thresholds = {{5, 10000}};
+		auto curveThreshold = RunEventSimulation(economy, state, options, StrategyKind::MilestoneHybrid, 42, 1);
+		ASSERT_TRUE(curveThreshold);
+		EXPECT_EQ(curveThreshold->Elapsed, result->Elapsed);
+		options.MaxActions = 3;
+		auto limited = RunEventSimulation(economy, state, options, StrategyKind::MilestoneHybrid, 42, 1);
+		ASSERT_TRUE(limited);
+		EXPECT_LE(limited->Actions.size(), 3u);
+		options.MaxActions = 100;
+		options.MaxEvents = 3;
+		limited = RunEventSimulation(economy, state, options, StrategyKind::MilestoneHybrid, 42, 1);
+		ASSERT_TRUE(limited);
+		EXPECT_LE(limited->Events, 3u);
+		options.MaxEvents = 10000;
+		options.TimeLimit = 15 * OneSecond;
+		limited = RunEventSimulation(economy, state, options, StrategyKind::MilestoneHybrid, 42, 1);
+		ASSERT_TRUE(limited);
+		EXPECT_EQ(limited->Stop, SimulationStop::TimeLimit);
+		EXPECT_EQ(limited->Elapsed, options.TimeLimit);
+		options.TimeLimit = 1000 * OneSecond;
+		options.Targets["food"] = 10;
+		auto finished = RunEventSimulation(economy, state, options, StrategyKind::MilestoneHybrid, 42, 1);
+		ASSERT_TRUE(finished);
+		EXPECT_EQ(finished->Stop, SimulationStop::ObjectiveReached);
+		EXPECT_TRUE(finished->Actions.empty());
+		EXPECT_EQ(finished->Elapsed, 10 * OneSecond);
+		EXPECT_FALSE(RunEventSimulation(economy, state, options, StrategyKind::MilestoneHybrid, 42, 0));
+		EXPECT_FALSE(RunEventSimulation(economy, state, options, StrategyKind::MilestoneHybrid, 42, 4));
+		options.Goal = SimulationGoal::TimeLimit;
+		EXPECT_FALSE(RunEventSimulation(economy, state, options, StrategyKind::MilestoneHybrid, 42, 1));
+	}
+
+	TEST(EventSimulationTest, MilestoneHybridCompletesGlobalBundleInReverseTierOrder) {
+		Economy economy{.Generators = {
+			{.Name = "Starter", .OutputResource = "food", .Income = Curve{"x"}, .Costs = {{"food", Curve{"10000"}}}},
+			{.Name = "Middle", .OutputResource = "food", .Income = Curve{"0.01 * x"}, .Costs = {{"food", Curve{"10"}}}},
+			{.Name = "Last", .OutputResource = "food", .Income = Curve{"0.01 * x"}, .Costs = {{"food", Curve{"10"}}}}
+		}};
+		for(auto& generator : economy.Generators) generator.Thresholds = {{5, 10000, 1, true}};
+		SimulationState state{.Generators = {{5, ZeroTime}, {0, ZeroTime}, {0, ZeroTime}}};
+		SimulationOptions options{.Goal = SimulationGoal::ResourceBalance, .TimeLimit = OneSecond * 1000,
+			.MaxActions = 100, .MaxEvents = 10000, .Targets = {{"food", 1000}}};
+		auto old = RunEventSimulation(economy, state, options, StrategyKind::Hybrid, 42, 1);
+		ASSERT_TRUE(old);
+		for(size_t depth : {1u, 2u}) {
+			auto result = RunEventSimulation(economy, state, options, StrategyKind::MilestoneHybrid, 42, depth);
+			ASSERT_TRUE(result) << result.error();
+			EXPECT_EQ(result->Stop, SimulationStop::ObjectiveReached);
+			EXPECT_LT(result->Elapsed, old->Elapsed);
+			ASSERT_GE(result->Actions.size(), 10u);
+			if(depth == 1)
+				for(size_t i = 0; i < 10; ++i) EXPECT_EQ(result->Actions[i].GeneratorIndex, i < 5 ? 2u : 1u);
+			for(size_t i = 0; i < 3; ++i) EXPECT_GE(result->FinalState.Generators[i].Count, 5u);
+		}
+		std::stop_source cancellation;
+		cancellation.request_stop();
+		auto cancelled = RunEventSimulation(economy, state, options, StrategyKind::MilestoneHybrid, 42, 3, cancellation.get_token());
+		ASSERT_TRUE(cancelled);
+		EXPECT_EQ(cancelled->Stop, SimulationStop::Cancelled);
+		EXPECT_TRUE(cancelled->Actions.empty());
+	}
+
 	TEST(EventSimulationTest, StrategyKeepsItsChoiceUntilAffordable) {
 		struct ChooseFarm : SimulationStrategy {
 			size_t Calls = 0;

@@ -29,6 +29,87 @@ namespace {
 	}
 }
 
+TEST(FitnessTest, HumanTimeUsesActualElapsedAndFastestMatchingBenchmarkAcrossStrategies) {
+	auto human = Example();
+	human.Human = Ui::HumanRun{.Elapsed = 100 * OneSecond, .Stop = GE::SimulationStop::ObjectiveReached};
+	auto opportunist = Example(), hybrid = Example();
+	opportunist.Inputs.Strategy = GE::StrategyKind::Opportunist;
+	opportunist.Result.Elapsed = 90 * OneSecond;
+	hybrid.Inputs.Strategy = GE::StrategyKind::Hybrid;
+	hybrid.Result.Elapsed = 86 * OneSecond;
+	std::vector benchmarks{opportunist, hybrid, human};
+	auto comparison = CompareHumanTime(human, benchmarks);
+	ASSERT_TRUE(comparison);
+	EXPECT_DOUBLE_EQ(comparison->HumanSeconds, 100);
+	EXPECT_DOUBLE_EQ(comparison->BestSeconds, 86);
+	EXPECT_DOUBLE_EQ(comparison->PacePercent, 86);
+	human.Human->Elapsed = 80 * OneSecond;
+	EXPECT_DOUBLE_EQ(CompareHumanTime(human, benchmarks)->PacePercent, 107.5);
+}
+
+TEST(FitnessTest, HumanTimeRejectsUnmatchedIncompleteAndReplayBenchmarks) {
+	auto human = Example();
+	human.Human = Ui::HumanRun{.Elapsed = 100 * OneSecond, .Stop = GE::SimulationStop::ObjectiveReached};
+	auto changedEconomy = Example(), changedGoal = Example(), incomplete = Example();
+	changedEconomy.Economy.Generators[0].Income = GE::Curve{"2 * x"};
+	changedGoal.Inputs.Targets["food"] = 200;
+	incomplete.Result.Stop = GE::SimulationStop::TimeLimit;
+	std::vector benchmarks{changedEconomy, changedGoal, incomplete, human};
+	EXPECT_FALSE(CompareHumanTime(human, benchmarks));
+	auto optimized = human;
+	optimized.HillClimb.emplace();
+	benchmarks.push_back(optimized);
+	EXPECT_DOUBLE_EQ(CompareHumanTime(human, benchmarks)->PacePercent, 40);
+	human.Human->Stop.reset();
+	EXPECT_FALSE(CompareHumanTime(human, benchmarks));
+	human.Human->Stop = GE::SimulationStop::ObjectiveReached;
+	human.Human->Elapsed = ZeroTime;
+	EXPECT_FALSE(CompareHumanTime(human, benchmarks));
+	human.Human->Elapsed = OneSecond;
+	human.Inputs.Goal = GE::SimulationGoal::TimeLimit;
+	EXPECT_FALSE(CompareHumanTime(human, benchmarks));
+}
+
+TEST(FitnessTest, ProgressionPhasePenalizesFrontLoadingAndSkippedTiersButNotRevisits) {
+	auto run = Example();
+	auto generator = run.Economy.Generators.front();
+	run.Economy.Generators.resize(5, generator);
+	run.Inputs.Generators = {{.Count = 1}, {}, {}, {}, {}};
+	run.Result.Elapsed = 100 * OneSecond;
+	run.Result.Actions = {{1, 20 * OneSecond}, {0, 30 * OneSecond}, {2, 40 * OneSecond},
+		{3, 60 * OneSecond}, {4, 80 * OneSecond}};
+	auto targets = Targets();
+	targets.PurchaseWait.Weight = targets.StreakLength.Weight = targets.CompletionTime.Weight = targets.OptimizationGain.Weight = 0;
+	targets.ProgressionPhase.Weight = 1;
+	auto balanced = EvaluateFitness(run, targets);
+	ASSERT_TRUE(balanced);
+	EXPECT_EQ(balanced->ProgressionPhaseShares, (std::vector<double>{20, 20, 20, 20, 20}));
+	EXPECT_DOUBLE_EQ(balanced->Score, 1);
+	run.Result.Actions = {{1, 50 * OneSecond}, {2, 75 * OneSecond}, {3, 88 * OneSecond}, {4, 94 * OneSecond}};
+	auto frontLoaded = EvaluateFitness(run, targets);
+	ASSERT_TRUE(frontLoaded);
+	EXPECT_EQ(frontLoaded->ProgressionPhaseShares, (std::vector<double>{50, 25, 13, 6, 6}));
+	EXPECT_NEAR(frontLoaded->Score, 1 - (2.0 / 3 + 2 * (20.0 / 70)) / 5, 1e-12);
+	run.Result.Actions = {{3, 50 * OneSecond}, {1, 70 * OneSecond}, {4, 80 * OneSecond}};
+	auto skipped = EvaluateFitness(run, targets);
+	ASSERT_TRUE(skipped);
+	EXPECT_EQ(skipped->ProgressionPhaseShares, (std::vector<double>{50, 0, 0, 30, 20}));
+	EXPECT_LT(skipped->Score, frontLoaded->Score);
+	run.Inputs.Generators[3].Count = 1;
+	auto startingHigher = EvaluateFitness(run, targets);
+	ASSERT_TRUE(startingHigher);
+	EXPECT_EQ(startingHigher->ProgressionPhaseShares, (std::vector<double>{0, 0, 0, 80, 20}));
+	run.Result.Actions.clear();
+	EXPECT_EQ(EvaluateFitness(run, targets)->ProgressionPhaseShares, (std::vector<double>{0, 0, 0, 100, 0}));
+	run.Result.Elapsed = ZeroTime;
+	EXPECT_FALSE(EvaluateFitness(run, targets));
+	targets.ProgressionPhase.Minimum = -1;
+	EXPECT_FALSE(ValidateFitnessTargets(targets));
+	targets.ProgressionPhase.Minimum = 50;
+	targets.ProgressionPhase.Curve = "x";
+	EXPECT_FALSE(ValidateFitnessTargets(targets));
+}
+
 TEST(FitnessTest, MeasuresIntervalsAndMaximalStreaksIncludingFirstAndLast) {
 	auto result = EvaluateFitness(Example(), Targets());
 	ASSERT_TRUE(result) << result.error();

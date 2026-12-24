@@ -87,6 +87,7 @@ TEST_F(AnalysisRpcTest, AccelerationAndMaximumWaitRoundTripAndScoreThroughRpc) {
 	for(auto& target : targets) target["weight"] = 0;
 	targets["accelerating_stretches"]["weight"] = 3;
 	targets["maximum_wait"]["weight"] = 1;
+	targets["progression_phase"]["weight"] = 2;
 	auto path = Path("profiles.json");
 	ASSERT_TRUE(Call("fitness.profiles.save", {{"path", path}, {"name", "Acceleration"}, {"targets", targets}}).contains("result"));
 	EXPECT_EQ(Call("fitness.profiles.list", {{"path", path}})["result"]["profiles"]["Acceleration"], targets);
@@ -99,15 +100,19 @@ TEST_F(AnalysisRpcTest, AccelerationAndMaximumWaitRoundTripAndScoreThroughRpc) {
 	EXPECT_DOUBLE_EQ(scored["result"]["score"].get<double>(), expected->Score);
 	EXPECT_DOUBLE_EQ(scored["result"]["metrics"]["accelerating_stretches"]["average"].get<double>(), *expected->Measurements[5].Value);
 	EXPECT_DOUBLE_EQ(scored["result"]["metrics"]["maximum_wait"]["average"].get<double>(), *expected->Measurements[6].Value);
+	EXPECT_DOUBLE_EQ(scored["result"]["metrics"]["progression_phase"]["penalty"].get<double>(), *expected->Measurements[7].Penalty);
+	EXPECT_EQ(scored["result"]["metrics"]["progression_phase"]["shares_percent"], expected->ProgressionPhaseShares);
 	params.erase("profiles_path");
 	params.erase("profile");
 	auto legacy = Call("fitness.defaults")["result"];
 	legacy.erase("accelerating_stretches");
 	legacy.erase("maximum_wait");
+	legacy.erase("progression_phase");
 	params["targets"] = legacy;
 	scored = Call("fitness.evaluate", params);
 	ASSERT_TRUE(scored.contains("result"));
 	EXPECT_EQ(scored["result"]["metrics"]["maximum_wait"]["weight_fraction"], 0);
+	EXPECT_EQ(scored["result"]["metrics"]["progression_phase"]["weight_fraction"], 0);
 }
 
 TEST_F(AnalysisRpcTest, FeedbackAppendsContinuousHumanAssessmentsAndListsHistoricalData) {
@@ -544,6 +549,33 @@ TEST_F(AnalysisRpcTest, HybridRunsRoundTripAndCanScreenGeneratedCandidates) {
 	EXPECT_EQ(generated->Inputs.Strategy, GE::StrategyKind::Hybrid);
 }
 
+TEST_F(AnalysisRpcTest, MilestoneHybridRunsAndGenerationPreserveStrategyAndIndividualActions) {
+	auto params = SaveExample("2 + x ^ 2");
+	params.erase("run_id");
+	Ui::EconomyFiles economies(Directory / "economies");
+	ASSERT_TRUE(economies.Save(1, Source.Economy, false).Committed);
+	params["strategy"] = "milestone_hybrid";
+	params["lookahead_depth"] = 1;
+	auto response = Call("simulation.run", params);
+	ASSERT_TRUE(response.contains("result")) << response.dump();
+	auto run = Ui::ScenarioFiles(Directory / "economies").ListRuns(1, 1).at(response["result"]["run_id"].get<size_t>()).Value;
+	ASSERT_TRUE(run);
+	EXPECT_EQ(run->Inputs.Strategy, GE::StrategyKind::MilestoneHybrid);
+	EXPECT_EQ(Ui::RunLabel(*run, 2, 0), "Run 2: Milestone Hybrid 1");
+	EXPECT_EQ(run->Result.Actions.size(), response["result"]["purchase_count"].get<size_t>());
+	params["settings"] = {{"strategy", "milestone_hybrid"}, {"lookahead_depth", 1}, {"starts", 1}, {"variations", 2},
+		{"max_passes", 1}, {"optimizer_passes", 1}, {"workers", 1}, {"vary_thresholds", true}};
+	auto generation = Call("generation.run", params);
+	ASSERT_TRUE(generation.contains("result")) << generation.dump();
+	ASSERT_FALSE(generation["result"]["candidates"].empty());
+	auto candidate = generation["result"]["candidates"][0];
+	EXPECT_EQ(candidate["save_error"], "");
+	auto generated = Ui::ScenarioFiles(Directory / "economies", candidate["variation_id"].get<size_t>()).ListRuns(1, 1).at(1).Value;
+	ASSERT_TRUE(generated);
+	EXPECT_EQ(generated->Inputs.Strategy, GE::StrategyKind::MilestoneHybrid);
+	EXPECT_EQ(generated->Result.Stop, GE::SimulationStop::ObjectiveReached);
+}
+
 TEST_F(AnalysisRpcTest, AStarRunsPersistProofStatisticsAndCanScreenCandidates) {
 	auto params = SaveExample("2 + x ^ 2");
 	params.erase("run_id");
@@ -596,6 +628,44 @@ TEST_F(AnalysisRpcTest, AStarRunsPersistProofStatisticsAndCanScreenCandidates) {
 	EXPECT_FALSE(generated.at(1).Value->Result.AStar->Optimal);
 	ASSERT_TRUE(generated.at(2).Value);
 	EXPECT_FALSE(generated.at(2).Value->Result.AStar);
+}
+
+TEST_F(AnalysisRpcTest, ThresholdGenerationPersistsGlobalBonusesInEconomiesScenariosAndRuns) {
+	auto params = SaveExample("2 + x ^ 2");
+	params.erase("run_id");
+	Ui::EconomyFiles economies(Directory / "economies");
+	ASSERT_TRUE(economies.Save(1, Source.Economy, false).Committed);
+	params["settings"] = {{"seed", 42}, {"starts", 1}, {"variations", 2}, {"keep", 1}, {"finalists", 1}, {"workers", 1},
+		{"max_passes", 1}, {"optimizer_passes", 1}, {"vary_thresholds", true}, {"vary_costs", false},
+		{"minimum_threshold_multiplier", 2}, {"maximum_threshold_multiplier", 50}, {"threshold_jitter_percent", 0},
+		{"generate_cost_thresholds", true}, {"minimum_cost_threshold_multiplier", 2}, {"maximum_cost_threshold_multiplier", 3}};
+	auto response = Call("generation.run", params);
+	ASSERT_TRUE(response.contains("result")) << response.dump();
+	ASSERT_EQ(response["result"]["candidates"].size(), 1u);
+	auto c = response["result"]["candidates"][0];
+	EXPECT_EQ(c["save_error"], "");
+	EXPECT_EQ(c["threshold_multipliers"], Json::array({2, 14, 50, 2, 2, 2, 2, 2.25, 3}));
+	auto variation = c["variation_id"].get<size_t>();
+	auto economy = economies.Load(1, variation);
+	Ui::ScenarioFiles files(Directory / "economies", variation);
+	auto scenario = files.ListScenarios(1).at(c["scenario_id"].get<size_t>()).Value;
+	auto run = files.ListRuns(1, c["scenario_id"].get<size_t>()).at(c["source_run_id"].get<size_t>()).Value;
+	ASSERT_TRUE(scenario);
+	ASSERT_TRUE(run);
+	for(auto* snapshot : {&economy, &scenario->Economy, &run->Economy}) {
+		ASSERT_EQ(snapshot->Generators[0].Thresholds.size(), 6u);
+		EXPECT_TRUE(snapshot->Generators[0].Thresholds[1].AllGenerators);
+		EXPECT_FALSE(snapshot->Generators[0].Thresholds[0].AllGenerators);
+		Math::VarMap vars{{"x", 5}, {"Farm_Count", 5}};
+		EXPECT_DOUBLE_EQ(snapshot->Generators[0].GetIncomePerPayout(vars), 20);
+		auto& cost = snapshot->Generators[0].Costs.begin()->second;
+		ASSERT_EQ(cost.Thresholds.size(), 3u);
+		EXPECT_DOUBLE_EQ(cost.Evaluate(vars), (2 + 25) * 2);
+		vars["x"] = 25;
+		EXPECT_DOUBLE_EQ(cost.Evaluate(vars), (2 + 625) * 2 * 2.25 * 3);
+	}
+	params["settings"]["threshold_jitter_percent"] = -1;
+	EXPECT_TRUE(Call("generation.run", params).contains("error"));
 }
 
 TEST_F(AnalysisRpcTest, GeneratesPlayableVariationsWithRescorableRuns) {

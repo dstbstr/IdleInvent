@@ -27,6 +27,7 @@ namespace EconomyTool::Ui {
 		case GE::StrategyKind::Lookahead: strategy = "Lookahead " + std::to_string(run.Inputs.LookaheadDepth); break;
 		case GE::StrategyKind::Opportunist: strategy = "Opportunist"; break;
 		case GE::StrategyKind::Hybrid: strategy = "Hybrid " + std::to_string(run.Inputs.LookaheadDepth); break;
+		case GE::StrategyKind::MilestoneHybrid: strategy = "Milestone Hybrid " + std::to_string(run.Inputs.LookaheadDepth); break;
 		case GE::StrategyKind::AStar:
 			strategy = "A*";
 			if(run.Result.AStar && run.Result.AStar->Neighbors)
@@ -72,7 +73,7 @@ namespace EconomyTool::Ui {
 	}
 
 	std::expected<SimulationRun, std::string> RunSimulation(GE::Economy economy, const SimulationInputs& inputs, std::stop_token stopToken) {
-		if((inputs.Strategy == GE::StrategyKind::Lookahead || inputs.Strategy == GE::StrategyKind::Hybrid)
+		if((inputs.Strategy == GE::StrategyKind::Lookahead || inputs.Strategy == GE::StrategyKind::Hybrid || inputs.Strategy == GE::StrategyKind::MilestoneHybrid)
 			&& (inputs.LookaheadDepth < 1 || inputs.LookaheadDepth > static_cast<int>(GE::MaxLookaheadDepth)))
 			return std::unexpected("Lookahead depth must be between 1 and 3.");
 		auto prepared = PrepareSimulation(economy, inputs);

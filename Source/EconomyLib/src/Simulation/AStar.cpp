@@ -31,6 +31,8 @@ namespace {
 		std::vector<Table> tables;
 		for(size_t i = 0; i < economy.Generators.size(); ++i) {
 			auto& generator = economy.Generators[i];
+			if(std::ranges::any_of(generator.Thresholds, [](auto& threshold) { return threshold.AllGenerators; }))
+				throw std::invalid_argument("A* does not support all-generator thresholds.");
 			OwnCountOnly(generator.Income, generator);
 			OwnCountOnly(generator.PayoutIntervalMultiplier, generator);
 			for(auto& [name, cost] : generator.Costs) OwnCountOnly(cost, generator);

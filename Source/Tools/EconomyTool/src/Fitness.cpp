@@ -58,9 +58,29 @@ namespace EconomyTool {
 		return comparison;
 	}
 
+	std::optional<HumanTimeComparison> CompareHumanTime(const Ui::SimulationRun& run, std::span<const Ui::SimulationRun> benchmarks) {
+		if(!run.Human || run.HillClimb || run.Human->Stop != GE::SimulationStop::ObjectiveReached
+			|| run.Human->Elapsed <= ZeroTime || run.Inputs.Goal == GE::SimulationGoal::TimeLimit) return std::nullopt;
+		std::ostringstream original;
+		GE::SerializeGenerators(run.Economy, original);
+		std::optional<BaseTime> best;
+		for(auto& candidate : benchmarks) {
+			if((candidate.Human && !candidate.HillClimb) || !Completed(candidate) || candidate.Result.Elapsed <= ZeroTime
+				|| !Ui::SameScenarioSettings(run.Inputs, candidate.Inputs)) continue;
+			std::ostringstream economy;
+			GE::SerializeGenerators(candidate.Economy, economy);
+			if(economy.str() != original.str()) continue;
+			if(!best || candidate.Result.Elapsed < *best) best = candidate.Result.Elapsed;
+		}
+		if(!best) return std::nullopt;
+		auto humanSeconds = std::chrono::duration<double>(run.Human->Elapsed).count();
+		auto bestSeconds = std::chrono::duration<double>(*best).count();
+		return HumanTimeComparison{humanSeconds, bestSeconds, 100 * bestSeconds / humanSeconds};
+	}
+
 	std::expected<void, std::string> ValidateFitnessTargets(const FitnessTargets& targets) {
 		std::array settings{targets.PurchaseWait, targets.StreakLength, targets.CompletionTime, targets.OptimizationGain, targets.FinalWait,
-			targets.AcceleratingStretches, targets.MaximumWait};
+			targets.AcceleratingStretches, targets.MaximumWait, targets.ProgressionPhase};
 		double maxWeight = 0;
 		for(auto& target : settings) {
 			if(!std::isfinite(target.Minimum) || !std::isfinite(target.Maximum) || target.Minimum > target.Maximum
@@ -77,8 +97,10 @@ namespace EconomyTool {
 			return std::unexpected("Final wait percentage must be between zero and 100.");
 		if(targets.AcceleratingStretches.Minimum < 0 || targets.AcceleratingStretches.Maximum > 100 || targets.MaximumWait.Minimum < 0)
 			return std::unexpected("Accelerating stretches must be between zero and 100 percent; maximum wait must be nonnegative.");
+		if(targets.ProgressionPhase.Minimum < 0)
+			return std::unexpected("Progression phase shares must be nonnegative percentages of an equal share.");
 		if(targets.CompletionTime.Curve || targets.OptimizationGain.Curve || targets.FinalWait.Curve ||
-			targets.AcceleratingStretches.Curve || targets.MaximumWait.Curve)
+			targets.AcceleratingStretches.Curve || targets.MaximumWait.Curve || targets.ProgressionPhase.Curve)
 			return std::unexpected("Only purchase waits and same-generator streaks support curve targets.");
 		for(auto* target : {&targets.PurchaseWait, &targets.StreakLength}) {
 			if(!target->Curve) continue;
@@ -97,7 +119,7 @@ namespace EconomyTool {
 		auto valid = ValidateFitnessTargets(targets);
 		if(!valid) return std::unexpected(valid.error());
 		std::array settings{targets.PurchaseWait, targets.StreakLength, targets.CompletionTime, targets.OptimizationGain, targets.FinalWait,
-			targets.AcceleratingStretches, targets.MaximumWait};
+			targets.AcceleratingStretches, targets.MaximumWait, targets.ProgressionPhase};
 		double maxWeight = 0;
 		for(auto& target : settings) maxWeight = std::max(maxWeight, target.Weight);
 		if(!Completed(run)) return std::unexpected("Run is incomplete; no fitness score.");
@@ -181,6 +203,31 @@ namespace EconomyTool {
 				if(curves[i]) measures[i].Penalty = relativeErrors[i] == 0 ? 0 : 1 / (1 + settings[i].PenaltyDistance / relativeErrors[i]);
 		}
 		auto elapsed = std::chrono::duration<double>(run.Result.Elapsed).count();
+		if(elapsed > 0 && !run.Economy.Generators.empty()) {
+			auto count = run.Economy.Generators.size();
+			profile.ProgressionPhaseShares.resize(count);
+			size_t phase = 0;
+			for(size_t i = 0; i < std::min(count, run.Inputs.Generators.size()); ++i)
+				if(run.Inputs.Generators[i].Count > 0) phase = i;
+			auto previous = ZeroTime;
+			for(auto& action : run.Result.Actions) {
+				if(action.GeneratorIndex >= count)
+					return std::unexpected("Progression phase purchase references an unknown generator.");
+				profile.ProgressionPhaseShares[phase] += std::chrono::duration<double>(action.Elapsed - previous).count();
+				phase = std::max(phase, action.GeneratorIndex);
+				previous = action.Elapsed;
+			}
+			profile.ProgressionPhaseShares[phase] += std::chrono::duration<double>(run.Result.Elapsed - previous).count();
+			double phasePenalty = 0;
+			for(auto& share : profile.ProgressionPhaseShares) {
+				share = 100 * share / elapsed;
+				auto relative = share * static_cast<double>(count);
+				phasePenalty += Penalty(relative, targets.ProgressionPhase);
+				recordRange(measures[7], relative);
+			}
+			measures[7].Value = 100;
+			measures[7].Penalty = phasePenalty / static_cast<double>(count);
+		}
 		measures[2] = {elapsed, Penalty(elapsed, targets.CompletionTime), elapsed, elapsed};
 		auto finalWait = std::chrono::duration<double>(run.Result.Elapsed - previousTime).count();
 		auto maximumWait = std::max(profile.LongestWait, finalWait);
@@ -208,6 +255,7 @@ namespace EconomyTool {
 		for(size_t i = 0; i < settings.size(); ++i) {
 			if(settings[i].Weight == 0) continue;
 			if(!measures[i].Penalty) return std::unexpected(i == 3 ? "Select a comparison run or set optimization gain weight to zero."
+				: i == 7 ? "Progression phase scoring requires generators and positive elapsed time."
 				: "Run has no purchases; disable wait and streak weights to score completion time alone.");
 			totalWeight += settings[i].Weight / maxWeight;
 		}

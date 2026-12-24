@@ -147,6 +147,7 @@ namespace {
 	struct SearchResult {
 		SearchScore Score;
 		std::optional<size_t> Choice;
+		std::vector<std::pair<size_t, size_t>> Plan;
 	};
 	bool Better(const SearchScore& left, const SearchScore& right) {
 		if(left.Reached != right.Reached) return left.Reached;
@@ -178,12 +179,70 @@ namespace {
 		std::optional<size_t> m_Choice;
 	};
 
-	std::expected<SearchResult, std::string> Search(const EventStrategyContext& context, std::span<const PurchaseCandidate> candidates, size_t depth, std::mt19937_64& random, bool rollout);
+	using PurchasePlan = std::vector<std::pair<size_t, size_t>>;
+
+	std::optional<size_t> NextPurchase(const PurchasePlan& plan, const SimulationState& state) {
+		for(auto [generator, count] : plan)
+			if(state.Generators[generator].Count < count) return generator;
+		return {};
+	}
+
+	class PlannedPurchases : public SimulationStrategy {
+	public:
+		explicit PlannedPurchases(const PurchasePlan& plan) : m_Plan(plan) {}
+		std::expected<std::optional<size_t>, std::string> Choose(const EventStrategyContext& context, std::span<const PurchaseCandidate> candidates) override {
+			auto next = NextPurchase(m_Plan, context.State);
+			if(next && std::ranges::none_of(candidates, [&](auto& candidate) { return candidate.GeneratorIndex == *next; })) return std::optional<size_t>{};
+			return next;
+		}
+	private:
+		const PurchasePlan& m_Plan;
+	};
+
+	std::vector<PurchasePlan> Neighbors(const EventStrategyContext& context, std::span<const PurchaseCandidate> candidates, bool milestones) {
+		std::vector<PurchasePlan> plans;
+		auto add = [&](PurchasePlan plan) {
+			if(!plan.empty() && std::ranges::find(plans, plan) == plans.end()) plans.push_back(std::move(plan));
+		};
+		std::optional<size_t> global;
+		auto minimumOwned = std::ranges::min(context.State.Generators, {}, &GeneratorState::Count).Count;
+		if(milestones) for(auto& generator : context.EconomyData.Generators)
+			for(auto& threshold : generator.Thresholds)
+				if(threshold.AllGenerators && threshold.Index > 0 && static_cast<size_t>(threshold.Index) > minimumOwned
+					&& (!global || static_cast<size_t>(threshold.Index) < *global)) global = static_cast<size_t>(threshold.Index);
+		for(auto& candidate : candidates) {
+			auto g = candidate.GeneratorIndex;
+			auto owned = context.State.Generators[g].Count;
+			if(!candidate.Wait || *candidate.Wait >= context.Options.TimeLimit - context.Elapsed || owned == std::numeric_limits<size_t>::max()) continue;
+			add({{g, owned + 1}});
+			if(!milestones) continue;
+			std::optional<size_t> next;
+			auto consider = [&](s32 index) {
+				if(index > 0 && static_cast<size_t>(index) > owned && (!next || static_cast<size_t>(index) < *next)) next = static_cast<size_t>(index);
+			};
+			auto& generator = context.EconomyData.Generators[g];
+			for(auto& threshold : generator.Thresholds) {
+				consider(threshold.Index);
+			}
+			for(auto& threshold : generator.Income.Thresholds) consider(threshold.Index);
+			for(auto& threshold : generator.PayoutIntervalMultiplier.Thresholds) consider(threshold.Index);
+			if(next) add({{g, *next}});
+		}
+		if(global) {
+			PurchasePlan plan;
+			for(size_t i = context.State.Generators.size(); i > 0; --i)
+				if(context.State.Generators[i - 1].Count < *global) plan.emplace_back(i - 1, *global);
+			add(std::move(plan));
+		}
+		return plans;
+	}
+
+	std::expected<SearchResult, std::string> Search(const EventStrategyContext& context, std::span<const PurchaseCandidate> candidates, size_t depth, std::mt19937_64& random, bool rollout, bool milestones);
 	class SearchProbe : public SimulationStrategy {
 	public:
-		SearchProbe(size_t depth, std::mt19937_64& random, bool rollout) : m_Depth(depth), m_Random(random), m_Rollout(rollout) {}
+		SearchProbe(size_t depth, std::mt19937_64& random, bool rollout, bool milestones) : m_Depth(depth), m_Random(random), m_Rollout(rollout), m_Milestones(milestones) {}
 		std::expected<std::optional<size_t>, std::string> Choose(const EventStrategyContext& context, std::span<const PurchaseCandidate> candidates) override {
-			auto result = Search(context, candidates, m_Depth, m_Random, m_Rollout);
+			auto result = Search(context, candidates, m_Depth, m_Random, m_Rollout, m_Milestones);
 			if(!result) return std::unexpected(result.error());
 			Best = result->Score;
 			return std::optional<size_t>{};
@@ -193,9 +252,10 @@ namespace {
 		size_t m_Depth;
 		std::mt19937_64& m_Random;
 		bool m_Rollout;
+		bool m_Milestones;
 	};
 
-	std::expected<SearchResult, std::string> Search(const EventStrategyContext& context, std::span<const PurchaseCandidate> candidates, size_t depth, std::mt19937_64& random, bool rollout) {
+	std::expected<SearchResult, std::string> Search(const EventStrategyContext& context, std::span<const PurchaseCandidate> candidates, size_t depth, std::mt19937_64& random, bool rollout, bool milestones) {
 		auto options = context.Options;
 		options.TimeLimit -= context.Elapsed;
 		options.MaxActions -= context.Actions;
@@ -220,13 +280,15 @@ namespace {
 		if(!score) return std::unexpected(score.error());
 		SearchResult best{*score, std::nullopt};
 		if(continuation && Better(continuation->Score, best.Score)) best = *continuation;
-		std::vector<size_t> choices;
-		for(const auto& candidate : candidates) {
+		std::vector<PurchasePlan> choices;
+		for(const auto& plan : Neighbors(context, candidates, milestones)) {
 			if(context.StopToken.stop_requested()) return SearchResult{};
-			if(!candidate.Wait || *candidate.Wait >= options.TimeLimit) continue;
 			auto branchOptions = options;
-			branchOptions.MaxActions = 1;
-			FixedChoice buy(candidate.GeneratorIndex);
+			size_t purchases = 0;
+			for(auto [generator, count] : plan)
+				purchases += std::min(count - context.State.Generators[generator].Count, options.MaxActions - purchases);
+			branchOptions.MaxActions = purchases;
+			PlannedPurchases buy(plan);
 			auto branch = RunEventSimulation(context.EconomyData, context.State, branchOptions, buy, context.StopToken);
 			if(!branch) return std::unexpected(branch.error());
 			if(context.StopToken.stop_requested()) return SearchResult{};
@@ -236,11 +298,11 @@ namespace {
 			if(branch->Stop == SimulationStop::ActionLimit && branch->Elapsed < options.TimeLimit && branch->Events < options.MaxEvents) {
 				auto continuation = options;
 				continuation.TimeLimit -= branch->Elapsed;
-				continuation.MaxActions -= 1;
+				continuation.MaxActions -= branch->Actions.size();
 				continuation.MaxEvents -= branch->Events;
 				if(continuation.MaxActions > 0) {
 					if(depth > 1) {
-						SearchProbe probe(depth - 1, random, rollout);
+						SearchProbe probe(depth - 1, random, rollout, milestones);
 						auto tail = RunEventSimulation(context.EconomyData, branch->FinalState, continuation, probe, context.StopToken);
 						if(!tail) return std::unexpected(tail.error());
 						if(context.StopToken.stop_requested()) return SearchResult{};
@@ -269,23 +331,34 @@ namespace {
 				}
 			}
 			if(Better(*branchScore, best.Score)) { best.Score = *branchScore; choices.clear(); }
-			if(!Better(*branchScore, best.Score) && !Better(best.Score, *branchScore)) choices.push_back(candidate.GeneratorIndex);
+			if(!Better(*branchScore, best.Score) && !Better(best.Score, *branchScore)) choices.push_back(plan);
 		}
-		if(!choices.empty()) best.Choice = choices[RandomIndex(random, choices.size())];
+		if(!choices.empty()) {
+			best.Plan = choices[RandomIndex(random, choices.size())];
+			best.Choice = best.Plan.front().first;
+		}
 		return best;
 	}
 	class LookaheadStrategy : public SimulationStrategy {
 	public:
-		LookaheadStrategy(size_t depth, std::uint64_t seed, bool rollout = false) : m_Depth(depth), m_Random(seed), m_Rollout(rollout) {}
+		LookaheadStrategy(size_t depth, std::uint64_t seed, bool rollout = false, bool milestones = false)
+			: m_Depth(depth), m_Random(seed), m_Rollout(rollout), m_Milestones(milestones) {}
 		std::expected<std::optional<size_t>, std::string> Choose(const EventStrategyContext& context, std::span<const PurchaseCandidate> candidates) override {
-			auto result = Search(context, candidates, m_Depth, m_Random, m_Rollout);
+			if(auto next = NextPurchase(m_Plan, context.State)) {
+				if(std::ranges::any_of(candidates, [&](auto& candidate) { return candidate.GeneratorIndex == *next; })) return next;
+				m_Plan.clear();
+			}
+			auto result = Search(context, candidates, m_Depth, m_Random, m_Rollout, m_Milestones);
 			if(!result) return std::unexpected(result.error());
+			if(m_Milestones) m_Plan = std::move(result->Plan);
 			return result->Choice;
 		}
 	private:
 		size_t m_Depth;
 		std::mt19937_64 m_Random;
 		bool m_Rollout;
+		bool m_Milestones;
+		PurchasePlan m_Plan;
 	};
 }
 
@@ -799,11 +872,11 @@ namespace GE {
 			OpportunistStrategy strategy(resource, target);
 			return RunEventSimulation(economy, std::move(state), options, strategy, stopToken);
 		}
-		if(kind == StrategyKind::Lookahead || kind == StrategyKind::Hybrid) {
-			if(kind == StrategyKind::Hybrid)
+		if(kind == StrategyKind::Lookahead || kind == StrategyKind::Hybrid || kind == StrategyKind::MilestoneHybrid) {
+			if(kind != StrategyKind::Lookahead)
 				if(auto valid = ValidateOpportunist(economy, options); !valid) return std::unexpected(valid.error());
 			if(lookaheadDepth == 0 || lookaheadDepth > MaxLookaheadDepth) return std::unexpected("Lookahead depth must be between 1 and 3.");
-			LookaheadStrategy strategy(lookaheadDepth, seed, kind == StrategyKind::Hybrid);
+			LookaheadStrategy strategy(lookaheadDepth, seed, kind != StrategyKind::Lookahead, kind == StrategyKind::MilestoneHybrid);
 			return RunEventSimulation(economy, std::move(state), options, strategy, stopToken);
 		}
 		if(kind != StrategyKind::Greedy && kind != StrategyKind::Random) return std::unexpected("Unknown strategy.");

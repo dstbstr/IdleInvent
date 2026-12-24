@@ -13,6 +13,32 @@ namespace {
 	GE::SimulationOptions Options() { return {.TimeLimit = OneSecond * 10}; }
 	GE::SimulationState Start() { return {.Generators = {{1, ZeroTime}}}; }
 
+	TEST(ManualSessionTest, AllGeneratorBonusesActivateTogetherAndReplayMatches) {
+		auto economy = Farm();
+		economy.Generators.push_back(economy.Generators.front());
+		economy.Generators.back().Name = "Mine";
+		for(auto& gen : economy.Generators) gen.Thresholds = {{5, 2, 1, false}, {5, 3, 1, true}};
+		SimulationInputs inputs{.TimeLimitSeconds = 10, .Balances = {{"food", 100}},
+			.Generators = {{.Count = 5}, {.Count = 4}}, .Targets = {{"food", 1000}}};
+		auto prepared = PrepareSimulation(economy, inputs);
+		ASSERT_TRUE(prepared);
+		auto manual = ManualSession::Create(economy, prepared->first, prepared->second);
+		ASSERT_TRUE(manual);
+		EXPECT_DOUBLE_EQ(manual->IncomeRates()->at("food"), 14);
+		EXPECT_DOUBLE_EQ(manual->PurchaseIncomeGain(1)->at("food"), 46);
+		ASSERT_TRUE(manual->Purchase(1));
+		EXPECT_DOUBLE_EQ(manual->IncomeRates()->at("food"), 60);
+		auto run = RunSimulation(economy, inputs);
+		ASSERT_TRUE(run) << run.error();
+		auto replay = ReplaySession::Create(economy, prepared->first, prepared->second, run->Result);
+		ASSERT_TRUE(replay);
+		ASSERT_TRUE(replay->Advance(run->Result.Elapsed));
+		EXPECT_DOUBLE_EQ(replay->Session().State().Resources.GetBalance("food"), run->Result.FinalState.Resources.GetBalance("food"));
+		inputs.Strategy = GE::StrategyKind::AStar;
+		inputs.Goal = GE::SimulationGoal::ResourceBalance;
+		EXPECT_FALSE(RunSimulation(economy, inputs));
+	}
+
 	TEST(ManualSessionTest, ReplaysRecordedRunAtItsPurchaseTimes) {
 		SimulationInputs inputs{.TimeLimitSeconds = 10, .MaxActions = 3,
 			.Balances = {{"food", 3}}, .Generators = {{.Count = 1}}, .Targets = {{"food", 100}}};

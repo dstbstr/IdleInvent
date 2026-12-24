@@ -59,6 +59,7 @@ namespace {
 		std::optional<size_t> PendingDeleteUnreadableRun;
 		std::map<size_t, PlaytestAssessmentEntry> Feedback;
 		std::optional<size_t> FeedbackRun;
+		std::optional<EconomyTool::HumanTimeComparison> FeedbackTime;
 		PlaytestFeedback FeedbackDraft;
 		std::string FeedbackError;
 		bool OpenFeedback{false};
@@ -249,6 +250,10 @@ namespace {
 
 	void BeginFeedback(Workspace& state, size_t index) {
 		state.FeedbackRun = index;
+		std::vector<SimulationRun> benchmarks;
+		for(size_t i = 0; i < state.Runs.size(); ++i)
+			if(state.RunIds[i]) benchmarks.push_back(state.Runs[i]);
+		state.FeedbackTime = EconomyTool::CompareHumanTime(state.Runs[index], benchmarks);
 		state.FeedbackDraft = {0.5, 0.5, 0.5, 0.5};
 		state.FeedbackError.clear();
 		state.OpenFeedback = true;
@@ -394,6 +399,14 @@ namespace {
 		if(!ImGui::BeginPopupModal("Rate your playthrough", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) return;
 		if(state.FeedbackRun) {
 			ImGui::Text("Scenario %zu, human run %zu", *state.SelectedScenario, *state.RunIds.at(*state.FeedbackRun));
+			if(state.FeedbackTime) {
+				auto& time = *state.FeedbackTime;
+				ImGui::Text("%.0f%% of best-found pace | Your time: %.2f s | Best found: %.2f s",
+					time.PacePercent, time.HumanSeconds, time.BestSeconds);
+				ImGui::TextDisabled("Best saved AI/optimized time, not a proven optimum; above 100%% beats it.");
+			} else {
+				ImGui::TextDisabled("Time comparison unavailable: requires a completed goal and a matching saved benchmark.");
+			}
 			ImGui::TextWrapped("Drag each dot to rate your experience. Saving accepts unchanged middle positions. Each submission is saved separately.");
 			auto& draft = state.FeedbackDraft;
 			ImGui::BeginDisabled(state.FeedbackAssessment.has_value());
@@ -526,6 +539,7 @@ namespace {
 		case GE::StrategyKind::Lookahead: return "Lookahead, depth " + std::to_string(inputs.LookaheadDepth) + ", seed " + std::to_string(inputs.Seed);
 		case GE::StrategyKind::Opportunist: return "Opportunist";
 		case GE::StrategyKind::Hybrid: return "Hybrid, depth " + std::to_string(inputs.LookaheadDepth) + ", seed " + std::to_string(inputs.Seed);
+		case GE::StrategyKind::MilestoneHybrid: return "Milestone Hybrid, depth " + std::to_string(inputs.LookaheadDepth) + ", seed " + std::to_string(inputs.Seed);
 		case GE::StrategyKind::AStar: return "A* 2-choice";
 		}
 		return "Unknown";
@@ -822,6 +836,9 @@ namespace {
 
 	void RenderPlayer(Workspace& state) {
 		auto& manual = *state.Manual;
+		Math::VarMap counts;
+		for(size_t i = 0; i < state.Economy->Generators.size(); ++i)
+			counts[state.Economy->Generators[i].Name + "_Count"] = static_cast<double>(manual.State().Generators[i].Count);
 		ImGui::SeparatorText("You");
 		if(!RenderLiveStats(state, manual)) { state.ManualFinished = true; return; }
 		if(manual.Stop() && state.Opponent) ImGui::TextWrapped("Your run is complete. Watch the opponent or finish and save.");
@@ -851,6 +868,19 @@ namespace {
 				ImGui::SameLine();
 				ImGui::Text("(%+.2f %s/s)", rate, resource.c_str());
 				if(ImGui::IsItemHovered()) ImGui::SetTooltip("Change in total average income from buying one more, including payout intervals, thresholds, and effects on other generators; not time until the next payout.");
+			}
+			auto& generator = state.Economy->Generators[i];
+			auto hasCostThresholds = std::ranges::any_of(generator.Costs, [](auto& cost) { return !cost.second.Thresholds.empty(); });
+			if((!generator.Thresholds.empty() || hasCostThresholds) && ImGui::TreeNode("Bonuses / cost thresholds")) {
+				counts["x"] = static_cast<double>(manual.State().Generators[i].Count);
+				for(auto& threshold : generator.Thresholds)
+					ImGui::Text("%s %d: x%.2f income%s", threshold.AllGenerators ? "All generators at" : "Owned",
+						threshold.Index, threshold.IncomeMultiplier, threshold.Reached(counts) ? " (active)" : "");
+				for(auto& [resource, curve] : generator.Costs)
+					for(auto& threshold : curve.Thresholds)
+						ImGui::Text("Owned %d: x%.2f %s cost%s", threshold.Index, threshold.Multiplier, resource.c_str(),
+							counts["x"] >= threshold.Index ? " (active)" : "");
+				ImGui::TreePop();
 			}
 			ImGui::PopID();
 		}
@@ -937,15 +967,18 @@ namespace {
 			if(ImGui::RadioButton("Opportunist", state.Inputs.Strategy == GE::StrategyKind::Opportunist)) state.Inputs.Strategy = GE::StrategyKind::Opportunist;
 			ImGui::SameLine();
 			if(ImGui::RadioButton("Hybrid", state.Inputs.Strategy == GE::StrategyKind::Hybrid)) state.Inputs.Strategy = GE::StrategyKind::Hybrid;
+			if(ImGui::RadioButton("Milestone Hybrid", state.Inputs.Strategy == GE::StrategyKind::MilestoneHybrid)) state.Inputs.Strategy = GE::StrategyKind::MilestoneHybrid;
 			ImGui::SameLine();
 			if(ImGui::RadioButton("A* 2-choice", state.Inputs.Strategy == GE::StrategyKind::AStar)) state.Inputs.Strategy = GE::StrategyKind::AStar;
 			if(state.Inputs.Strategy == GE::StrategyKind::AStar)
 				ImGui::TextWrapped("A* 2-choice: 5 seconds / 100,000 stored nodes, including the initial Opportunist run. After the first purchase, searches only the last or next tier and retains the best found path, not a proven global optimum. Requires one balance resource, own-count nondecreasing income and fixed intervals; mixed intervals are supported. Seed is unused.");
 			if(state.Inputs.Strategy == GE::StrategyKind::Opportunist)
 				ImGui::TextWrapped("Opportunist compares waiting plus income payback against time to the goal. Requires a single balance objective; all generators and costs must use that resource.");
-			if(state.Inputs.Strategy == GE::StrategyKind::Lookahead || state.Inputs.Strategy == GE::StrategyKind::Hybrid) {
+			if(state.Inputs.Strategy == GE::StrategyKind::Lookahead || state.Inputs.Strategy == GE::StrategyKind::Hybrid || state.Inputs.Strategy == GE::StrategyKind::MilestoneHybrid) {
 				ImGui::InputInt("Lookahead depth (1-3)", &state.Inputs.LookaheadDepth, 0);
-				if(state.Inputs.Strategy == GE::StrategyKind::Hybrid)
+				if(state.Inputs.Strategy == GE::StrategyKind::MilestoneHybrid)
+					ImGui::TextWrapped("Milestone Hybrid adds next-threshold bundles and the next global milestone (highest tier first). Commits to the chosen bundle, buying each unit as affordable; stops at goals/limits. Depth counts bundles, followed by Opportunist play; requires one balance resource. Start with depth 1.");
+				else if(state.Inputs.Strategy == GE::StrategyKind::Hybrid)
 					ImGui::TextWrapped("Hybrid compares stopping and up to this many planned purchases followed by Opportunist play. Replans after each purchase; requires one balance resource for all income and costs. Deeper searches can be expensive.");
 				else ImGui::TextWrapped("Lookahead compares stopping with up to this many purchases. Time-limit runs maximize the sum of selected income rates; resource goals prefer earlier completion, then normalized progress. Tied purchases are selected by seed and preferred to stopping.");
 			}
@@ -1230,8 +1263,8 @@ namespace {
 	}
 
 	void RenderFitnessRadar(const EconomyTool::FitnessProfile& profile) {
-		std::array<const char*, 7> names{"Waits", "Streaks", "Completion", "Optimization gain", "Final wait", "Acceleration", "Maximum wait"};
-		std::array<size_t, 7> axes{};
+		std::array<const char*, 8> names{"Waits", "Streaks", "Completion", "Optimization gain", "Final wait", "Acceleration", "Maximum wait", "Phase balance"};
+		std::array<size_t, 8> axes{};
 		size_t count = 0;
 		for(size_t i = 0; i < profile.Measurements.size(); ++i)
 			if(profile.Measurements[i].WeightFraction > 0) axes[count++] = i;
@@ -1247,7 +1280,7 @@ namespace {
 		auto radius = std::min(width / 2 - 8 * font, 7.5f * font);
 		ImGui::Dummy(ImVec2{width, height});
 		auto* draw = ImGui::GetWindowDrawList();
-		std::array<ImVec2, 7> boundary{}, values{}, directions{};
+		std::array<ImVec2, 8> boundary{}, values{}, directions{};
 		for(size_t i = 0; i < count; ++i) {
 			auto angle = -std::numbers::pi_v<float> / 2 + 2 * std::numbers::pi_v<float> * static_cast<float>(i) / static_cast<float>(count);
 			directions[i] = {std::cos(angle), std::sin(angle)};
@@ -1680,6 +1713,18 @@ namespace EconomyTool::Ui::Screens::Simulation {
 		ImGui::SameLine();
 		ImGui::Checkbox("Payout intervals", &settings.VaryIntervals);
 		if(ImGui::IsItemHovered()) ImGui::SetTooltip("Vary base intervals without compensating payout amounts; average income changes. Interval curves and thresholds stay fixed.");
+		ImGui::Checkbox("Threshold bonuses", &settings.VaryThresholds);
+		if(settings.VaryThresholds) {
+			ImGui::InputDouble("Minimum income threshold multiplier", &settings.MinimumThresholdMultiplier, 0, 0, "%.2f");
+			ImGui::InputDouble("Maximum income threshold multiplier", &settings.MaximumThresholdMultiplier, 0, 0, "%.2f");
+			ImGui::Checkbox("Generate cost thresholds", &settings.GenerateCostThresholds);
+			if(settings.GenerateCostThresholds) {
+				ImGui::InputDouble("Minimum cost threshold multiplier", &settings.MinimumCostThresholdMultiplier, 0, 0, "%.2f");
+				ImGui::InputDouble("Maximum cost threshold multiplier", &settings.MaximumCostThresholdMultiplier, 0, 0, "%.2f");
+			}
+			ImGui::InputDouble("Threshold jitter (%)", &settings.ThresholdJitterPercent, 0, 0, "%.2f");
+			ImGui::TextWrapped("Thresholds at 5, 10, 25: independently sampled local income/cost multipliers; global income bonuses fixed at 2x. Interpolate by count, jitter within the range, then sort upward. Cost increases apply to subsequent purchases. Replaces selected thresholds at these counts; other thresholds remain. A* is unsupported.");
+		}
 		ImGui::BeginDisabled(!settings.VaryIncome && !settings.VaryCosts);
 		ImGui::Checkbox("Vary curve shapes", &settings.VaryShapes);
 		if(ImGui::IsItemHovered()) ImGui::SetTooltip("Also vary logarithmic, fractional-power, linear, polynomial, and exponential families and parameters within the selected scope. Replaces expressions using only x; preserves income at x=1 and cost at x=0 before magnitude changes.");
@@ -1696,7 +1741,7 @@ namespace EconomyTool::Ui::Screens::Simulation {
 			ImGui::InputDouble("Minimum base interval (s)", &settings.MinimumIntervalSeconds, 0, 0, "%.3f");
 			ImGui::InputDouble("Maximum base interval (s)", &settings.MaximumIntervalSeconds, 0, 0, "%.3f");
 		}
-		ImGui::TextDisabled("Preserve resources, material-cost links, interval curves, and thresholds.");
+		ImGui::TextDisabled("Preserve resources, material-cost links, interval curves, and thresholds outside the selected scope.");
 		if(settings.Editing) {
 			ImGui::SeparatorText("Search breadth");
 			ImGui::InputInt("Starting economies", &settings.Starts, 0);
@@ -1708,13 +1753,15 @@ namespace EconomyTool::Ui::Screens::Simulation {
 			if(ImGui::IsItemHovered()) ImGui::SetTooltip("Mutate a magnitude or an enabled shape or payout interval. Fresh starts vary all selected parameters over a wider log range; payout intervals are rounded to milliseconds within the configured bounds.");
 			ImGui::SeparatorText("Candidate evaluation");
 			auto strategyChoice = settings.Strategy == GE::StrategyKind::Lookahead ? 1 : settings.Strategy == GE::StrategyKind::Random ? 2
-				: settings.Strategy == GE::StrategyKind::Opportunist ? 3 : settings.Strategy == GE::StrategyKind::Hybrid ? 4 : settings.Strategy == GE::StrategyKind::AStar ? 5 : 0;
-			ImGui::Combo("Screening strategy", &strategyChoice, "Greedy\0Lookahead\0Random\0Opportunist\0Hybrid\0A* 2-choice\0");
+				: settings.Strategy == GE::StrategyKind::Opportunist ? 3 : settings.Strategy == GE::StrategyKind::Hybrid ? 4 : settings.Strategy == GE::StrategyKind::AStar ? 5 : settings.Strategy == GE::StrategyKind::MilestoneHybrid ? 6 : 0;
+			ImGui::Combo("Screening strategy", &strategyChoice, "Greedy\0Lookahead\0Random\0Opportunist\0Hybrid\0A* 2-choice\0Milestone Hybrid\0");
 			if(strategyChoice == 5) ImGui::TextWrapped("A* 2-choice can spend 5 seconds / 100,000 stored nodes per candidate, including Opportunist initialization. Searches last/next-tier purchases; requires monotone own-count income and fixed intervals. Slower than Opportunist screening; no global optimality claim.");
-			if(strategyChoice == 1 || strategyChoice == 4) ImGui::InputInt("Screening lookahead depth (1-3)", &settings.LookaheadDepth, 0);
-			if(strategyChoice == 3 || strategyChoice == 4) ImGui::TextDisabled("Opportunist and Hybrid require one balance resource for all income and costs.");
+			if(strategyChoice == 1 || strategyChoice == 4 || strategyChoice == 6) ImGui::InputInt("Screening lookahead depth (1-3)", &settings.LookaheadDepth, 0);
+			if(strategyChoice == 3 || strategyChoice == 4 || strategyChoice == 6) ImGui::TextDisabled("Opportunist and Hybrid strategies require one balance resource for all income and costs.");
+			if(strategyChoice == 6) ImGui::TextWrapped("Depth counts committed purchase bundles, including next local/global milestones. Start with depth 1; higher depths multiply branching.");
 			settings.Strategy = strategyChoice == 1 ? GE::StrategyKind::Lookahead : strategyChoice == 2 ? GE::StrategyKind::Random
-				: strategyChoice == 3 ? GE::StrategyKind::Opportunist : strategyChoice == 4 ? GE::StrategyKind::Hybrid : strategyChoice == 5 ? GE::StrategyKind::AStar : GE::StrategyKind::Greedy;
+				: strategyChoice == 3 ? GE::StrategyKind::Opportunist : strategyChoice == 4 ? GE::StrategyKind::Hybrid : strategyChoice == 5 ? GE::StrategyKind::AStar
+				: strategyChoice == 6 ? GE::StrategyKind::MilestoneHybrid : GE::StrategyKind::Greedy;
 			ImGui::InputInt("Finalists per pass (across all starts)", &settings.Finalists, 0);
 			if(ImGui::IsItemHovered()) ImGui::SetTooltip("Top screening scores advance to purchase-sequence optimization; completed finalists are rescored with the same fitness profile.");
 			if(ImGui::BeginCombo("Purchase optimizer", settings.OptimizerMode == GE::HillClimbMode::ForwardPass ? "Forward pass" : "Hill climb")) {
@@ -1856,11 +1903,11 @@ namespace EconomyTool::Ui::Screens::Simulation {
 		ImGui::SeparatorText("Targets");
 		if(ImGui::IsItemHovered()) ImGui::SetTooltip("Ranges have zero penalty inside their bounds. Curves compare RMS relative error in percent. Penalty distance gives 0.5 penalty at that distance/error; weight zero disables a metric.");
 		auto percentFinalWait = state.FitnessSettings.FinalWaitUnits == EconomyTool::FinalWaitUnit::CompletionPercent;
-		std::array<const char*, 7> names{"Purchase waits (s)", "Same-generator streaks", "Completion time (s)", "Optimization gain (%)",
-			percentFinalWait ? "Final wait (% of runtime)" : "Final wait (s)", "Accelerating stretches (%)", "Maximum wait (s)"};
+		std::array<const char*, 8> names{"Purchase waits (s)", "Same-generator streaks", "Completion time (s)", "Optimization gain (%)",
+			percentFinalWait ? "Final wait (% of runtime)" : "Final wait (s)", "Accelerating stretches (%)", "Maximum wait (s)", "Progression phase (% of equal share)"};
 		std::array settings{&state.FitnessSettings.PurchaseWait, &state.FitnessSettings.StreakLength,
 			&state.FitnessSettings.CompletionTime, &state.FitnessSettings.OptimizationGain, &state.FitnessSettings.FinalWait,
-			&state.FitnessSettings.AcceleratingStretches, &state.FitnessSettings.MaximumWait};
+			&state.FitnessSettings.AcceleratingStretches, &state.FitnessSettings.MaximumWait, &state.FitnessSettings.ProgressionPhase};
 		if(ImGui::BeginTable("Fitness targets", 6, ImGuiTableFlags_Borders | ImGuiTableFlags_SizingStretchSame)) {
 			for(auto label : {"Measurement", "Target", "Minimum / expression", "Maximum", "Weight", "Penalty distance"}) ImGui::TableSetupColumn(label);
 			ImGui::TableHeadersRow();
@@ -1871,6 +1918,7 @@ namespace EconomyTool::Ui::Screens::Simulation {
 				ImGui::TableNextColumn(); ImGui::TextUnformatted(names[i]);
 				if(i == 5 && ImGui::IsItemHovered()) ImGui::SetTooltip("Consecutive strictly decreasing waits on the same generator earn k*k/(k+1) credit for k decreases, divided by all purchase transitions. Flat/increasing waits and generator changes reset the stretch; no purchases gives zero.");
 				if(i == 6 && ImGui::IsItemHovered()) ImGui::SetTooltip("Longest idle interval, including the opening wait and final wait. Independent of curve matching.");
+				if(i == 7 && ImGui::IsItemHovered()) ImGui::SetTooltip("Time in each highest-reached tier, including opening and final waits. Revisits stay in the current phase; skipped tiers get zero. 100 means an equal share; 50-150 allows 10-30%% of runtime per tier with five tiers. Penalties average across phases, not their mean share. Human runs use replay timing.");
 				ImGui::TableNextColumn();
 				if(i < 2) {
 					auto mode = target.Curve ? 1 : 0;
@@ -1959,8 +2007,9 @@ namespace EconomyTool::Ui::Screens::Simulation {
 					: i == 4 ? "Completion minus last purchase time; the whole run if no purchases. Percentage is of actual runtime (zero for an instantaneous run)."
 					: i == 5 ? "Length-weighted share of strictly decreasing waits within same-generator stretches. Higher means more sustained acceleration."
 					: i == 6 ? "Maximum idle interval in seconds, including the opening wait and final tail."
+					: i == 7 ? "Phase shares relative to an equal share. The average is always 100; penalties use each phase separately."
 					: "Elapsed simulation seconds.");
-				for(auto value : {metric.Value, i < 2 ? metric.Minimum : std::nullopt, i < 2 ? metric.Maximum : std::nullopt}) {
+				for(auto value : {metric.Value, i < 2 || i == 7 ? metric.Minimum : std::nullopt, i < 2 || i == 7 ? metric.Maximum : std::nullopt}) {
 					ImGui::TableNextColumn();
 					if(value) ImGui::Text("%.4g", *value);
 				}
@@ -1971,6 +2020,11 @@ namespace EconomyTool::Ui::Screens::Simulation {
 			ImGui::TableNextColumn(); ImGui::TextUnformatted("Total");
 			ImGui::TableSetColumnIndex(4); ImGui::Text("%.4f", result->Score);
 			ImGui::EndTable();
+		}
+		if(!result->ProgressionPhaseShares.empty() && ImGui::TreeNode("Progression phase time shares")) {
+			for(size_t i = 0; i < result->ProgressionPhaseShares.size(); ++i)
+				ImGui::Text("%s: %.1f%%", run.Economy.Generators[i].Name.c_str(), result->ProgressionPhaseShares[i]);
+			ImGui::TreePop();
 		}
 		RenderFitnessRadar(*result);
 	}

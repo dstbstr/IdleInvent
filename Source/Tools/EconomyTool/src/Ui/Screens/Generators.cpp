@@ -266,6 +266,7 @@ namespace {
 			std::optional<size_t> remove;
 			for(size_t i = 0; i < gen.Thresholds.size(); ++i) {
 				auto threshold = plotted.Thresholds[i];
+				if(threshold.AllGenerators) continue;
 				auto anchorX = static_cast<double>(threshold.Index);
 				SetCount(vars, plotted, threshold.Index);
 				double anchorY{};
@@ -512,7 +513,9 @@ namespace {
 			RenderCurvePlot(state, index, gen, preview);
 			RenderPlot(state, index, preview ? preview->GetEconomy().Generators[index] : gen);
 		}
-		if(!gen.Thresholds.empty()) ImGui::TextDisabled("Legacy generator thresholds are shown on the production graph.");
+		if(!gen.Thresholds.empty()) ImGui::TextDisabled("Individual thresholds are shown on the production graph; other generator counts are held at zero.");
+		for(auto& threshold : gen.Thresholds)
+			if(threshold.AllGenerators) ImGui::Text("All generators at %d: x%.2f income, x%.2f speed", threshold.Index, threshold.IncomeMultiplier, threshold.SpeedMultiplier);
 	}
 
 	void RenderWorkspace(Workspace& state) {

@@ -13,11 +13,22 @@ namespace {
 }
 
 namespace GE {
+	bool Threshold::Reached(const Math::VarMap& vars) const {
+		if(!AllGenerators) return vars.at("x") >= Index;
+		bool found = false;
+		for(auto& [name, count] : vars) {
+			if(!name.ends_with("_Count")) continue;
+			found = true;
+			if(count < Index) return false;
+		}
+		if(!found) throw std::invalid_argument("All-generator thresholds require named generator counts.");
+		return true;
+	}
+
 	f64 Generator::GetIncomePerPayout(const Math::VarMap& vars) const {
 		auto rate = Income.Evaluate(vars);
-		auto owned = vars.at("x");
 		for (const auto& threshold : Thresholds) {
-			if (owned >= threshold.Index) {
+			if (threshold.Reached(vars)) {
 				rate *= threshold.IncomeMultiplier;
 			}
 		}
@@ -30,11 +41,10 @@ namespace GE {
 			throw std::invalid_argument("Payout interval multiplier must be finite and positive.");
 		auto rate = multiplier == 1 && TimePerIncome > ZeroTime
 			? TimePerIncome : CheckedInterval(static_cast<double>(TimePerIncome.count()) * multiplier);
-		auto owned = vars.at("x");
 		for (const auto& threshold : Thresholds) {
 			if(!std::isfinite(threshold.SpeedMultiplier) || threshold.SpeedMultiplier <= 0)
 				throw std::invalid_argument("Speed multiplier must be finite and positive.");
-			if (owned >= threshold.Index) {
+			if (threshold.Reached(vars)) {
 				if(threshold.SpeedMultiplier < 1 || threshold.SpeedMultiplier >= static_cast<double>(std::numeric_limits<BaseTime::rep>::max()))
 					throw std::invalid_argument("Legacy speed multiplier cannot be represented as an integer divisor.");
 				// The legacy duration /= multiplier converted the multiplier to BaseTime::rep first.

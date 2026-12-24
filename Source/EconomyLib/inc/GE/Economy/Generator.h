@@ -10,6 +10,8 @@ namespace GE {
 		s32 Index{0};
 		f64 IncomeMultiplier{1.0};
 		f64 SpeedMultiplier{1.0};
+		bool AllGenerators{false};
+		bool Reached(const Math::VarMap& vars) const;
 	};
 
 	struct Generator {

@@ -75,12 +75,13 @@ namespace GE {
 		Generator original{
 			.Thresholds = {{
 				.Index = 0,
-				.IncomeMultiplier{ 1.0 },
-				.SpeedMultiplier{ 2.0 }
+				.IncomeMultiplier = 1.0,
+				.SpeedMultiplier = 2.0
 			}, {
 				.Index = 1,
-				.IncomeMultiplier{ 3.0 },
-				.SpeedMultiplier{ 4.0 }
+				.IncomeMultiplier = 3.0,
+				.SpeedMultiplier = 4.0,
+				.AllGenerators = true
 			}}
 		};
 		auto file = Economy{
@@ -92,6 +93,9 @@ namespace GE {
 		ASSERT_EQ(result.Generators.size(), 1);
 		const auto& actual = result.Generators[0];
 		AssertEqual(actual, original);
+		ASSERT_EQ(actual.Thresholds.size(), 2u);
+		EXPECT_FALSE(actual.Thresholds[0].AllGenerators);
+		EXPECT_TRUE(actual.Thresholds[1].AllGenerators);
 	}
 
 	TEST_F(MarshallerTest, GeneratorMarshaller_MultipleGenerators_RoundTrips) {

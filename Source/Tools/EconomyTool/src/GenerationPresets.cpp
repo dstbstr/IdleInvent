@@ -24,10 +24,10 @@ namespace {
 	constexpr std::array<std::pair<const char*, double GenerationSettings::*>, 3> Amounts{{
 		{"mutation_percent", &GenerationSettings::MutationPercent},
 		{"search_seconds", &GenerationSettings::SearchSeconds}, {"optimizer_seconds", &GenerationSettings::OptimizerSeconds}}};
-	constexpr std::array<std::pair<const char*, GE::StrategyKind>, 6> Strategies{{
+	constexpr std::array<std::pair<const char*, GE::StrategyKind>, 7> Strategies{{
 		{"greedy", GE::StrategyKind::Greedy}, {"lookahead", GE::StrategyKind::Lookahead},
 		{"random", GE::StrategyKind::Random}, {"opportunist", GE::StrategyKind::Opportunist}, {"hybrid", GE::StrategyKind::Hybrid},
-		{"astar", GE::StrategyKind::AStar}}};
+		{"astar", GE::StrategyKind::AStar}, {"milestone_hybrid", GE::StrategyKind::MilestoneHybrid}}};
 
 	void Validate(const std::string& name) {
 		if(name.find_first_not_of(" \t\r\n") == std::string::npos) throw std::invalid_argument("Enter a search preset name.");
@@ -40,6 +40,7 @@ namespace EconomyTool {
 		auto search = settings;
 		search.VaryCosts = true;
 		search.VaryIntervals = false;
+		search.VaryThresholds = false;
 		if(auto valid = ValidateGenerationSettings(search); !valid) throw std::invalid_argument(valid.error());
 		json result = json::object();
 		for(auto [key, field] : Counts) result[key] = settings.*field;

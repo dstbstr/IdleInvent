@@ -29,6 +29,7 @@ namespace EconomyTool {
 		FinalWaitUnit FinalWaitUnits{FinalWaitUnit::Seconds};
 		FitnessTarget AcceleratingStretches{100, 100, 0, 100};
 		FitnessTarget MaximumWait{0, 30, 0, 30};
+		FitnessTarget ProgressionPhase{50, 150, 0, 50};
 		bool operator==(const FitnessTargets&) const = default;
 	};
 
@@ -46,14 +47,22 @@ namespace EconomyTool {
 
 	struct FitnessProfile {
 		double Score;
-		std::array<FitnessMeasurement, 7> Measurements;
+		std::array<FitnessMeasurement, 8> Measurements;
 		size_t Purchases;
 		double LongestWait;
 		size_t LongestStreak;
+		std::vector<double> ProgressionPhaseShares;
 	};
 
 	bool IsOptimizationOf(const Ui::SimulationRun& optimized, const Ui::SimulationRun& source);
 	std::optional<size_t> FindFitnessComparison(std::span<const Ui::SimulationRun> runs, size_t index);
+
+	struct HumanTimeComparison {
+		double HumanSeconds;
+		double BestSeconds;
+		double PacePercent;
+	};
+	std::optional<HumanTimeComparison> CompareHumanTime(const Ui::SimulationRun& run, std::span<const Ui::SimulationRun> benchmarks);
 
 	std::expected<FitnessProfile, std::string> EvaluateFitness(const Ui::SimulationRun& run, const FitnessTargets& targets,
 		const Ui::SimulationRun* comparison = nullptr);

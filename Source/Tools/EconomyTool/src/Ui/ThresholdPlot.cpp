@@ -15,7 +15,7 @@ namespace EconomyTool::Ui {
 	bool ThresholdCountAvailable(const GE::Generator& generator, s32 count, std::optional<size_t> except) {
 		if(count < 0) return false;
 		for(size_t i = 0; i < generator.Thresholds.size(); ++i)
-			if(i != except && generator.Thresholds[i].Index == count) return false;
+			if(i != except && !generator.Thresholds[i].AllGenerators && generator.Thresholds[i].Index == count) return false;
 		return true;
 	}
 
@@ -53,6 +53,7 @@ namespace EconomyTool::Ui {
 		if(generator >= economy.Generators.size()) return std::unexpected("Generator index is out of range.");
 		auto copy = economy.Generators[generator];
 		if(threshold >= copy.Thresholds.size()) return std::unexpected("Threshold index is out of range.");
+		if(copy.Thresholds[threshold].AllGenerators) return std::unexpected("All-generator bonuses cannot be moved on an own-count graph.");
 		if(!ThresholdCountAvailable(copy, count, threshold)) return std::unexpected("Threshold count is already in use or invalid.");
 		if(!std::isfinite(income)) return std::unexpected("Income must be finite.");
 		copy.Thresholds[threshold].Index = count;

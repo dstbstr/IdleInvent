@@ -22,7 +22,7 @@ namespace {
 
 	constexpr std::array Families{"constant", "logarithmic", "fractional_power", "linear", "polynomial", "exponential"};
 	constexpr std::array Metrics{"purchase_wait", "streak_length", "completion_time", "optimization_gain", "final_wait",
-		"accelerating_stretches", "maximum_wait"};
+		"accelerating_stretches", "maximum_wait", "progression_phase"};
 
 	const Json& Object(const Json& params, const char* key) {
 		auto& value = params.at(key);
@@ -103,7 +103,7 @@ namespace {
 	Json Describe(const FitnessTargets& targets) {
 		Json result = Json::object();
 		std::array settings{targets.PurchaseWait, targets.StreakLength, targets.CompletionTime, targets.OptimizationGain, targets.FinalWait,
-			targets.AcceleratingStretches, targets.MaximumWait};
+			targets.AcceleratingStretches, targets.MaximumWait, targets.ProgressionPhase};
 		for(size_t i = 0; i < settings.size(); ++i) {
 			auto& target = settings[i];
 			result[Metrics[i]] = {{"minimum", target.Minimum}, {"maximum", target.Maximum}, {"weight", target.Weight}, {"penalty_distance", target.PenaltyDistance}};
@@ -116,7 +116,7 @@ namespace {
 	FitnessTargets Targets(const Json& value) {
 		FitnessTargets result;
 		std::array settings{&result.PurchaseWait, &result.StreakLength, &result.CompletionTime, &result.OptimizationGain, &result.FinalWait,
-			&result.AcceleratingStretches, &result.MaximumWait};
+			&result.AcceleratingStretches, &result.MaximumWait, &result.ProgressionPhase};
 		for(size_t i = 0; i < settings.size(); ++i) {
 			if(i >= 4 && !value.contains(Metrics[i])) continue;
 			auto& target = Object(value, Metrics[i]);
@@ -203,11 +203,13 @@ namespace {
 		for(size_t i = 0; i < scored->Measurements.size(); ++i) {
 			if(i == 3 && !comparison) continue;
 			auto& metric = scored->Measurements[i];
-			metrics[Metrics[i]] = {{"average", optional(metric.Value)}, {"minimum", i < 2 ? optional(metric.Minimum) : Json(nullptr)},
-				{"maximum", i < 2 ? optional(metric.Maximum) : Json(nullptr)}, {"penalty", optional(metric.Penalty)},
+			metrics[Metrics[i]] = {{"average", optional(metric.Value)}, {"minimum", i < 2 || i == 7 ? optional(metric.Minimum) : Json(nullptr)},
+				{"maximum", i < 2 || i == 7 ? optional(metric.Maximum) : Json(nullptr)}, {"penalty", optional(metric.Penalty)},
 				{"weight_fraction", metric.WeightFraction}, {"contribution", metric.Contribution}};
 		}
 		metrics["final_wait"]["unit"] = targets.FinalWaitUnits == FinalWaitUnit::Seconds ? "seconds" : "completion_percent";
+		metrics["progression_phase"]["shares_percent"] = scored->ProgressionPhaseShares;
+		metrics["progression_phase"]["unit"] = "percent_of_equal_share";
 		auto goal = runs[index].Options.Goal;
 		return {{"score", scored->Score}, {"metrics", std::move(metrics)}, {"purchase_count", scored->Purchases},
 			{"objective_type", goal == GE::SimulationGoal::TimeLimit ? "time_limit" : goal == GE::SimulationGoal::ResourceBalance ? "resource_balance" : "resource_income"},
@@ -298,8 +300,9 @@ namespace {
 			else if(strategy == "random") inputs.Strategy = GE::StrategyKind::Random;
 			else if(strategy == "opportunist") inputs.Strategy = GE::StrategyKind::Opportunist;
 			else if(strategy == "hybrid") inputs.Strategy = GE::StrategyKind::Hybrid;
+			else if(strategy == "milestone_hybrid") inputs.Strategy = GE::StrategyKind::MilestoneHybrid;
 			else if(strategy == "astar") inputs.Strategy = GE::StrategyKind::AStar;
-			else throw std::invalid_argument("Strategy must be greedy, lookahead, random, opportunist, hybrid, or astar.");
+			else throw std::invalid_argument("Strategy must be greedy, lookahead, random, opportunist, hybrid, milestone_hybrid, or astar.");
 		}
 		if(params.contains("seed")) inputs.Seed = Unsigned(params, "seed");
 		inputs.LookaheadDepth = Integer(params, "lookahead_depth", inputs.LookaheadDepth);
@@ -422,6 +425,11 @@ namespace {
 			settings.Workers = Integer(value, "workers", settings.Workers);
 			settings.MinimumIntervalSeconds = Number(value, "minimum_interval_seconds", settings.MinimumIntervalSeconds);
 			settings.MaximumIntervalSeconds = Number(value, "maximum_interval_seconds", settings.MaximumIntervalSeconds);
+			settings.MinimumThresholdMultiplier = Number(value, "minimum_threshold_multiplier", settings.MinimumThresholdMultiplier);
+			settings.MaximumThresholdMultiplier = Number(value, "maximum_threshold_multiplier", settings.MaximumThresholdMultiplier);
+			settings.ThresholdJitterPercent = Number(value, "threshold_jitter_percent", settings.ThresholdJitterPercent);
+			settings.MinimumCostThresholdMultiplier = Number(value, "minimum_cost_threshold_multiplier", settings.MinimumCostThresholdMultiplier);
+			settings.MaximumCostThresholdMultiplier = Number(value, "maximum_cost_threshold_multiplier", settings.MaximumCostThresholdMultiplier);
 			if(value.contains("optimizer")) {
 				auto optimizer = Text(value, "optimizer");
 				if(optimizer == "hill_climb") settings.OptimizerMode = GE::HillClimbMode::BestNeighbor;
@@ -430,7 +438,8 @@ namespace {
 			}
 			for(auto [key, target] : {std::pair{"vary_income", &settings.VaryIncome}, {"vary_costs", &settings.VaryCosts}, {"vary_shapes", &settings.VaryShapes},
 				{"share_income_family", &settings.ShareIncomeFamily}, {"share_cost_family", &settings.ShareCostFamily},
-				{"vary_intervals", &settings.VaryIntervals}}) {
+				{"vary_intervals", &settings.VaryIntervals}, {"vary_thresholds", &settings.VaryThresholds},
+				{"generate_cost_thresholds", &settings.GenerateCostThresholds}}) {
 				if(!value.contains(key)) continue;
 				if(!value.at(key).is_boolean()) throw std::invalid_argument(std::string("Expected boolean: ") + key);
 				*target = value.at(key).get<bool>();
@@ -464,7 +473,7 @@ namespace {
 			candidates.push_back({{"economy_id", id(saved.EconomyId)}, {"variation_id", id(saved.VariationId)}, {"scenario_id", id(saved.ScenarioId)},
 				{"source_run_id", id(saved.SourceRunId)}, {"optimized_run_id", id(saved.OptimizedRunId)},
 				{"score", candidate.Fitness.Score}, {"magnitudes", candidate.Magnitudes}, {"shapes", std::move(shapes)},
-				{"payout_intervals_seconds", std::move(intervals)}, {"save_error", error}});
+				{"payout_intervals_seconds", std::move(intervals)}, {"threshold_multipliers", candidate.ThresholdMultipliers}, {"save_error", error}});
 		}
 		return {{"stop", generated.Stop}, {"passes", generated.Passes}, {"evaluated", generated.Evaluated}, {"workers", generated.Workers},
 			{"optimizer_evaluations", generated.OptimizerEvaluations}, {"optimizer_completed_passes", generated.OptimizerCompletedPasses},

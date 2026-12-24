@@ -59,7 +59,7 @@ namespace EconomyTool::Ui {
 				for(const auto& [resource, curve] : generator.Costs) costs[resource] = SerializeCurve(curve);
 				json thresholds = json::array();
 				for(const auto& threshold : generator.Thresholds)
-					thresholds.push_back({{"index", threshold.Index}, {"incomeMultiplier", threshold.IncomeMultiplier}, {"speedMultiplier", threshold.SpeedMultiplier}});
+					thresholds.push_back({{"index", threshold.Index}, {"incomeMultiplier", threshold.IncomeMultiplier}, {"speedMultiplier", threshold.SpeedMultiplier}, {"allGenerators", threshold.AllGenerators}});
 				generators.push_back({
 					{"name", generator.Name}, {"outputResource", generator.OutputResource},
 					{"income", SerializeCurve(generator.Income)}, {"costs", std::move(costs)},
@@ -88,7 +88,7 @@ namespace EconomyTool::Ui {
 					generator.Costs.emplace(it.key(), DeserializeCurve(it.value()));
 				for(const auto& threshold : item.at("thresholds")) {
 					RequireObject(threshold, "Generator threshold");
-					generator.Thresholds.push_back({threshold.at("index").get<s32>(), threshold.at("incomeMultiplier").get<double>(), threshold.at("speedMultiplier").get<double>()});
+					generator.Thresholds.push_back({threshold.at("index").get<s32>(), threshold.at("incomeMultiplier").get<double>(), threshold.at("speedMultiplier").get<double>(), threshold.value("allGenerators", false)});
 				}
 				economy.Generators.push_back(std::move(generator));
 			}
@@ -102,6 +102,7 @@ namespace EconomyTool::Ui {
 				case GE::StrategyKind::Lookahead: return "lookahead";
 				case GE::StrategyKind::Opportunist: return "opportunist";
 				case GE::StrategyKind::Hybrid: return "hybrid";
+				case GE::StrategyKind::MilestoneHybrid: return "milestone_hybrid";
 				case GE::StrategyKind::AStar: return "astar";
 			}
 			throw std::invalid_argument("Unknown simulation strategy.");
@@ -113,6 +114,7 @@ namespace EconomyTool::Ui {
 			if(value == "lookahead") return GE::StrategyKind::Lookahead;
 			if(value == "opportunist") return GE::StrategyKind::Opportunist;
 			if(value == "hybrid") return GE::StrategyKind::Hybrid;
+			if(value == "milestone_hybrid") return GE::StrategyKind::MilestoneHybrid;
 			if(value == "astar") return GE::StrategyKind::AStar;
 			throw std::invalid_argument("Unknown simulation strategy: " + value);
 		}

@@ -129,6 +129,44 @@ namespace {
 		return BaseTime{static_cast<BaseTime::rep>(ticks)};
 	}
 
+	constexpr std::array ThresholdCounts{5, 10, 25};
+
+	void SampleThresholds(std::vector<double>& multipliers, size_t group, double minimum, double maximum,
+		const GenerationSettings& settings, std::mt19937_64& random) {
+		auto range = maximum - minimum;
+		std::uniform_real_distribution<double> jitter(-settings.ThresholdJitterPercent / 100, settings.ThresholdJitterPercent / 100);
+		for(size_t i = 0; i < ThresholdCounts.size(); ++i) {
+			auto fraction = static_cast<double>(ThresholdCounts[i] - ThresholdCounts.front()) / (ThresholdCounts.back() - ThresholdCounts.front());
+			multipliers[group * 3 + i] = std::clamp(std::lerp(minimum, maximum, fraction)
+				+ jitter(random) * range, minimum, maximum);
+		}
+		std::sort(multipliers.begin() + group * 3, multipliers.begin() + (group + 1) * 3);
+	}
+
+	void ClearGeneratedThresholds(GE::Economy& economy, bool costs) {
+		auto generated = [](auto& threshold) { return std::ranges::find(ThresholdCounts, threshold.Index) != ThresholdCounts.end(); };
+		for(auto& generator : economy.Generators) {
+			std::erase_if(generator.Thresholds, generated);
+			if(costs) for(auto& [resource, curve] : generator.Costs) std::erase_if(curve.Thresholds, generated);
+		}
+	}
+
+	void ApplyThresholds(GE::Economy& economy, const std::vector<double>& multipliers, bool costs) {
+		if(multipliers.empty()) return;
+		ClearGeneratedThresholds(economy, costs);
+		auto global = economy.Generators.size() * 3;
+		auto cost = global + 3;
+		for(size_t g = 0; g < economy.Generators.size(); ++g) {
+			auto& thresholds = economy.Generators[g].Thresholds;
+			for(size_t i = 0; i < ThresholdCounts.size(); ++i) {
+				thresholds.push_back({ThresholdCounts[i], multipliers[g * 3 + i], 1, false});
+				thresholds.push_back({ThresholdCounts[i], multipliers[global + i], 1, true});
+			}
+			if(costs) for(auto& [resource, curve] : economy.Generators[g].Costs)
+				for(auto count : ThresholdCounts) curve.Thresholds.push_back({count, multipliers[cost++]});
+		}
+	}
+
 	GE::Economy Apply(const GE::Economy& original, const std::vector<double>& magnitudes,
 		const std::vector<std::optional<GenerationShape>>& shapes, const std::vector<BaseTime>& intervals, bool income, bool costs) {
 		auto economy = original;
@@ -382,7 +420,7 @@ namespace {
 		auto score = EvaluateFitness(optimized, effective, source.Options.Goal == GE::SimulationGoal::TimeLimit ? nullptr : &source);
 		if(!score) return std::unexpected(score.error());
 		std::string scope;
-		for(auto [enabled, name] : {std::pair{settings.VaryIncome, "Income"}, {settings.VaryCosts, "Cost"}, {settings.VaryIntervals, "Interval"}})
+		for(auto [enabled, name] : {std::pair{settings.VaryIncome, "Income"}, {settings.VaryCosts, "Cost"}, {settings.VaryIntervals, "Interval"}, {settings.VaryThresholds, "Threshold"}})
 			if(enabled) { if(!scope.empty()) scope += "+"; scope += name; }
 		return GenerationCandidate{std::move(magnitudes), std::move(source), std::move(optimized), *score, std::move(shapes), std::move(intervals), std::move(scope)};
 	}
@@ -390,8 +428,20 @@ namespace {
 
 namespace EconomyTool {
 	std::expected<void, std::string> ValidateGenerationSettings(const GenerationSettings& settings) {
-		if(!settings.VaryIncome && !settings.VaryCosts && !settings.VaryIntervals)
-			return std::unexpected("Select income, costs, or payout intervals to vary.");
+		if(!settings.VaryIncome && !settings.VaryCosts && !settings.VaryIntervals && !settings.VaryThresholds)
+			return std::unexpected("Select income, costs, payout intervals, or thresholds to vary.");
+		if(settings.VaryThresholds) {
+			if(!std::isfinite(settings.MinimumThresholdMultiplier) || !std::isfinite(settings.MaximumThresholdMultiplier)
+				|| settings.MinimumThresholdMultiplier < 1 || settings.MinimumThresholdMultiplier > settings.MaximumThresholdMultiplier
+				|| !std::isfinite(settings.ThresholdJitterPercent) || settings.ThresholdJitterPercent < 0 || settings.ThresholdJitterPercent > 100)
+				return std::unexpected("Threshold multipliers must be finite and ordered, at least 1; jitter must be within [0, 100] percent.");
+			if(settings.GenerateCostThresholds && (!std::isfinite(settings.MinimumCostThresholdMultiplier)
+				|| !std::isfinite(settings.MaximumCostThresholdMultiplier) || settings.MinimumCostThresholdMultiplier < 1
+				|| settings.MinimumCostThresholdMultiplier > settings.MaximumCostThresholdMultiplier))
+				return std::unexpected("Cost threshold multipliers must be finite, ordered, and at least 1.");
+			if(settings.Strategy == GE::StrategyKind::AStar)
+				return std::unexpected("Threshold generation requires a strategy supporting cross-generator bonuses, not A*.");
+		}
 		if(settings.Starts < 1 || settings.Variations < 1 || settings.Keep < 1 || settings.Finalists < 1 || settings.OptimizerPasses < 1
 			|| settings.MaxPasses < 1 || settings.StalledPasses < 1)
 			return std::unexpected("Search counts and pass limits must be positive.");
@@ -404,7 +454,8 @@ namespace EconomyTool {
 			|| !std::isfinite(settings.OptimizerSeconds) || settings.OptimizerSeconds <= 0 || settings.OptimizerSeconds > 86400)
 			return std::unexpected("Mutation size must be positive and finite; time budgets must be in (0, 86400] seconds.");
 		if(settings.Strategy != GE::StrategyKind::Greedy && settings.Strategy != GE::StrategyKind::Random && settings.Strategy != GE::StrategyKind::Lookahead
-			&& settings.Strategy != GE::StrategyKind::Opportunist && settings.Strategy != GE::StrategyKind::Hybrid && settings.Strategy != GE::StrategyKind::AStar)
+			&& settings.Strategy != GE::StrategyKind::Opportunist && settings.Strategy != GE::StrategyKind::Hybrid
+			&& settings.Strategy != GE::StrategyKind::MilestoneHybrid && settings.Strategy != GE::StrategyKind::AStar)
 			return std::unexpected("Unknown screening strategy.");
 		if(settings.LookaheadDepth < 1 || settings.LookaheadDepth > static_cast<int>(GE::MaxLookaheadDepth))
 			return std::unexpected("Lookahead depth must be between 1 and 3.");
@@ -429,7 +480,8 @@ namespace EconomyTool {
 			return std::unexpected("Screening needs a positive purchase wait, streak, completion, or final wait weight.");
 		auto prepared = Ui::PrepareSimulation(scenario.Economy, scenario.Inputs);
 		if(!prepared) return std::unexpected(prepared.error());
-		if(settings.Strategy == GE::StrategyKind::Opportunist || settings.Strategy == GE::StrategyKind::Hybrid || settings.Strategy == GE::StrategyKind::AStar)
+		if(settings.Strategy == GE::StrategyKind::Opportunist || settings.Strategy == GE::StrategyKind::Hybrid
+			|| settings.Strategy == GE::StrategyKind::MilestoneHybrid || settings.Strategy == GE::StrategyKind::AStar)
 			if(auto valid = GE::ValidateOpportunist(scenario.Economy, prepared->second); !valid) return std::unexpected(valid.error());
 		size_t dimensions = 0;
 		std::vector<size_t> sharedIncome, sharedCosts;
@@ -447,7 +499,7 @@ namespace EconomyTool {
 		std::vector<std::span<const size_t>> shapeGroups(settings.VaryShapes ? dimensions : 0);
 		for(auto index : sharedIncome) shapeGroups[index] = sharedIncome;
 		for(auto index : sharedCosts) shapeGroups[index] = sharedCosts;
-		if(dimensions == 0 && (!settings.VaryIntervals || scenario.Economy.Generators.empty()))
+		if(dimensions == 0 && ((!settings.VaryIntervals && !settings.VaryThresholds) || scenario.Economy.Generators.empty()))
 			return std::unexpected("The selected economy has no curves or payout intervals to vary.");
 		if(settings.VaryIntervals)
 			for(auto& generator : scenario.Economy.Generators)
@@ -490,7 +542,7 @@ namespace EconomyTool {
 			bool Evaluated{false};
 		};
 		auto screen = [&](const std::vector<double>& magnitudes, const std::vector<std::optional<GenerationShape>>& shapes,
-			const std::vector<BaseTime>& intervals, bool baseline = false) {
+			const std::vector<BaseTime>& intervals, const std::vector<double>& thresholds, bool baseline = false) {
 			Screening result;
 			if(deadline.Token().stop_requested()) return result;
 			result.Evaluated = true;
@@ -501,9 +553,12 @@ namespace EconomyTool {
 				}
 				auto economy = Apply(scenario.Economy, magnitudes, shapes, intervals, settings.VaryIncome, settings.VaryCosts);
 				if(!baseline) {
+					if(settings.VaryThresholds) ClearGeneratedThresholds(economy, settings.GenerateCostThresholds);
 					result.Error = tierOrder.Rejection(economy);
 					if(!result.Error.empty()) return result;
 				}
+				// Check the underlying tiers before adding bonuses that intentionally allow overtaking.
+				ApplyThresholds(economy, thresholds, settings.GenerateCostThresholds);
 				auto run = Ui::RunSimulation(economy, inputs, deadline.Token());
 				if(!run) { if(!deadline.Token().stop_requested()) result.Error = run.error(); return result; }
 				if(deadline.Token().stop_requested()) return result;
@@ -524,7 +579,7 @@ namespace EconomyTool {
 		if(settings.VaryIntervals)
 			for(auto& generator : scenario.Economy.Generators) originalIntervals.push_back(generator.TimePerIncome);
 		std::vector<GenerationCandidate> parents;
-		auto baseline = screen(original, originalShapes, originalIntervals, true);
+		auto baseline = screen(original, originalShapes, originalIntervals, {}, true);
 		record(baseline);
 		if(baseline.Run) {
 			auto finalized = Finalize(std::move(*baseline.Run), original, originalShapes, originalIntervals, targets, settings, output.Workers, deadline.Token());
@@ -535,17 +590,30 @@ namespace EconomyTool {
 		auto step = std::log1p(settings.MutationPercent / 100);
 		std::uniform_real_distribution<double> change(-step, step);
 		std::uniform_int_distribution<size_t> dimension(0, std::max(size_t{1}, dimensions) - 1);
+		std::vector<std::pair<double, double>> thresholdRanges;
+		if(settings.VaryThresholds) {
+			thresholdRanges.resize(scenario.Economy.Generators.size(), {settings.MinimumThresholdMultiplier, settings.MaximumThresholdMultiplier});
+			thresholdRanges.emplace_back(2, 2);
+			if(settings.GenerateCostThresholds) for(auto& generator : scenario.Economy.Generators)
+				for(size_t i = 0; i < generator.Costs.size(); ++i)
+					thresholdRanges.emplace_back(settings.MinimumCostThresholdMultiplier, settings.MaximumCostThresholdMultiplier);
+		}
+		auto sampleThresholds = [&](std::vector<double>& thresholds, size_t group) {
+			auto [minimum, maximum] = thresholdRanges[group];
+			SampleThresholds(thresholds, group, minimum, maximum, settings, random);
+		};
 		struct Proposal {
 			std::vector<double> Magnitudes;
 			std::vector<std::optional<GenerationShape>> Shapes;
 			std::vector<BaseTime> PayoutIntervals;
+			std::vector<double> ThresholdMultipliers;
 			Screening Screened;
 		};
 		size_t stalled = 0;
 		for(int pass = 0; pass < settings.MaxPasses && !deadline.Token().stop_requested(); ++pass) {
 			std::vector<Proposal> finalists, batch;
 			auto evaluate = [&] {
-				RunBatch(batch.size(), output.Workers, [&](size_t i) { batch[i].Screened = screen(batch[i].Magnitudes, batch[i].Shapes, batch[i].PayoutIntervals); });
+				RunBatch(batch.size(), output.Workers, [&](size_t i) { batch[i].Screened = screen(batch[i].Magnitudes, batch[i].Shapes, batch[i].PayoutIntervals, batch[i].ThresholdMultipliers); });
 				for(auto& proposal : batch) {
 					record(proposal.Screened);
 					if(proposal.Screened.Run) {
@@ -568,6 +636,8 @@ namespace EconomyTool {
 					auto magnitudes = start < parents.size() ? parents[start].Magnitudes : original;
 					auto shapes = start < parents.size() ? parents[start].Shapes : originalShapes;
 					auto intervals = start < parents.size() ? parents[start].PayoutIntervals : originalIntervals;
+					auto thresholds = start < parents.size() ? parents[start].ThresholdMultipliers :
+						std::vector<double>(thresholdRanges.size() * 3);
 					if(start >= parents.size()) {
 						for(auto& magnitude : magnitudes) magnitude *= std::exp(change(random) * 3);
 						ResampleSharedShapes(shapes, sharedIncome, random);
@@ -575,6 +645,10 @@ namespace EconomyTool {
 						for(size_t i = 0; i < shapes.size(); ++i)
 							if(shapeGroups[i].empty()) MutateShape(shapes, i, {}, random, change(random));
 						for(auto& interval : intervals) interval = MutateInterval(interval, change(random) * 3, settings);
+						for(size_t group = 0; group < thresholds.size() / 3; ++group) sampleThresholds(thresholds, group);
+					} else if(settings.VaryThresholds && ((dimensions == 0 && !settings.VaryIntervals) || std::bernoulli_distribution(0.5)(random))) {
+						auto group = std::uniform_int_distribution<size_t>(0, thresholds.size() / 3 - 1)(random);
+						sampleThresholds(thresholds, group);
 					} else if(settings.VaryIntervals && (dimensions == 0 || std::bernoulli_distribution(0.5)(random))) {
 						auto index = std::uniform_int_distribution<size_t>(0, intervals.size() - 1)(random);
 						intervals[index] = MutateInterval(intervals[index], change(random), settings);
@@ -585,7 +659,7 @@ namespace EconomyTool {
 					if(std::any_of(magnitudes.begin(), magnitudes.end(), [](double value) { return !std::isfinite(value) || value <= 0; })) {
 						reject("Curve magnitude overflow or underflow."); continue;
 					}
-					batch.push_back({std::move(magnitudes), std::move(shapes), std::move(intervals), {}});
+					batch.push_back({std::move(magnitudes), std::move(shapes), std::move(intervals), std::move(thresholds), {}});
 					if(batch.size() == output.Workers) evaluate();
 				}
 			}
@@ -598,6 +672,7 @@ namespace EconomyTool {
 				auto& proposal = finalists[i];
 				results[i] = Finalize(std::move(*proposal.Screened.Run), std::move(proposal.Magnitudes), std::move(proposal.Shapes),
 					std::move(proposal.PayoutIntervals), targets, settings, optimizerWorkers, deadline.Token());
+				if(*results[i]) (**results[i]).ThresholdMultipliers = std::move(proposal.ThresholdMultipliers);
 			});
 			bool improved = false;
 			for(size_t i = 0; i < finalists.size(); ++i) {

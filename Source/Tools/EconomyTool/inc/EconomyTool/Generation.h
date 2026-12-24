@@ -22,6 +22,11 @@ namespace EconomyTool {
 		bool VaryShapes{false}, VaryIntervals{false};
 		bool ShareIncomeFamily{true}, ShareCostFamily{true};
 		double MinimumIntervalSeconds{0.1}, MaximumIntervalSeconds{10};
+		bool VaryThresholds{false};
+		double MinimumThresholdMultiplier{2}, MaximumThresholdMultiplier{5};
+		double ThresholdJitterPercent{15};
+		bool GenerateCostThresholds{true};
+		double MinimumCostThresholdMultiplier{2}, MaximumCostThresholdMultiplier{5};
 		bool operator==(const GenerationSettings&) const = default;
 	};
 
@@ -39,6 +44,7 @@ namespace EconomyTool {
 		std::vector<std::optional<GenerationShape>> Shapes;
 		std::vector<BaseTime> PayoutIntervals;
 		std::string Scope;
+		std::vector<double> ThresholdMultipliers;
 	};
 
 	struct GenerationResult {

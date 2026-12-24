@@ -44,6 +44,81 @@ namespace {
 	}
 }
 
+TEST(GenerationTest, GeneratesIncreasingIndividualAndGlobalThresholdsAndRoundTripsTheirEffects) {
+	auto scenario = Example();
+	auto original = Text(scenario.Economy);
+	auto settings = Settings();
+	settings.VaryThresholds = true;
+	settings.VaryIncome = settings.VaryCosts = false;
+	settings.MaxPasses = 2;
+	settings.ThresholdJitterPercent = 0;
+	auto result = GenerateEconomies(scenario, Targets(), settings);
+	ASSERT_TRUE(result) << result.error();
+	ASSERT_FALSE(result->Candidates.empty());
+	auto& candidate = result->Candidates.front();
+	EXPECT_TRUE(candidate.Magnitudes.empty());
+	ASSERT_EQ(candidate.ThresholdMultipliers.size(), 15u);
+	for(size_t i = 0; i < 15; i += 3) {
+		EXPECT_DOUBLE_EQ(candidate.ThresholdMultipliers[i], 2);
+		EXPECT_DOUBLE_EQ(candidate.ThresholdMultipliers[i + 1], i == 6 ? 2 : 2.75);
+		EXPECT_DOUBLE_EQ(candidate.ThresholdMultipliers[i + 2], i == 6 ? 2 : 5);
+	}
+	auto text = Text(candidate.Source.Economy);
+	std::istringstream stream(text);
+	auto loaded = GE::DeserializeGenerators(stream);
+	EXPECT_EQ(Text(loaded), text);
+	auto& gen = loaded.Generators[0];
+	EXPECT_EQ(gen.Income.GetExpression(), scenario.Economy.Generators[0].Income.GetExpression());
+	ASSERT_EQ(gen.Thresholds.size(), 6u);
+	Math::VarMap vars{{"x", 5}, {"Students_Count", 5}, {"Classes_Count", 4}};
+	EXPECT_DOUBLE_EQ(gen.GetIncomePerPayout(vars), 25 * 2);
+	vars["Classes_Count"] = 5;
+	EXPECT_DOUBLE_EQ(gen.GetIncomePerPayout(vars), 25 * 2 * 2);
+	vars = {{"x", 25}, {"Students_Count", 25}, {"Classes_Count", 25}};
+	EXPECT_DOUBLE_EQ(gen.GetIncomePerPayout(vars), 625.0 * 2 * 2.75 * 5 * 2 * 2 * 2);
+	auto& costs = gen.Costs.at("clicks");
+	EXPECT_EQ(costs.GetExpression(), scenario.Economy.Generators[0].Costs.at("clicks").GetExpression());
+	ASSERT_EQ(costs.Thresholds.size(), 4u);
+	EXPECT_EQ(costs.Thresholds[0].Index, 3);
+	for(auto [owned, multiplier] : {std::pair{4, 1.0}, {5, 2.0}, {10, 5.5}, {25, 27.5}})
+		EXPECT_DOUBLE_EQ(costs.Evaluate({{"x", owned}}),
+			scenario.Economy.Generators[0].Costs.at("clicks").Evaluate({{"x", owned}}) * multiplier);
+	EXPECT_EQ(Text(scenario.Economy), original);
+	auto regenerated = GenerateEconomies({.Name = "Regenerated", .Economy = loaded, .Inputs = scenario.Inputs}, Targets(), settings);
+	ASSERT_TRUE(regenerated) << regenerated.error();
+	ASSERT_FALSE(regenerated->Candidates.empty());
+	EXPECT_EQ(regenerated->Candidates.front().ThresholdMultipliers, candidate.ThresholdMultipliers);
+	settings.ThresholdJitterPercent = 15;
+	auto jittered = GenerateEconomies(scenario, Targets(), settings);
+	ASSERT_TRUE(jittered) << jittered.error();
+	for(auto& item : jittered->Candidates) for(size_t i = 0; i < item.ThresholdMultipliers.size(); i += 3) {
+		EXPECT_GE(item.ThresholdMultipliers[i], 2);
+		EXPECT_LE(item.ThresholdMultipliers[i], item.ThresholdMultipliers[i + 1]);
+		EXPECT_LE(item.ThresholdMultipliers[i + 1], item.ThresholdMultipliers[i + 2]);
+		EXPECT_LE(item.ThresholdMultipliers[i + 2], 5);
+		if(i == 6) EXPECT_DOUBLE_EQ(item.ThresholdMultipliers[i + 2], 2);
+	}
+	ASSERT_FALSE(jittered->Candidates.empty());
+	auto& sampled = jittered->Candidates.front().ThresholdMultipliers;
+	EXPECT_NE(std::vector<double>(sampled.begin(), sampled.begin() + 3),
+		std::vector<double>(sampled.begin() + 9, sampled.begin() + 12));
+	settings.GenerateCostThresholds = false;
+	auto incomeOnly = GenerateEconomies(scenario, Targets(), settings);
+	ASSERT_TRUE(incomeOnly);
+	ASSERT_FALSE(incomeOnly->Candidates.empty());
+	EXPECT_EQ(incomeOnly->Candidates.front().ThresholdMultipliers.size(), 9u);
+	EXPECT_EQ(incomeOnly->Candidates.front().Source.Economy.Generators[0].Costs.at("clicks").Thresholds.size(), 1u);
+	settings.GenerateCostThresholds = true;
+	settings.MinimumCostThresholdMultiplier = 6;
+	EXPECT_FALSE(ValidateGenerationSettings(settings));
+	settings.MinimumCostThresholdMultiplier = 2;
+	settings.Strategy = GE::StrategyKind::AStar;
+	EXPECT_FALSE(ValidateGenerationSettings(settings));
+	settings.Strategy = GE::StrategyKind::Greedy;
+	settings.MinimumThresholdMultiplier = 51;
+	EXPECT_FALSE(ValidateGenerationSettings(settings));
+}
+
 TEST(GenerationTest, PreservesShapesResourcesThresholdsAndOriginalAndRanksRescoredCandidates) {
 	auto scenario = Example();
 	auto original = Text(scenario.Economy);

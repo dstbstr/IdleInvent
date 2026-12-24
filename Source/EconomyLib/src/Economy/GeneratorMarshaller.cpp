@@ -10,7 +10,7 @@
 namespace {
 	using namespace GE;
 	void SerializeThreshold(const Threshold& threshold, std::ostream& os) {
-		os << std::format("t:{} {} {}\n",
+		os << std::format("{}:{} {} {}\n", threshold.AllGenerators ? "a" : "t",
 			threshold.Index,
 			threshold.IncomeMultiplier,
 			threshold.SpeedMultiplier);
@@ -41,6 +41,7 @@ namespace {
 
 	Threshold ParseThreshold(const std::string& line) {
 		Threshold threshold{};
+		threshold.AllGenerators = line.starts_with("a:");
 		std::istringstream iss(line.substr(2));
 		if(!(iss >> threshold.Index 
 			>> threshold.IncomeMultiplier 
@@ -137,7 +138,7 @@ namespace GE {
 				result = ParseEconomyHeader(line);
 			} else if(line.starts_with("g:")) {
 				result.Generators.push_back(ParseGenerator(line));
-			} else if(line.starts_with("t:")) {
+			} else if(line.starts_with("t:") || line.starts_with("a:")) {
 				if (result.Generators.empty()) throw std::invalid_argument("Threshold found before any generator");
 				result.Generators.back().Thresholds.push_back(ParseThreshold(line));
 			} else if(line.starts_with("c:")) {

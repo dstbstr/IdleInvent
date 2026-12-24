@@ -185,7 +185,7 @@ namespace EconomyEditor {
 		if(thresholdIndex >= thresholds.size()) return std::unexpected("Threshold index is out of range.");
 		if(auto valid = CheckThreshold(threshold); !valid) return valid;
 		auto& old = thresholds[thresholdIndex];
-		if(old.Index != threshold.Index || old.IncomeMultiplier != threshold.IncomeMultiplier || old.SpeedMultiplier != threshold.SpeedMultiplier) { old = threshold; m_Dirty = true; }
+		if(old.Index != threshold.Index || old.IncomeMultiplier != threshold.IncomeMultiplier || old.SpeedMultiplier != threshold.SpeedMultiplier || old.AllGenerators != threshold.AllGenerators) { old = threshold; m_Dirty = true; }
 		return {};
 	}
 	Result Editor::RemoveThreshold(size_t index, size_t thresholdIndex) {
