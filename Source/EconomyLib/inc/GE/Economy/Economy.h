@@ -24,6 +24,7 @@ namespace GE {
 		std::string Income{"1 + x"};
 		std::string CostResource;
 		std::string Cost{"10 * 1.15 ^ x"};
+		std::vector<CurveThreshold> IncomeThresholds, CostThresholds;
 		bool operator==(const ClickRule&) const = default;
 	};
 

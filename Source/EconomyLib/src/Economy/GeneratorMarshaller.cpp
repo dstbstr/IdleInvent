@@ -129,6 +129,9 @@ namespace GE {
 			auto& click = *economy.Click;
 			os << "k:" << std::quoted(click.OutputResource) << ' ' << std::quoted(click.Income) << ' '
 				<< std::quoted(click.CostResource) << ' ' << std::quoted(click.Cost) << '\n';
+			for(auto [kind, thresholds] : {std::pair{"income", &click.IncomeThresholds}, {"cost", &click.CostThresholds}})
+				for(auto& threshold : *thresholds)
+					os << "q:" << kind << ' ' << threshold.Index << ' ' << std::format("{}", threshold.Multiplier) << '\n';
 		}
 		for(const auto& generator : economy.Generators) {
 			SerializeGenerator(generator, os);
@@ -166,6 +169,15 @@ namespace GE {
 					|| !(iss >> std::ws).eof())
 					throw std::invalid_argument("Invalid click rule: " + line);
 				result.Click = std::move(rule);
+			} else if(line.starts_with("q:")) {
+				std::istringstream iss(line.substr(2));
+				std::string kind;
+				CurveThreshold threshold;
+				if(!result.Click || !(iss >> kind >> threshold.Index >> threshold.Multiplier) || threshold.Index < 0
+					|| !std::isfinite(threshold.Multiplier) || threshold.Multiplier <= 0 || !(iss >> std::ws).eof()
+					|| (kind != "income" && kind != "cost"))
+					throw std::invalid_argument("Invalid click threshold: " + line);
+				(kind == "income" ? result.Click->IncomeThresholds : result.Click->CostThresholds).push_back(threshold);
 			} else if(line.starts_with("g:")) {
 				result.Generators.push_back(ParseGenerator(line));
 			} else if(line.starts_with("t:") || line.starts_with("a:")) {

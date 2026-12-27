@@ -20,8 +20,16 @@ namespace GE {
 		if(click.OutputResource.empty() || click.CostResource.empty()) return std::unexpected("Click output and cost resources are required.");
 		try {
 			Math::VarMap vars{{"x", static_cast<double>(upgrades)}};
-			auto income = Curve{click.Income}.Evaluate(vars) * economy.PrestigeMultiplier(prestigeLevel);
-			auto cost = Curve{click.Cost}.Evaluate(vars);
+			auto evaluate = [&](const std::string& expression, const std::vector<CurveThreshold>& thresholds) {
+				Curve curve{expression};
+				for(auto& threshold : thresholds)
+					if(threshold.Index < 0 || !std::isfinite(threshold.Multiplier) || threshold.Multiplier <= 0)
+						throw std::invalid_argument("Click thresholds require nonnegative counts and positive finite multipliers.");
+				curve.Thresholds = thresholds;
+				return curve.Evaluate(vars);
+			};
+			auto income = evaluate(click.Income, click.IncomeThresholds) * economy.PrestigeMultiplier(prestigeLevel);
+			auto cost = evaluate(click.Cost, click.CostThresholds);
 			if(!std::isfinite(income) || income <= 0 || !std::isfinite(cost) || cost < 0)
 				return std::unexpected("Click income must be positive and upgrade cost must be nonnegative and finite.");
 			return ClickValues{income, cost};

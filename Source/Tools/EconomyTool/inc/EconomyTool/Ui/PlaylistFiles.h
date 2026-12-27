@@ -26,6 +26,7 @@ namespace EconomyTool::Ui {
 		explicit PlaylistFiles(std::filesystem::path root) : m_Root(std::move(root)) {}
 		std::vector<PlaylistItem> Load() const;
 		void Add(const std::vector<PlaylistTarget>& targets) const;
+		void AddMissing(const std::vector<PlaylistTarget>& targets) const;
 		void Remove(size_t itemId) const;
 		void Shuffle(std::uint64_t seed) const;
 		Scenario Resolve(const PlaylistTarget& target) const;

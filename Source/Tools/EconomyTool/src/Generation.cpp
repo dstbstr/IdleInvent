@@ -186,7 +186,7 @@ namespace {
 	}
 
 	GE::Economy Apply(const GE::Economy& original, const std::vector<double>& magnitudes,
-		const std::vector<std::optional<GenerationShape>>& shapes, const std::vector<BaseTime>& intervals, bool income, bool costs) {
+		const std::vector<std::optional<GenerationShape>>& shapes, const std::vector<BaseTime>& intervals, const GenerationSettings& settings) {
 		auto economy = original;
 		size_t index = 0;
 		auto apply = [&](GE::Curve& curve, bool isIncome) {
@@ -195,9 +195,21 @@ namespace {
 		};
 		for(size_t i = 0; i < economy.Generators.size(); ++i) {
 			auto& generator = economy.Generators[i];
-			if(income) apply(generator.Income, true);
-			if(costs) for(auto& [resource, curve] : generator.Costs) apply(curve, false);
+			if(settings.VaryIncome) apply(generator.Income, true);
+			if(settings.VaryCosts) for(auto& [resource, curve] : generator.Costs) apply(curve, false);
 			if(!intervals.empty()) generator.TimePerIncome = intervals[i];
+		}
+		if(economy.Click) {
+			if(settings.VaryClickIncome) {
+				GE::Curve curve(economy.Click->Income);
+				Scale(curve, magnitudes[index++]);
+				economy.Click->Income = curve.GetExpression();
+			}
+			if(settings.VaryClickCosts) {
+				GE::Curve curve(economy.Click->Cost);
+				Scale(curve, magnitudes[index++]);
+				economy.Click->Cost = curve.GetExpression();
+			}
 		}
 		return economy;
 	}
@@ -412,13 +424,24 @@ namespace {
 	std::expected<GenerationCandidate, std::string> Finalize(Ui::SimulationRun source, std::vector<double> magnitudes,
 		std::vector<std::optional<GenerationShape>> shapes, std::vector<BaseTime> intervals,
 		const FitnessTargets& targets, const GenerationSettings& settings, size_t workers, std::stop_token token) {
+		if(settings.IntelligentFinalists) {
+			auto inputs = source.Inputs;
+			inputs.Strategy = source.Economy.Prestige ? GE::StrategyKind::PrestigeCycles : GE::StrategyKind::MilestoneHybrid;
+			auto benchmark = Ui::RunSimulation(source.Economy, inputs, token);
+			if(!benchmark) return std::unexpected(benchmark.error());
+			if(token.stop_requested())
+				return std::unexpected("Intelligent finalist benchmark stopped at the overall search limit.");
+			if(inputs.Goal != GE::SimulationGoal::TimeLimit && benchmark->Result.Stop != GE::SimulationStop::ObjectiveReached)
+				return std::unexpected("Intelligent finalist benchmark did not reach the objective.");
+			source = std::move(*benchmark);
+		}
+		Deadline deadline(settings.OptimizerSeconds, token);
 		auto prepared = Ui::PrepareSimulation(source.Economy, source.Inputs);
 		if(!prepared) return std::unexpected(prepared.error());
 		auto optimized = source;
 		optimized.HillClimb = Ui::HillClimbStats{.Execution = {.Workers = workers, .Mode = settings.OptimizerMode, .MaxPasses = static_cast<size_t>(settings.OptimizerPasses),
 			.MaxRestarts = static_cast<size_t>(settings.OptimizerRestarts), .Seed = settings.Seed},
 			.SourceActions = source.Result.Actions, .SourceElapsed = source.Result.Elapsed};
-		Deadline deadline(settings.OptimizerSeconds, token);
 		auto started = Clock::now();
 		std::vector<size_t> sequence;
 		for(auto& action : source.Result.Actions) sequence.push_back(action.GeneratorIndex);
@@ -439,7 +462,7 @@ namespace {
 		if(!score) return std::unexpected(score.error());
 		std::string scope;
 		for(auto [enabled, name] : {std::pair{settings.VaryIncome, "Income"}, {settings.VaryCosts, "Cost"}, {settings.VaryIntervals, "Interval"},
-			{settings.VaryThresholds, "Threshold"}, {settings.VariesPrestige(), "Prestige"}})
+			{settings.VaryThresholds, "Threshold"}, {settings.VariesPrestige(), "Prestige"}, {settings.VaryClickIncome || settings.VaryClickCosts, "Click"}})
 			if(enabled) { if(!scope.empty()) scope += "+"; scope += name; }
 		return GenerationCandidate{std::move(magnitudes), std::move(source), std::move(optimized), *score, std::move(shapes), std::move(intervals), std::move(scope)};
 	}
@@ -447,8 +470,11 @@ namespace {
 
 namespace EconomyTool {
 	std::expected<void, std::string> ValidateGenerationSettings(const GenerationSettings& settings) {
-		if(!settings.VaryIncome && !settings.VaryCosts && !settings.VaryIntervals && !settings.VaryThresholds && !settings.VariesPrestige())
+		if(!settings.VaryIncome && !settings.VaryCosts && !settings.VaryIntervals && !settings.VaryThresholds && !settings.VariesPrestige()
+			&& !settings.VaryClickIncome && !settings.VaryClickCosts)
 			return std::unexpected("Select income, costs, payout intervals, thresholds, or prestige to vary.");
+		if(settings.TargetMatch && (!std::isfinite(*settings.TargetMatch) || *settings.TargetMatch <= 0 || *settings.TargetMatch > 1))
+			return std::unexpected("Target match must be within (0, 1].");
 		auto validRange = [](double low, double high) { return low > 0 && low <= high && std::isfinite(high); };
 		if(settings.VaryPrestigeRequirement && (!validRange(settings.MinimumFirstPrestige, settings.MaximumFirstPrestige)
 			|| !validRange(settings.MinimumPrestigeGrowth, settings.MaximumPrestigeGrowth) || settings.MinimumPrestigeGrowth <= 1))
@@ -475,9 +501,9 @@ namespace EconomyTool {
 		if(settings.OptimizerMode != GE::HillClimbMode::BestNeighbor && settings.OptimizerMode != GE::HillClimbMode::ForwardPass)
 			return std::unexpected("Unknown purchase optimizer mode.");
 		if(!std::isfinite(settings.MutationPercent) || settings.MutationPercent <= 0
-			|| !std::isfinite(settings.SearchSeconds) || settings.SearchSeconds <= 0 || settings.SearchSeconds > 86400
+			|| !std::isfinite(settings.SearchSeconds) || settings.SearchSeconds <= 0 || settings.SearchSeconds > std::numeric_limits<int>::max()
 			|| !std::isfinite(settings.OptimizerSeconds) || settings.OptimizerSeconds <= 0 || settings.OptimizerSeconds > 86400)
-			return std::unexpected("Mutation size must be positive and finite; time budgets must be in (0, 86400] seconds.");
+			return std::unexpected("Mutation size must be positive and finite; search time must be in (0, INT_MAX] seconds and optimizer time in (0, 86400].");
 		if(settings.Strategy != GE::StrategyKind::Greedy && settings.Strategy != GE::StrategyKind::Random && settings.Strategy != GE::StrategyKind::Lookahead
 			&& settings.Strategy != GE::StrategyKind::Opportunist && settings.Strategy != GE::StrategyKind::Hybrid
 			&& settings.Strategy != GE::StrategyKind::MilestoneHybrid && settings.Strategy != GE::StrategyKind::AStar
@@ -508,6 +534,8 @@ namespace EconomyTool {
 		if(!prepared) return std::unexpected(prepared.error());
 		if(settings.VariesPrestige() && !scenario.Economy.Prestige)
 			return std::unexpected("Prestige variation requires an economy with discrete prestige.");
+		if((settings.VaryClickIncome || settings.VaryClickCosts) && !scenario.Economy.Click)
+			return std::unexpected("Click variation requires enabled clicking.");
 		if(settings.Strategy == GE::StrategyKind::AStar && scenario.Economy.Prestige)
 			return std::unexpected("A* does not support prestige; use Milestone Hybrid.");
 		if(settings.Strategy == GE::StrategyKind::PrestigeCycles) {
@@ -534,6 +562,8 @@ namespace EconomyTool {
 				dimensions += generator.Costs.size();
 			}
 		}
+		if(settings.VaryClickIncome) ++dimensions;
+		if(settings.VaryClickCosts) ++dimensions;
 		std::vector<std::span<const size_t>> shapeGroups(settings.VaryShapes ? dimensions : 0);
 		for(auto index : sharedIncome) shapeGroups[index] = sharedIncome;
 		for(auto index : sharedCosts) shapeGroups[index] = sharedCosts;
@@ -572,7 +602,7 @@ namespace EconomyTool {
 		};
 		auto report = [&] {
 			if(progress) progress({output.Passes, output.Evaluated, output.Rejected, output.Candidates.size(),
-				output.Candidates.empty() ? std::nullopt : std::optional{output.Candidates.front().Fitness.Score}});
+				output.Candidates.empty() ? std::nullopt : std::optional{output.Candidates.front().Fitness.Score}, output.LastRejection});
 		};
 		struct Screening {
 			std::optional<Ui::SimulationRun> Run;
@@ -590,7 +620,7 @@ namespace EconomyTool {
 					result.Error = familyOrder.Rejection(shapes);
 					if(!result.Error.empty()) return result;
 				}
-				auto economy = Apply(scenario.Economy, magnitudes, shapes, intervals, settings.VaryIncome, settings.VaryCosts);
+				auto economy = Apply(scenario.Economy, magnitudes, shapes, intervals, settings);
 				economy.Prestige = prestige;
 				if(!baseline) {
 					if(settings.VaryThresholds) ClearGeneratedThresholds(economy, settings.GenerateCostThresholds);
@@ -687,7 +717,8 @@ namespace EconomyTool {
 						for(auto& magnitude : magnitudes) magnitude *= std::exp(change(random) * 3);
 						ResampleSharedShapes(shapes, sharedIncome, random);
 						ResampleSharedShapes(shapes, sharedCosts, random);
-						for(size_t i = 0; i < shapes.size(); ++i)
+						for(size_t i = 0; i < shapes.size() - static_cast<size_t>(settings.VaryShapes && settings.VaryClickIncome)
+							- static_cast<size_t>(settings.VaryShapes && settings.VaryClickCosts); ++i)
 							if(shapeGroups[i].empty()) MutateShape(shapes, i, {}, random, change(random));
 						for(auto& interval : intervals) interval = MutateInterval(interval, change(random) * 3, settings);
 						for(size_t group = 0; group < thresholds.size() / 3; ++group) sampleThresholds(thresholds, group);
@@ -702,7 +733,9 @@ namespace EconomyTool {
 						intervals[index] = MutateInterval(intervals[index], change(random), settings);
 					} else if(settings.VaryShapes && std::bernoulli_distribution(0.5)(random)) {
 						auto index = dimension(random);
-						MutateShape(shapes, index, shapeGroups[index], random, change(random));
+						if(index < dimensions - static_cast<size_t>(settings.VaryClickIncome) - static_cast<size_t>(settings.VaryClickCosts))
+							MutateShape(shapes, index, shapeGroups[index], random, change(random));
+						else magnitudes[index] *= std::exp(change(random));
 					} else magnitudes[dimension(random)] *= std::exp(change(random));
 					if(std::any_of(magnitudes.begin(), magnitudes.end(), [](double value) { return !std::isfinite(value) || value <= 0; })) {
 						reject("Curve magnitude overflow or underflow."); continue;
@@ -734,6 +767,8 @@ namespace EconomyTool {
 			++output.Passes;
 			stalled = improved ? 0 : stalled + 1;
 			report();
+			if(settings.TargetMatch && output.Candidates.size() >= static_cast<size_t>(settings.Keep)
+				&& output.Candidates.back().Fitness.Score >= *settings.TargetMatch) { output.Stop = "Target match"; break; }
 			if(stalled >= static_cast<size_t>(settings.StalledPasses)) { output.Stop = "No improvement"; break; }
 		}
 		if(token.stop_requested()) output.Stop = "Cancelled";

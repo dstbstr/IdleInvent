@@ -50,6 +50,7 @@ namespace EconomyTool {
 		for(auto [name, strategy] : Strategies)
 			if(settings.Strategy == strategy) result["strategy"] = name;
 		result["optimizer"] = settings.OptimizerMode == GE::HillClimbMode::ForwardPass ? "forward_pass" : "hill_climb";
+		result["intelligent_finalists"] = settings.IntelligentFinalists;
 		return result;
 	}
 
@@ -59,6 +60,10 @@ namespace EconomyTool {
 		for(auto& [key, value] : values.items())
 			if(!known.contains(key)) throw std::invalid_argument("Unknown search preset setting: " + key);
 		auto updated = settings;
+		if(values.contains("intelligent_finalists")) {
+			if(!values.at("intelligent_finalists").is_boolean()) throw std::invalid_argument("Expected boolean intelligent_finalists.");
+			updated.IntelligentFinalists = values.at("intelligent_finalists").get<bool>();
+		}
 		for(auto [key, field] : Counts) {
 			if(!values.contains(key)) continue;
 			auto& value = values.at(key);

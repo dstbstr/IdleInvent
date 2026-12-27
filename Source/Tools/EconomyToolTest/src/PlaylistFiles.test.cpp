@@ -127,6 +127,24 @@ TEST_F(PlaylistFilesTest, InvalidTargetsAndFailedWritesLeaveTheQueueUnchanged) {
 	EXPECT_EQ(contents, "malformed");
 }
 
+TEST_F(PlaylistFilesTest, AddingMissingCandidatesPreservesStartedGamesAndIsRepeatableAndAtomic) {
+	PlaylistFiles files(Root);
+	files.Add({{1, {}, 1}});
+	auto started = files.Begin();
+	std::vector<PlaylistTarget> candidates{{1, 2, 1}, {1, {}, 1}, {1, 2, 1}};
+	files.AddMissing(candidates);
+	auto queued = files.Load();
+	ASSERT_EQ(queued.size(), 2u);
+	EXPECT_EQ(queued.front(), started);
+	EXPECT_EQ(queued.back().Target, candidates.front());
+	files.AddMissing(candidates);
+	EXPECT_EQ(files.Load(), queued);
+	files.AddMissing({});
+	EXPECT_EQ(files.Load(), queued);
+	EXPECT_THROW(files.AddMissing({{1, {}, 999}, {1, 2, 999}}), std::invalid_argument);
+	EXPECT_EQ(files.Load(), queued);
+}
+
 TEST_F(PlaylistFilesTest, MergesLegacyQueuesAndPreservesStartedEntryFeedbackLinks) {
 	using Json = nlohmann::json;
 	auto entry = [](size_t id, bool started) {

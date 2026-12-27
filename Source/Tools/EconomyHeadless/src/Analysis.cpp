@@ -444,6 +444,8 @@ namespace {
 			settings.OptimizerPasses = Integer(value, "optimizer_passes", settings.OptimizerPasses);
 			settings.OptimizerRestarts = Integer(value, "optimizer_restarts", settings.OptimizerRestarts);
 			settings.SearchSeconds = Number(value, "search_seconds", settings.SearchSeconds);
+			if(value.contains("target_match") && !value.at("target_match").is_null())
+				settings.TargetMatch = Number(value, "target_match", 0.85);
 			settings.OptimizerSeconds = Number(value, "optimizer_seconds", settings.OptimizerSeconds);
 			settings.Workers = Integer(value, "workers", settings.Workers);
 			settings.MinimumIntervalSeconds = Number(value, "minimum_interval_seconds", settings.MinimumIntervalSeconds);
@@ -469,6 +471,8 @@ namespace {
 				{"share_income_family", &settings.ShareIncomeFamily}, {"share_cost_family", &settings.ShareCostFamily},
 				{"vary_intervals", &settings.VaryIntervals}, {"vary_thresholds", &settings.VaryThresholds},
 				{"vary_prestige_requirement", &settings.VaryPrestigeRequirement}, {"vary_prestige_bonus", &settings.VaryPrestigeBonus},
+				{"vary_click_income", &settings.VaryClickIncome}, {"vary_click_costs", &settings.VaryClickCosts},
+				{"intelligent_finalists", &settings.IntelligentFinalists},
 				{"generate_cost_thresholds", &settings.GenerateCostThresholds}}) {
 				if(!value.contains(key)) continue;
 				if(!value.at(key).is_boolean()) throw std::invalid_argument(std::string("Expected boolean: ") + key);

@@ -6,6 +6,7 @@
 #include <EconomyTool/Ui/EconomyFiles.h>
 #include <EconomyTool/Ui/ManualSession.h>
 #include <EconomyTool/Ui/FormatAmount.h>
+#include <EconomyTool/Ui/ThresholdProgress.h>
 #include <EconomyTool/Ui/ScenarioFiles.h>
 #include <EconomyTool/Ui/PlaylistFiles.h>
 #include <EconomyTool/Ui/SimulationRun.h>
@@ -43,6 +44,14 @@ namespace {
 		if(index == economy.Generators.size()) return "Prestige";
 		if(index == economy.Generators.size() + 1) return "Click upgrade";
 		return economy.Generators.at(index).Name.c_str();
+	}
+
+	void RenderThresholdProgress(const char* label, std::span<const GE::CurveThreshold> thresholds, double owned) {
+		auto next = NextThresholdProgress(thresholds, owned);
+		if(!next) return;
+		ImGui::SameLine();
+		ImGui::ProgressBar(static_cast<float>(next->Fraction), ImVec2{120, 0}, "");
+		if(ImGui::IsItemHovered()) ImGui::SetTooltip("%s: %.0f/%d (x%.3g)", label, owned, next->Next, next->Multiplier);
 	}
 
 	struct Workspace {
@@ -356,7 +365,15 @@ namespace {
 	void RenderPlaylistCompletion(Workspace& state) {
 		if(!state.CompletedPlaylist) return;
 		ImGui::SeparatorText("Playlist item complete");
-		ImGui::TextWrapped("The human run and feedback are saved. This item has been removed from the playlist.");
+		ImGui::TextUnformatted("Run and feedback saved.");
+		ImGui::BeginDisabled(state.Playlist.empty() || Screens::Simulation::Running() || ScenarioDirty(state)
+			|| HasUnsavedRuns(state) || Screens::Generators::HasUnsavedChanges());
+		if(ImGui::Button("Next game")) StartPlaylist(state);
+		ImGui::EndDisabled();
+		ImGui::SameLine();
+		if(ImGui::Button("View playlist")) Screens::SetActive(Screen::Playlists);
+		if(state.Playlist.empty()) ImGui::TextDisabled("Playlist complete.");
+		if(!state.PlaylistError.empty()) ImGui::TextWrapped("%s", state.PlaylistError.c_str());
 	}
 
 	bool SubmitFeedback(Workspace& state) {
@@ -371,7 +388,7 @@ namespace {
 				if(state.PlaylistStore.Complete(source.ItemId, id)) {
 					state.CompletedPlaylist = true;
 					RefreshPlaylists(state);
-					Screens::SetActive(Screen::Playlists);
+					Screens::SetActive(Screen::Run);
 				}
 			}
 			state.FeedbackRun.reset();
@@ -926,6 +943,8 @@ namespace {
 				if(next) ImGui::Text("Income after upgrade: %s %s per click", FormatAmount(next->Income).c_str(), state.Economy->Click->OutputResource.c_str());
 				else ImGui::TextWrapped("Cannot preview next click level: %s", next.error().c_str());
 			}
+			RenderThresholdProgress("Click income", state.Economy->Click->IncomeThresholds, static_cast<double>(manual.State().ClickUpgrades));
+			RenderThresholdProgress("Upgrade cost", state.Economy->Click->CostThresholds, static_cast<double>(manual.State().ClickUpgrades));
 		}
 		ImGui::SeparatorText("Generators");
 		for(size_t i = 0; i < state.Economy->Generators.size(); ++i) {
@@ -958,18 +977,22 @@ namespace {
 				if(ImGui::IsItemHovered()) ImGui::SetTooltip("Change in total average income: %+.15g/s, including payout intervals, thresholds, and effects on other generators; not time until the next payout.", rate);
 			}
 			auto& generator = state.Economy->Generators[i];
-			auto hasCostThresholds = std::ranges::any_of(generator.Costs, [](auto& cost) { return !cost.second.Thresholds.empty(); });
-			if((!generator.Thresholds.empty() || hasCostThresholds) && ImGui::TreeNode("Bonuses / cost thresholds")) {
-				counts["x"] = static_cast<double>(manual.State().Generators[i].Count);
-				for(auto& threshold : generator.Thresholds)
-					ImGui::Text("%s %d: x%.2f income%s", threshold.AllGenerators ? "All generators at" : "Owned",
-						threshold.Index, threshold.IncomeMultiplier, threshold.Reached(counts) ? " (active)" : "");
-				for(auto& [resource, curve] : generator.Costs)
-					for(auto& threshold : curve.Thresholds)
-						ImGui::Text("Owned %d: x%.2f %s cost%s", threshold.Index, threshold.Multiplier, resource.c_str(),
-							counts["x"] >= threshold.Index ? " (active)" : "");
-				ImGui::TreePop();
+			auto owned = static_cast<double>(manual.State().Generators[i].Count);
+			std::vector<GE::CurveThreshold> income = generator.Income.Thresholds, globalIncome, speed, globalSpeed;
+			for(auto& threshold : generator.Thresholds) {
+				if(threshold.IncomeMultiplier != 1)
+					(threshold.AllGenerators ? globalIncome : income).push_back({threshold.Index, threshold.IncomeMultiplier});
+				if(threshold.SpeedMultiplier != 1)
+					(threshold.AllGenerators ? globalSpeed : speed).push_back({threshold.Index, threshold.SpeedMultiplier});
 			}
+			auto minimumOwned = static_cast<double>(std::ranges::min(manual.State().Generators, {}, &GE::GeneratorState::Count).Count);
+			RenderThresholdProgress("Income", income, owned);
+			RenderThresholdProgress("All-generator income", globalIncome, minimumOwned);
+			RenderThresholdProgress("Speed", speed, owned);
+			RenderThresholdProgress("All-generator speed", globalSpeed, minimumOwned);
+			RenderThresholdProgress("Payout interval", generator.PayoutIntervalMultiplier.Thresholds, owned);
+			for(auto& [resource, curve] : generator.Costs)
+				RenderThresholdProgress((resource + " cost").c_str(), curve.Thresholds, owned);
 			ImGui::PopID();
 		}
 		ImGui::BeginDisabled(state.ManualFinished);
@@ -1421,7 +1444,8 @@ namespace {
 }
 
 namespace EconomyTool::Ui::Screens::Simulation {
-	bool Running() { return GetWorkspace().Worker.Running() || GetWorkspace().GenerationWorker.Running() || GetWorkspace().Manual.has_value(); }
+	bool Running() { return GetWorkspace().Worker.Running() || GetWorkspace().GenerationWorker.Running() || GetWorkspace().Manual.has_value()
+		|| DesignEconomy::Running(); }
 	bool CanEditEconomies() { return !ScenarioDirty(GetWorkspace()) && !HasUnsavedRuns(GetWorkspace()); }
 	bool CanRefresh() {
 		return !Running() && CanEditEconomies() && !Generators::HasUnsavedChanges() && !GetWorkspace().FeedbackRun;
@@ -1494,6 +1518,36 @@ namespace EconomyTool::Ui::Screens::Simulation {
 		}
 		if(previous && state.Scenarios.contains(*previous)) LoadScenario(state, *previous);
 		else SelectFirstScenario(state);
+	}
+
+	bool PlayCandidate(size_t economy, std::optional<size_t> variation, size_t scenario) {
+		if(!CanRefresh()) return false;
+		auto& state = GetWorkspace();
+		Refresh(state);
+		if(!Load(state, economy, variation) || !Generators::SelectEconomy(economy, variation) || !LoadScenario(state, scenario)) return false;
+		auto prepared = PrepareSimulation(*state.Economy, state.Inputs);
+		if(!prepared) { state.Error = prepared.error(); return false; }
+		auto session = ManualSession::Create(*state.Economy, prepared->first, prepared->second);
+		if(!session) { state.Error = session.error(); return false; }
+		state.ManualPlaylist.reset();
+		state.CompletedPlaylist = false;
+		state.Opponent.reset();
+		state.OpponentSelection.reset();
+		state.OpponentLabel.clear();
+		state.Manual = std::move(*session);
+		state.ManualStarted = std::chrono::steady_clock::now();
+		state.ManualFinished = state.RunCompleted = false;
+		state.Error.clear();
+		state.Status.clear();
+		Screens::SetActive(Screen::Run);
+		return true;
+	}
+
+	bool PlayPlaylist() {
+		if(!CanRefresh()) return false;
+		auto& state = GetWorkspace();
+		StartPlaylist(state);
+		return state.PlaylistError.empty();
 	}
 
 	static void ShutDownWorkspace(Workspace& state) {
@@ -1820,6 +1874,9 @@ namespace EconomyTool::Ui::Screens::Simulation {
 		ImGui::SameLine();
 		ImGui::Checkbox("Payout intervals", &settings.VaryIntervals);
 		if(ImGui::IsItemHovered()) ImGui::SetTooltip("Vary base intervals without compensating payout amounts; average income changes. Interval curves and thresholds stay fixed.");
+		ImGui::Checkbox("Click income", &settings.VaryClickIncome);
+		ImGui::SameLine();
+		ImGui::Checkbox("Click upgrade costs", &settings.VaryClickCosts);
 		ImGui::Checkbox("Prestige requirement", &settings.VaryPrestigeRequirement);
 		ImGui::SameLine();
 		ImGui::Checkbox("Prestige income bonus", &settings.VaryPrestigeBonus);
@@ -1874,6 +1931,8 @@ namespace EconomyTool::Ui::Screens::Simulation {
 			ImGui::InputDouble("Mutation size (%)", &settings.MutationPercent, 0, 0, "%.3g");
 			if(ImGui::IsItemHovered()) ImGui::SetTooltip("Mutate a magnitude or an enabled shape or payout interval. Fresh starts vary all selected parameters over a wider log range; payout intervals are rounded to milliseconds within the configured bounds.");
 			ImGui::SeparatorText("Candidate evaluation");
+			ImGui::Checkbox("Intelligent finalist benchmark", &settings.IntelligentFinalists);
+			if(ImGui::IsItemHovered()) ImGui::SetTooltip("Re-evaluate finalists with Prestige Cycles when prestige is enabled, otherwise Milestone Hybrid, using the overall search budget before separately time-limited purchase optimization.");
 			auto strategyChoice = settings.Strategy == GE::StrategyKind::Lookahead ? 1 : settings.Strategy == GE::StrategyKind::Random ? 2
 				: settings.Strategy == GE::StrategyKind::Opportunist ? 3 : settings.Strategy == GE::StrategyKind::Hybrid ? 4 : settings.Strategy == GE::StrategyKind::AStar ? 5 : settings.Strategy == GE::StrategyKind::MilestoneHybrid ? 6 : settings.Strategy == GE::StrategyKind::PrestigeCycles ? 7 : 0;
 			ImGui::Combo("Screening strategy", &strategyChoice, "Greedy\0Lookahead\0Random\0Opportunist\0Hybrid\0A* 2-choice\0Milestone Hybrid\0Prestige Cycles\0");

@@ -138,6 +138,17 @@ namespace EconomyTool::Ui {
 		Write(document);
 	}
 
+	void PlaylistFiles::AddMissing(const std::vector<PlaylistTarget>& targets) const {
+		auto queued = Load();
+		std::vector<PlaylistTarget> missing;
+		for(auto& target : targets) {
+			if(std::none_of(queued.begin(), queued.end(), [&](auto& item) { return item.Target == target; })
+				&& std::find(missing.begin(), missing.end(), target) == missing.end())
+				missing.push_back(target);
+		}
+		if(!missing.empty()) Add(missing);
+	}
+
 	void PlaylistFiles::Shuffle(std::uint64_t seed) const {
 		auto document = Read();
 		auto& items = document.Items;

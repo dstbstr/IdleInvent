@@ -22,6 +22,8 @@ namespace EconomyTool::Ui {
 		}
 		namespace DesignEconomy {
 			void Render();
+			bool Running();
+			void ShutDown();
 		}
 		namespace Generators {
 			void Render();
@@ -36,6 +38,8 @@ namespace EconomyTool::Ui {
 			std::optional<size_t> SelectedScenario();
 			void RestoreSelection(std::optional<size_t> economy, std::optional<size_t> variation, std::optional<size_t> scenario);
 			void EconomySaved(size_t id, std::optional<size_t> variation = {});
+			bool PlayCandidate(size_t economy, std::optional<size_t> variation, size_t scenario);
+			bool PlayPlaylist();
 			void RenderScenarios();
 			void RenderRun();
 			void RenderResults();

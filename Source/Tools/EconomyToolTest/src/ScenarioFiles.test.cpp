@@ -62,7 +62,7 @@ namespace {
 	TEST_F(ScenarioFilesTest, ClickEconomySnapshotRoundTripsWithoutRunningTheSimulation) {
 		ScenarioFiles files(Root);
 		auto scenario = MakeScenario();
-		scenario.Economy.Click = GE::ClickRule{"food", "1 + x", "food", "10 * 2 ^ x"};
+		scenario.Economy.Click = GE::ClickRule{"food", "1 + x", "food", "10 * 2 ^ x", {{10, 2.6}}, {{25, 1.2}}};
 		auto id = files.CreateScenario(1, scenario);
 		auto loaded = files.ListScenarios(1).at(id);
 		ASSERT_TRUE(loaded.Value) << loaded.Error;

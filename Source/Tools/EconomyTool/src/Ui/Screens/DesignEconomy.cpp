@@ -1,23 +1,102 @@
-#include <EconomyTool/EconomyTemplates.h>
+#include <EconomyTool/EconomyDesign.h>
+#include <EconomyTool/Ui/EconomyFiles.h>
+#include <EconomyTool/Ui/PlaylistFiles.h>
 #include <EconomyTool/Ui/Screens/Screens.h>
 
+#include <DesignPatterns/ServiceLocator.h>
+#include <Platform/Platform.h>
 #include <imgui.h>
+
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <Windows.h>
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 
 namespace {
+	using namespace EconomyTool;
+	using namespace EconomyTool::Ui;
+
 	struct Workspace {
-		std::array<char, 256> Name{"My Click Academy"};
-		double Goal{1000000000};
-		int DurationMinutes{5}, SearchSeconds{60};
-		float Prestige{50}, Thresholds{75}, Clicking{25}, Waiting{25};
-		float TargetMatch{85};
-		int Candidates{3};
-		bool StopAtMatch{true};
+		EconomyDesign Settings, Searched;
+		std::optional<GE::Economy> StartingPoint;
+		std::optional<EconomyDesignSetup> Setup;
+		BackgroundGeneration Worker;
+		std::optional<GenerationResult> Result;
+		SavedDesignEconomy Parent;
+		std::vector<SavedGenerationCandidate> Saved;
+		std::vector<SavedDesignEconomy> Promoted;
+		std::vector<std::string> SaveErrors;
+		std::vector<std::string> PromotionErrors;
+		std::string Error;
+		std::chrono::steady_clock::time_point Started;
 	};
 
-	void IntentSlider(const char* label, float& value, bool feature = true) {
+	Workspace& GetWorkspace() {
+		static Workspace state;
+		return state;
+	}
+
+	std::filesystem::path Root() {
+		return ServiceLocator::Get().GetRequired<Platform>().GetRootPath() / "EconomyTool" / "economies";
+	}
+
+	bool Unsaved(const Workspace& state) {
+		auto failed = [](auto& errors) { return std::any_of(errors.begin(), errors.end(), [](auto& error) { return !error.empty(); }); };
+		return failed(state.SaveErrors) || failed(state.PromotionErrors);
+	}
+
+	void SaveCandidates(Workspace& state) {
+		if(!state.Result || !state.Setup || state.Result->Candidates.empty()) return;
+		try {
+			auto parentDesign = state.Searched;
+			parentDesign.Name += " - Candidates";
+			SaveDesignEconomy(Root(), parentDesign, state.Setup->Scenario.Economy, state.Parent);
+			SaveEconomyDesign(EconomyFiles(Root()).Directory(*state.Parent.EconomyId), state.Searched);
+			state.Error.clear();
+		} catch(const std::exception& error) {
+			state.Error = "Candidate collection save failed: " + std::string(error.what());
+			for(auto& message : state.SaveErrors) message = state.Error;
+			return;
+		}
+		for(size_t i = 0; i < state.Saved.size(); ++i) {
+			try {
+				SaveGenerationCandidate(Root(), *state.Parent.EconomyId, state.Searched.Name, state.Result->Candidates[i], state.Saved[i]);
+				SaveEconomyDesign(EconomyFiles(Root()).Directory(*state.Parent.EconomyId, state.Saved[i].VariationId), state.Searched);
+				state.SaveErrors[i].clear();
+			} catch(const std::exception& error) { state.SaveErrors[i] = error.what(); }
+		}
+		Screens::Simulation::EconomySaved(*state.Parent.EconomyId);
+	}
+
+	void Promote(Workspace& state, size_t index) {
+		try {
+			auto& candidate = state.Result->Candidates[index];
+			SaveDesignEconomy(Root(), state.Searched, candidate.Source.Economy, state.Promoted[index], &candidate);
+			Screens::Simulation::EconomySaved(*state.Promoted[index].EconomyId);
+			state.PromotionErrors[index].clear();
+		} catch(const std::exception& error) { state.PromotionErrors[index] = error.what(); }
+	}
+
+	void RetrySaves(Workspace& state) {
+		SaveCandidates(state);
+		for(size_t i = 0; i < state.PromotionErrors.size(); ++i)
+			if(!state.PromotionErrors[i].empty()) Promote(state, i);
+	}
+
+	void Receive(Workspace& state, std::expected<GenerationResult, std::string> completed) {
+		if(!completed) { state.Error = completed.error(); return; }
+		state.Result = std::move(*completed);
+		state.Saved.assign(state.Result->Candidates.size(), {});
+		state.Promoted.assign(state.Result->Candidates.size(), {});
+		state.SaveErrors.assign(state.Result->Candidates.size(), {});
+		state.PromotionErrors.assign(state.Result->Candidates.size(), {});
+		RetrySaves(state);
+	}
+
+	void IntentSlider(const char* label, double& value, bool feature = true) {
 		ImGui::PushID(label);
 		ImGui::TableNextRow();
 		ImGui::TableNextColumn();
@@ -27,7 +106,8 @@ namespace {
 		ImGui::SetNextItemWidth(-1);
 		ImGui::PushStyleVar(ImGuiStyleVar_GrabMinSize, ImGui::GetFrameHeight() - 4);
 		ImGui::PushStyleVar(ImGuiStyleVar_GrabRounding, ImGui::GetFrameHeight());
-		ImGui::SliderFloat("##Value", &value, 0, 100, feature && value == 0 ? "Off" : "");
+		auto slider = static_cast<float>(value);
+		if(ImGui::SliderFloat("##Value", &slider, 0, 100, feature && value == 0 ? "Off" : "")) value = slider;
 		ImGui::PopStyleVar(2);
 		ImGui::PopID();
 	}
@@ -43,13 +123,33 @@ namespace {
 }
 
 namespace EconomyTool::Ui::Screens::DesignEconomy {
+	bool Running() { return GetWorkspace().Worker.Running(); }
+
+	void ShutDown() {
+		auto& state = GetWorkspace();
+		if(auto completed = state.Worker.ShutDown()) Receive(state, std::move(*completed));
+		if(!state.Error.empty()) MessageBoxA(nullptr, state.Error.c_str(), "Economy design", MB_OK | MB_ICONERROR | MB_TASKMODAL);
+		while(Unsaved(state)) {
+			if(MessageBoxA(nullptr, "Some design candidates could not be saved. Retry, or cancel to discard unsaved data and exit.",
+				"Candidate save failed", MB_RETRYCANCEL | MB_ICONERROR | MB_TASKMODAL) != IDRETRY) break;
+			SaveCandidates(state);
+		}
+	}
+
 	void Render() {
-		static Workspace state;
+		auto& state = GetWorkspace();
+		if(auto completed = state.Worker.Poll()) Receive(state, std::move(*completed));
+		auto& settings = state.Settings;
 		auto& academy = BuiltInEconomyTemplates().front();
+		auto running = Running();
+		auto blocked = running || Unsaved(state);
+		auto resource = state.StartingPoint ? state.StartingPoint->Generators.front().OutputResource : academy.Generators.front().OutputResource;
+		auto balanceLabel = "Target Balance (" + resource + ")";
 		float labelWidth{};
-		for(auto label : {"Target Balance (clicks)", "Play Time Minutes", "Search Time Seconds", "Candidates to Keep"})
+		for(auto label : {balanceLabel.c_str(), "Play Time Minutes", "Search Time Seconds", "Candidates to Keep", "Progression Consistency"})
 			labelWidth = std::max(labelWidth, ImGui::CalcTextSize(label).x);
 		labelWidth += ImGui::GetStyle().ItemSpacing.x;
+		ImGui::BeginDisabled(blocked);
 		ImGui::SeparatorText("Economy");
 		if(ImGui::BeginTable("Economy", 3, ImGuiTableFlags_PadOuterX)) {
 			ImGui::TableSetupColumn("Template", ImGuiTableColumnFlags_WidthStretch);
@@ -59,57 +159,185 @@ namespace EconomyTool::Ui::Screens::DesignEconomy {
 			ImGui::TableNextColumn();
 			ImGui::TextUnformatted("Template");
 			ImGui::SetNextItemWidth(-1);
-			if(ImGui::BeginCombo("##Template", academy.Name.c_str())) {
-				ImGui::Selectable(academy.Name.c_str(), true);
+			if(ImGui::BeginCombo("##Template", state.StartingPoint ? state.StartingPoint->Name.c_str() : academy.Name.c_str())) {
+				if(ImGui::Selectable(academy.Name.c_str(), !state.StartingPoint)) state.StartingPoint.reset();
+				ImGui::BeginDisabled(!Simulation::SelectedEconomy() || !Simulation::CanRefresh());
+				if(ImGui::Selectable("Use selected economy")) {
+					try {
+						auto id = *Simulation::SelectedEconomy();
+						auto variation = Simulation::SelectedVariation();
+						EconomyFiles files(Root());
+						auto economy = files.Load(id, variation);
+						auto design = LoadEconomyDesign(files.Directory(id, variation));
+						if(!design && variation) design = LoadEconomyDesign(files.Directory(id));
+						auto updated = design.value_or(settings);
+						if(!design) updated.Name = economy.Name;
+						if(!design) {
+							updated.Prestige = economy.Prestige ? 50 : 0;
+							updated.Clicking = economy.Click ? 25 : 0;
+							updated.Milestones = std::any_of(economy.Generators.begin(), economy.Generators.end(),
+								[](auto& generator) { return !generator.Thresholds.empty(); }) ? 50 : 0;
+						}
+						auto valid = PrepareEconomyDesign(updated, &economy);
+						if(!valid) throw std::invalid_argument(valid.error());
+						settings = std::move(updated);
+						state.StartingPoint = std::move(economy);
+						state.Error.clear();
+					} catch(const std::exception& error) { state.Error = error.what(); }
+				}
+				ImGui::EndDisabled();
 				ImGui::EndCombo();
 			}
-			if(ImGui::IsItemHovered()) ImGui::SetTooltip("%s", academy.Description.c_str());
+			if(!state.StartingPoint && ImGui::IsItemHovered()) ImGui::SetTooltip("%s", academy.Description.c_str());
 			ImGui::TableNextColumn();
 			ImGui::TextUnformatted("Name");
 			ImGui::SetNextItemWidth(-1);
-			ImGui::InputText("##Name", state.Name.data(), state.Name.size());
+			std::array<char, 256> name{};
+			settings.Name.copy(name.data(), name.size() - 1);
+			if(ImGui::InputText("##Name", name.data(), name.size())) settings.Name = name.data();
 			ImGui::TableNextColumn();
 			ImGui::TextUnformatted("");
-			if(ImGui::Button("Reset")) state = Workspace{};
+			if(ImGui::Button("Reset")) { settings = {}; state.StartingPoint.reset(); state.Error.clear(); }
 			ImGui::EndTable();
 		}
 		ImGui::SeparatorText("Experience");
 		if(ImGui::BeginTable("Experience", 2, ImGuiTableFlags_PadOuterX)) {
 			ImGui::TableSetupColumn("Parameter", ImGuiTableColumnFlags_WidthFixed, labelWidth);
 			ImGui::TableSetupColumn("Value", ImGuiTableColumnFlags_WidthStretch);
-			IntentSlider("Prestige", state.Prestige);
-			IntentSlider("Milestones", state.Thresholds);
-			IntentSlider("Clicks", state.Clicking);
-			IntentSlider("Forced waiting", state.Waiting, false);
+			IntentSlider("Prestige", settings.Prestige);
+			IntentSlider("Milestones", settings.Milestones);
+			IntentSlider("Clicks", settings.Clicking);
+			IntentSlider("Forced waiting", settings.Waiting, false);
+			IntentSlider("Progression Consistency", settings.ProgressionConsistency);
 			ImGui::EndTable();
 		}
 		ImGui::SeparatorText("Search");
 		if(ImGui::BeginTable("Search", 2, ImGuiTableFlags_PadOuterX)) {
 			ImGui::TableSetupColumn("Parameter", ImGuiTableColumnFlags_WidthFixed, labelWidth);
 			ImGui::TableSetupColumn("Value", ImGuiTableColumnFlags_WidthStretch);
-			SearchRow("Target Balance (clicks)");
-			ImGui::InputDouble("##Goal", &state.Goal, 0, 0, "%.0f");
+			SearchRow(balanceLabel.c_str());
+			ImGui::InputDouble("##Goal", &settings.Goal, 0, 0, "%.0f");
 			SearchRow("Play Time Minutes");
-			if(ImGui::InputInt("##Duration", &state.DurationMinutes))
-				state.DurationMinutes = std::max(1, state.DurationMinutes);
+			ImGui::InputInt("##Duration", &settings.PlayTimeMinutes);
 			SearchRow("Search Time Seconds");
-			if(ImGui::InputInt("##SearchSeconds", &state.SearchSeconds))
-				state.SearchSeconds = std::max(1, state.SearchSeconds);
+			ImGui::InputInt("##SearchSeconds", &settings.SearchTimeSeconds);
 			SearchRow("Target match");
-			ImGui::Checkbox("##StopAtMatch", &state.StopAtMatch);
+			auto stopAtMatch = settings.TargetMatch.has_value();
+			if(ImGui::Checkbox("##StopAtMatch", &stopAtMatch))
+				settings.TargetMatch = stopAtMatch ? std::optional{0.85} : std::nullopt;
 			ImGui::SameLine();
-			ImGui::BeginDisabled(!state.StopAtMatch);
+			ImGui::BeginDisabled(!stopAtMatch);
 			ImGui::SetNextItemWidth(-1);
-			ImGui::SliderFloat("##TargetMatch", &state.TargetMatch, 50, 100, "%.0f%%");
+			auto match = static_cast<float>(settings.TargetMatch.value_or(0.85) * 100);
+			if(ImGui::SliderFloat("##TargetMatch", &match, 50, 100, "%.0f%%")) settings.TargetMatch = match / 100.0;
 			ImGui::EndDisabled();
 			SearchRow("Candidates to Keep");
-			ImGui::SliderInt("##Candidates", &state.Candidates, 1, 5);
+			ImGui::SliderInt("##Candidates", &settings.Candidates, 1, 5);
 			ImGui::EndTable();
 		}
 		ImGui::Spacing();
-		ImGui::BeginDisabled();
-		ImGui::Button("Generate candidates", ImVec2{240, 44});
+		ImGui::BeginDisabled(!Simulation::CanRefresh());
+		if(ImGui::Button("Generate candidates", ImVec2{240, 44})) {
+			try {
+				auto setup = PrepareEconomyDesign(settings, state.StartingPoint ? &*state.StartingPoint : nullptr);
+				if(!setup) throw std::invalid_argument(setup.error());
+				state.Worker.Start(setup->Scenario, setup->Targets, setup->Search);
+				state.Setup = std::move(*setup);
+				state.Searched = settings;
+				state.Parent = {};
+				state.Result.reset();
+				state.Saved.clear();
+				state.Promoted.clear();
+				state.SaveErrors.clear();
+				state.PromotionErrors.clear();
+				state.Started = std::chrono::steady_clock::now();
+				state.Error.clear();
+			} catch(const std::exception& error) { state.Error = error.what(); }
+		}
 		ImGui::EndDisabled();
-		ImGui::TextDisabled("Preview only - generation is not connected.");
+		ImGui::EndDisabled();
+		if(running) {
+			if(ImGui::Button("Cancel (keep completed candidates)")) state.Worker.Cancel();
+			ImGui::SameLine();
+			ImGui::Text("Searching: %.0f s", std::chrono::duration<double>(std::chrono::steady_clock::now() - state.Started).count());
+			if(auto progress = state.Worker.Progress()) {
+				ImGui::Text("Evaluated: %zu | Rejected: %zu | Kept: %zu", progress->Evaluated, progress->Rejected, progress->Kept);
+				if(progress->BestScore) ImGui::Text("Best match: %.1f%%", *progress->BestScore * 100);
+				if(!progress->LastRejection.empty()) ImGui::TextWrapped("Last rejection: %s", progress->LastRejection.c_str());
+			}
+		}
+		if(!state.Error.empty()) ImGui::TextWrapped("%s", state.Error.c_str());
+		if(Unsaved(state) && ImGui::Button("Retry saves")) RetrySaves(state);
+		if(!state.Result) return;
+		ImGui::Text("%s | %zu candidates", state.Result->Stop.c_str(), state.Result->Candidates.size());
+		if(state.Result->Candidates.empty()) {
+			ImGui::TextWrapped("No completed candidates. %s", state.Result->LastRejection.c_str());
+			return;
+		}
+		ImGui::BeginDisabled(Unsaved(state) || !Simulation::CanRefresh());
+		if(ImGui::Button("Play all")) {
+			try {
+				PlaylistFiles playlist(Root());
+				std::vector<PlaylistTarget> targets;
+				for(auto& saved : state.Saved) {
+					if(!saved.EconomyId || !saved.VariationId || !saved.ScenarioId)
+						throw std::runtime_error("Save all candidates before playing.");
+					PlaylistTarget target{*saved.EconomyId, saved.VariationId, *saved.ScenarioId};
+					targets.push_back(target);
+				}
+				playlist.AddMissing(targets);
+				if(!Simulation::PlayPlaylist()) throw std::runtime_error("Could not start the playlist. Open Playlist to inspect the queue.");
+				state.Error.clear();
+			} catch(const std::exception& error) { state.Error = error.what(); }
+		}
+		if(ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+			ImGui::SetTooltip("Queue these candidates once, then play the playlist in order. Existing queued games come first.");
+		ImGui::EndDisabled();
+		std::optional<size_t> remove;
+		if(ImGui::BeginTable("Candidates", 4, ImGuiTableFlags_RowBg | ImGuiTableFlags_Borders | ImGuiTableFlags_SizingStretchSame)) {
+			for(auto label : {"Candidate", "Target match", "Play time", "Actions"}) ImGui::TableSetupColumn(label);
+			ImGui::TableHeadersRow();
+			for(size_t i = 0; i < state.Result->Candidates.size(); ++i) {
+				auto& candidate = state.Result->Candidates[i];
+				auto& saved = state.Saved[i];
+				ImGui::PushID(static_cast<int>(i));
+				ImGui::TableNextRow();
+				ImGui::TableNextColumn();
+				ImGui::Text("%zu", i + 1);
+				ImGui::TableNextColumn();
+				ImGui::Text("%.1f%%", candidate.Fitness.Score * 100);
+				ImGui::TableNextColumn();
+				auto& run = candidate.Optimized ? *candidate.Optimized : candidate.Source;
+				ImGui::Text("%.2f min", std::chrono::duration<double>(run.Result.Elapsed).count() / 60);
+				ImGui::TableNextColumn();
+				ImGui::BeginDisabled(!saved.ScenarioId || !state.SaveErrors[i].empty() || !Simulation::CanRefresh());
+				if(ImGui::SmallButton("Play") && !Simulation::PlayCandidate(*saved.EconomyId, saved.VariationId, *saved.ScenarioId))
+					state.Error = "Cannot open this candidate. Save pending edits or runs first.";
+				if(ImGui::SmallButton("Use as starting point")) {
+					settings = state.Searched;
+					state.StartingPoint = candidate.Source.Economy;
+					state.Error.clear();
+				}
+				ImGui::BeginDisabled(state.Promoted[i].SourceRunId && (!candidate.Optimized || state.Promoted[i].OptimizedRunId));
+				if(ImGui::SmallButton("Promote")) Promote(state, i);
+				ImGui::EndDisabled();
+				if(ImGui::SmallButton("Remove")) remove = i;
+				if(ImGui::IsItemHovered()) ImGui::SetTooltip("Remove from this table only. Saved economy, runs, feedback, and playlist entries are kept.");
+				ImGui::EndDisabled();
+				if(state.Promoted[i].EconomyId) ImGui::Text("Economy %zu", *state.Promoted[i].EconomyId);
+				if(!state.SaveErrors[i].empty()) ImGui::TextWrapped("Save failed: %s", state.SaveErrors[i].c_str());
+				if(!state.PromotionErrors[i].empty()) ImGui::TextWrapped("Promotion failed: %s", state.PromotionErrors[i].c_str());
+				ImGui::PopID();
+			}
+			ImGui::EndTable();
+		}
+		if(remove) {
+			auto erase = [&](auto& values) { values.erase(values.begin() + static_cast<std::ptrdiff_t>(*remove)); };
+			erase(state.Result->Candidates);
+			erase(state.Saved);
+			erase(state.Promoted);
+			erase(state.SaveErrors);
+			erase(state.PromotionErrors);
+		}
 	}
 }

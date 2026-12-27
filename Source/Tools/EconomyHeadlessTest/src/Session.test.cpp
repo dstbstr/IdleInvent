@@ -71,6 +71,24 @@ namespace {
 		EXPECT_FALSE(Call("economy.inspect")["result"]["economy"].contains("prestige"));
 	}
 
+	TEST_F(SessionTest, ClickThresholdsRoundTripAndRejectInvalidMultipliersWithoutChangingRules) {
+		ASSERT_TRUE(Call("economy.new", {{"name", "Click thresholds"}}).contains("result"));
+		Json params{{"output_resource", "food"}, {"income", "1 + x"}, {"cost_resource", "food"}, {"cost", "10 * 2 ^ x"},
+			{"income_thresholds", Json::array({{{"count", 10}, {"multiplier", 2.6}}})},
+			{"cost_thresholds", Json::array({{{"count", 25}, {"multiplier", 1.2}}})}};
+		ASSERT_TRUE(Call("economy.set_click", params).contains("result"));
+		auto before = Call("economy.inspect")["result"]["economy"];
+		ASSERT_TRUE(Call("economy.save_as", {{"path", Path("one.txt")}}).contains("result"));
+		ASSERT_TRUE(Call("economy.close").contains("result"));
+		ASSERT_TRUE(Call("economy.open", {{"path", Path("one.txt")}}).contains("result"));
+		EXPECT_EQ(Call("economy.inspect")["result"]["economy"], before);
+		params["income_thresholds"][0]["multiplier"] = -1;
+		EXPECT_TRUE(Call("economy.set_click", params).contains("error"));
+		EXPECT_EQ(Call("economy.inspect")["result"]["economy"], before);
+		params["income_thresholds"][0]["count"] = 2.5;
+		EXPECT_TRUE(Call("economy.set_click", params).contains("error"));
+	}
+
 	TEST_F(SessionTest, CurveThresholdsRoundTripThroughRpc) {
 		ASSERT_TRUE(Call("economy.new", {{"name", "Example"}}).contains("result"));
 		ASSERT_TRUE(Call("generator.add", {{"name", "Farm"}}).contains("result"));
@@ -152,7 +170,7 @@ namespace {
 		EXPECT_EQ(generator["payout_interval_ms"], 500);
 		EXPECT_EQ(generator["costs"], Json({{"Wood", "3x"}}));
 		ASSERT_EQ(generator["thresholds"].size(), 1);
-		EXPECT_EQ(generator["thresholds"][0], Json({{"count", 15}, {"income_multiplier", 6}, {"speed_multiplier", 7}}));
+		EXPECT_EQ(generator["thresholds"][0], Json({{"count", 15}, {"income_multiplier", 6}, {"speed_multiplier", 7}, {"all_generators", false}}));
 		EXPECT_TRUE(Call("generator.rename", {{"generator", "Field"}, {"value", ""}}).contains("error"));
 		EXPECT_TRUE(Call("generator.remove", {{"generator", "Farm"}}).contains("error"));
 		EXPECT_TRUE(Call("cost.rename", {{"generator", "Field"}, {"resource", "Missing"}, {"value", "Food"}}).contains("error"));

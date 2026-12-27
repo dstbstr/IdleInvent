@@ -35,7 +35,7 @@ namespace EconomyTool::Ui::Screens {
 	bool CanRefresh() { return GetActive() != Screen::GrowthCurves && GetActive() != Screen::DesignEconomy && Simulation::CanRefresh(); }
 	void RequestRefresh() { if(CanRefresh()) PendingRefresh = GetActive(); }
 	bool RefreshRequested() { return PendingRefresh == GetActive(); }
-	void ShutDown() { Simulation::ShutDown(); Manager.ShutDown(); }
+	void ShutDown() { DesignEconomy::ShutDown(); Simulation::ShutDown(); Manager.ShutDown(); }
 	void SetActive(Screen screen) { Manager.SetActiveScreen(screen); }
 	Screen GetActive() { return Manager.GetActiveScreen(); }
 }

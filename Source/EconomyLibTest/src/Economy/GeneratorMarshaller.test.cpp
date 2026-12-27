@@ -72,7 +72,8 @@ namespace GE {
 	}
 
 	TEST_F(MarshallerTest, ClickRuleRoundTripsAndRejectsDuplicateOrIncompleteRecords) {
-		Economy economy{.Name = "Click economy", .Click = ClickRule{"clicks", "2 + x", "gold", "10 * 2 ^ x"}};
+		Economy economy{.Name = "Click economy", .Click = ClickRule{"clicks", "2 + x", "gold", "10 * 2 ^ x",
+			{{10, 2}, {25, 2.6}}, {{10, 1.2}}}};
 		SerializeGenerators(economy, stream);
 		auto restored = DeserializeGenerators(stream);
 		EXPECT_EQ(restored.Click, economy.Click);

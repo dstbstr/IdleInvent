@@ -62,6 +62,8 @@ namespace {
 	TEST(ManualSessionTest, ClickPayoutMatchesDisplayedCurveAfterUpgradesAndPrestige) {
 		auto economy = Farm();
 		economy.Click = GE::ClickRule{"food", "1.08 ^ x", "food", "8 * 1.17 ^ x"};
+		economy.Click->IncomeThresholds = {{56, 2.6}};
+		economy.Click->CostThresholds = {{55, 1.2}};
 		economy.Prestige = GE::PrestigeRule{"food", "100 * 10 ^ p"};
 		GE::SimulationState start{.Generators = {{0, ZeroTime}}, .PrestigeLevel = 3, .ClickUpgrades = 55};
 		start.Resources.AddBalance("food", 100000);
@@ -81,6 +83,8 @@ namespace {
 		ASSERT_TRUE(session->Click().value());
 		EXPECT_NEAR(session->State().Resources.GetBalance("food") - before, upgraded->Income, 1e-8);
 		EXPECT_GT(upgraded->Income, shown->Income);
+		EXPECT_NEAR(upgraded->Income, 4 * std::pow(1.08, 56) * 2.6, 1e-8);
+		EXPECT_NEAR(shown->UpgradeCost, 8 * std::pow(1.17, 55) * 1.2, 1e-8);
 	}
 
 	TEST(ManualSessionTest, ClickUpgradeReplayUsesAutomatedClickClock) {

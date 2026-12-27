@@ -559,6 +559,24 @@ namespace {
 			changed |= InputString("Income per click (x = upgrades)", rule.Income);
 			changed |= ResourcePicker("Click upgrade resource", rule.CostResource, resources);
 			changed |= InputString("Click upgrade cost (x = upgrades)", rule.Cost);
+			for(auto [label, thresholds] : {std::pair{"Click income bonuses", &rule.IncomeThresholds}, {"Click cost thresholds", &rule.CostThresholds}}) {
+				ImGui::PushID(label);
+				if(ImGui::TreeNode(label)) {
+					std::optional<size_t> remove;
+					for(size_t i = 0; i < thresholds->size(); ++i) {
+						ImGui::PushID(static_cast<int>(i));
+						auto& threshold = (*thresholds)[i];
+						changed |= ImGui::InputInt("Upgrade level", &threshold.Index);
+						changed |= ImGui::InputDouble("Multiplier", &threshold.Multiplier);
+						if(ImGui::SmallButton("Remove")) remove = i;
+						ImGui::PopID();
+					}
+					if(remove) { thresholds->erase(thresholds->begin() + static_cast<std::ptrdiff_t>(*remove)); changed = true; }
+					if(ImGui::SmallButton("Add threshold")) { thresholds->push_back({5, 2}); changed = true; }
+					ImGui::TreePop();
+				}
+				ImGui::PopID();
+			}
 			if(changed) Apply(state, state.Editor.SetClick(std::move(rule)));
 		}
 		auto clickValid = state.Editor.GetEconomy().Click ? GE::EvaluateClick(state.Editor.GetEconomy(), 0, 0)

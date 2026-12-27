@@ -5,6 +5,7 @@ if(NOT TARGET EconomyEditor)
 endif()
 
 add_library(EconomyAnalysis
+	src/EconomyDesign.cpp
 	src/EconomyTemplates.cpp
 	src/GrowthCurve.cpp
 	src/Fitness.cpp

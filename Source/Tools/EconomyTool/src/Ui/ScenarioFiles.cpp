@@ -72,6 +72,13 @@ namespace EconomyTool::Ui {
 				{"requirement", economy.Prestige->Requirement}, {"bonusPerLevel", economy.Prestige->BonusPerLevel}};
 			if(economy.Click) result["click"] = {{"outputResource", economy.Click->OutputResource}, {"income", economy.Click->Income},
 				{"costResource", economy.Click->CostResource}, {"cost", economy.Click->Cost}};
+			if(economy.Click) {
+				for(auto [name, thresholds] : {std::pair{"incomeThresholds", &economy.Click->IncomeThresholds}, {"costThresholds", &economy.Click->CostThresholds}}) {
+					result["click"][name] = json::array();
+					for(auto& threshold : *thresholds)
+						result["click"][name].push_back({{"index", threshold.Index}, {"multiplier", threshold.Multiplier}});
+				}
+			}
 			return result;
 		}
 
@@ -95,6 +102,12 @@ namespace EconomyTool::Ui {
 				auto& click = value.at("click");
 				economy.Click = GE::ClickRule{click.at("outputResource").get<std::string>(), click.at("income").get<std::string>(),
 					click.at("costResource").get<std::string>(), click.at("cost").get<std::string>()};
+				for(auto [name, thresholds] : {std::pair{"incomeThresholds", &economy.Click->IncomeThresholds}, {"costThresholds", &economy.Click->CostThresholds}}) {
+					if(!click.contains(name)) continue;
+					RequireArray(click.at(name), "Click thresholds");
+					for(auto& threshold : click.at(name))
+						thresholds->push_back({threshold.at("index").get<s32>(), threshold.at("multiplier").get<double>()});
+				}
 			}
 			for(const auto& item : value.at("generators")) {
 				RequireObject(item, "Generator snapshot");

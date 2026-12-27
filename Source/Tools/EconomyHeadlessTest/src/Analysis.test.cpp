@@ -123,6 +123,17 @@ TEST_F(AnalysisRpcTest, ClickShareProfilesScoreNormalizedRunsAndGeneration) {
 	ASSERT_TRUE(generated.contains("result")) << generated.dump();
 	EXPECT_EQ(generated["result"]["baseline_score"], 1);
 	for(auto& candidate : generated["result"]["candidates"]) EXPECT_EQ(candidate["save_error"], "");
+	params["settings"]["vary_income"] = false;
+	params["settings"]["vary_costs"] = false;
+	params["settings"]["vary_click_income"] = true;
+	params["settings"]["target_match"] = 0.5;
+	generated = Call("generation.run", params);
+	ASSERT_TRUE(generated.contains("result")) << generated.dump();
+	EXPECT_EQ(generated["result"]["stop"], "Target match");
+	ASSERT_FALSE(generated["result"]["candidates"].empty());
+	EXPECT_EQ(generated["result"]["candidates"][0]["magnitudes"].size(), 1u);
+	params["settings"]["target_match"] = 101;
+	EXPECT_TRUE(Call("generation.run", params).contains("error"));
 }
 
 TEST_F(AnalysisRpcTest, PrestigeScenariosSupportSearchFitnessAndGenerationWithoutChangingTheOriginal) {

@@ -72,6 +72,84 @@ TEST(GenerationTest, PrestigeScopesPreserveUnselectedRulesAndRejectInvalidRanges
 	}
 }
 
+TEST(GenerationTest, ClickOnlyVariationChangesSelectedMagnitudesAndPreservesGeneratorsAndOtherClickCurve) {
+	auto scenario = Example();
+	scenario.Economy.Click = GE::ClickRule{"clicks", "2 * 1.1 ^ x", "clicks", "8 * 1.2 ^ x"};
+	auto settings = Settings();
+	settings.VaryCosts = false;
+	settings.VaryClickIncome = true;
+	settings.VaryShapes = true;
+	auto result = GenerateEconomies(scenario, Targets(), settings);
+	ASSERT_TRUE(result) << result.error();
+	ASSERT_FALSE(result->Candidates.empty());
+	auto& candidate = result->Candidates.front();
+	ASSERT_EQ(candidate.Magnitudes.size(), 1u);
+	EXPECT_NE(candidate.Source.Economy.Click->Income, scenario.Economy.Click->Income);
+	EXPECT_EQ(candidate.Source.Economy.Click->Cost, scenario.Economy.Click->Cost);
+	auto original = scenario.Economy;
+	original.Click = candidate.Source.Economy.Click;
+	EXPECT_EQ(Text(candidate.Source.Economy), Text(original));
+	settings.VaryClickIncome = false;
+	settings.VaryClickCosts = true;
+	result = GenerateEconomies(scenario, Targets(), settings);
+	ASSERT_TRUE(result && !result->Candidates.empty());
+	EXPECT_EQ(result->Candidates.front().Source.Economy.Click->Income, scenario.Economy.Click->Income);
+	EXPECT_NE(result->Candidates.front().Source.Economy.Click->Cost, scenario.Economy.Click->Cost);
+	scenario.Economy.Click.reset();
+	EXPECT_FALSE(GenerateEconomies(scenario, Targets(), settings));
+}
+
+TEST(GenerationTest, EarlyMatchRequiresEnoughCandidatesAndAllTheirFinalScoresMeetingTarget) {
+	auto settings = Settings();
+	settings.TargetMatch = 0.0001;
+	settings.Keep = 2;
+	auto result = GenerateEconomies(Example(), Targets(), settings);
+	ASSERT_TRUE(result) << result.error();
+	ASSERT_EQ(result->Candidates.size(), 2u);
+	EXPECT_EQ(result->Stop, "Target match");
+	EXPECT_GE(result->Candidates.back().Fitness.Score, *settings.TargetMatch);
+	settings.Keep = 100;
+	result = GenerateEconomies(Example(), Targets(), settings);
+	ASSERT_TRUE(result);
+	EXPECT_NE(result->Stop, "Target match");
+	settings.Keep = 2;
+	settings.TargetMatch = 1;
+	result = GenerateEconomies(Example(), Targets(), settings);
+	ASSERT_TRUE(result);
+	EXPECT_NE(result->Stop, "Target match");
+	settings.TargetMatch = std::numeric_limits<double>::quiet_NaN();
+	EXPECT_FALSE(ValidateGenerationSettings(settings));
+	settings.TargetMatch.reset();
+	settings.SearchSeconds = 2 * 86400;
+	EXPECT_TRUE(ValidateGenerationSettings(settings));
+}
+
+TEST(GenerationTest, IntelligentFinalistsUseMilestoneBenchmarkWithAndWithoutThresholdsAndPrestigeBenchmarkWithPrestige) {
+	for(auto mode : {0, 1, 2}) {
+		auto scenario = Example();
+		if(mode == 0) scenario.Economy.Generators.front().Costs.at("clicks").Thresholds.clear();
+		if(mode == 1) scenario.Economy.Generators.front().Thresholds.push_back({5, 2, 1, false});
+		if(mode == 2) scenario.Economy.Prestige = GE::PrestigeRule{"clicks", "5 * 10 ^ p"};
+		auto settings = Settings();
+		settings.Strategy = GE::StrategyKind::Opportunist;
+		settings.IntelligentFinalists = true;
+		settings.OptimizerSeconds = 0.000001;
+		settings.MaxPasses = 1;
+		settings.OptimizerRestarts = 0;
+		auto result = GenerateEconomies(scenario, Targets(), settings);
+		ASSERT_TRUE(result) << result.error();
+		ASSERT_FALSE(result->Candidates.empty());
+		for(auto& candidate : result->Candidates) {
+			auto expected = mode == 2 ? GE::StrategyKind::PrestigeCycles : GE::StrategyKind::MilestoneHybrid;
+			EXPECT_EQ(candidate.Source.Inputs.Strategy, expected);
+			ASSERT_TRUE(candidate.Optimized);
+			EXPECT_EQ(candidate.Optimized->Inputs.Strategy, expected);
+			EXPECT_EQ(candidate.Source.Result.Stop, GE::SimulationStop::ObjectiveReached);
+			EXPECT_LE(candidate.Optimized->Result.Elapsed, candidate.Source.Result.Elapsed);
+		}
+	}
+}
+
 TEST(GenerationTest, GeneratesIncreasingIndividualAndGlobalThresholdsAndRoundTripsTheirEffects) {
 	auto scenario = Example();
 	auto original = Text(scenario.Economy);

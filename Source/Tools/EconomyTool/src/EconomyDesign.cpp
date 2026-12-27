@@ -1,0 +1,232 @@
+#include <EconomyTool/EconomyDesign.h>
+#include <EconomyTool/Ui/EconomyFiles.h>
+#include <nlohmann/json.hpp>
+
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <Windows.h>
+
+#include <algorithm>
+#include <cmath>
+#include <fstream>
+#include <format>
+#include <limits>
+#include <system_error>
+
+namespace {
+	using namespace EconomyTool;
+	using Json = nlohmann::json;
+
+	std::expected<void, std::string> Validate(const EconomyDesign& design) {
+		if(design.Name.find_first_not_of(" \t\r\n") == std::string::npos)
+			return std::unexpected("Enter an economy name.");
+		if(!std::isfinite(design.Goal) || design.Goal <= 0)
+			return std::unexpected("Target balance must be positive and finite.");
+		if(design.PlayTimeMinutes < 1 || design.SearchTimeSeconds < 1 || design.Candidates < 1 || design.Candidates > 5)
+			return std::unexpected("Times must be positive; keep between 1 and 5 candidates.");
+		for(auto value : {design.Prestige, design.Milestones, design.Clicking, design.Waiting, design.ProgressionConsistency})
+			if(!std::isfinite(value) || value < 0 || value > 100)
+				return std::unexpected("Experience parameters must be within [0, 100].");
+		if(design.TargetMatch && (!std::isfinite(*design.TargetMatch) || *design.TargetMatch <= 0 || *design.TargetMatch > 1))
+			return std::unexpected("Target match must be within (0, 1].");
+		return {};
+	}
+}
+
+namespace EconomyTool {
+	std::expected<EconomyDesignSetup, std::string> PrepareEconomyDesign(const EconomyDesign& design, const GE::Economy* startingPoint) {
+		if(auto valid = Validate(design); !valid) return std::unexpected(valid.error());
+		auto seed = startingPoint ? std::expected<GE::Economy, std::string>{*startingPoint}
+			: BuiltInEconomyTemplates().front().CreateEconomy(design.Name);
+		if(!seed) return std::unexpected(seed.error());
+		if(seed->Generators.empty()) return std::unexpected("The starting economy needs generators.");
+		auto resource = seed->Generators.front().OutputResource;
+		for(auto& generator : seed->Generators)
+			if(generator.OutputResource != resource || generator.Costs.size() != 1 || !generator.Costs.contains(resource))
+				return std::unexpected("Design currently supports single-resource economies only.");
+		seed->Name = design.Name;
+		auto prestige = design.Prestige / 100;
+		auto milestones = design.Milestones / 100;
+		auto clicking = design.Clicking / 100;
+		auto waiting = design.Waiting / 100;
+		if(prestige == 0) seed->Prestige.reset();
+		else if(!seed->Prestige) seed->Prestige = GE::PrestigeRule{resource, "100 * 10 ^ p", GE::PrestigeType::Discrete,
+			std::lerp(0.5, 3.0, prestige)};
+		if(seed->Prestige && seed->Prestige->Resource != resource)
+			return std::unexpected("Prestige must use the design's resource.");
+		if(clicking == 0) seed->Click.reset();
+		else if(!seed->Click) seed->Click = GE::ClickRule{resource,
+			std::to_string(std::lerp(0.5, 3.0, clicking)) + " * " + std::to_string(std::lerp(1.03, 1.2, clicking)) + " ^ x",
+			resource, "10 * 1.2 ^ x"};
+		if(seed->Click && (seed->Click->OutputResource != resource || seed->Click->CostResource != resource))
+			return std::unexpected("Click income and costs must use the design's resource.");
+		if(seed->Click) {
+			seed->Click->IncomeThresholds.clear();
+			seed->Click->CostThresholds.clear();
+			if(milestones > 0) {
+				auto counts = milestones < 0.5 ? std::vector{10, 50} : std::vector{5, 10, 25, 50, 100};
+				for(auto count : counts) {
+					seed->Click->IncomeThresholds.push_back({count, std::lerp(1.1, 3.0, milestones)});
+					seed->Click->CostThresholds.push_back({count, std::lerp(1.0, 1.2, milestones)});
+				}
+			}
+		}
+		for(auto& generator : seed->Generators) {
+			generator.Thresholds.clear();
+			generator.Income.Thresholds.clear();
+			generator.PayoutIntervalMultiplier.Thresholds.clear();
+			for(auto& [name, cost] : generator.Costs) cost.Thresholds.clear();
+			if(milestones > 0) {
+				auto counts = milestones < 0.5 ? std::vector{10, 50} : std::vector{5, 10, 25, 50, 100};
+				for(auto count : counts)
+					generator.Thresholds.push_back({count, std::lerp(1.1, 3.0, milestones), 1, false});
+			}
+		}
+		auto seconds = static_cast<double>(design.PlayTimeMinutes) * 60;
+		if(!startingPoint) {
+			auto scale = 300 / seconds;
+			for(auto& generator : seed->Generators)
+				generator.Income.SetExpression("(" + generator.Income.GetExpression() + ") * " + std::format("{:.17f}", scale));
+			if(seed->Click) seed->Click->Income = "(" + seed->Click->Income + ") * " + std::format("{:.17f}", scale);
+		}
+		EconomyDesignSetup setup;
+		auto generatorCount = seed->Generators.size();
+		setup.Scenario = {design.Name, std::move(*seed), {.Goal = GE::SimulationGoal::ResourceBalance,
+			.TimeLimitSeconds = seconds * 4, .MaxActions = 10000, .MaxEvents = 1000000,
+			.Balances = {{resource, 0}}, .Generators = std::vector<Ui::GeneratorInput>(generatorCount),
+			.Targets = {{resource, design.Goal}}}};
+		// A free first generator replaces the opening click when clicking is disabled.
+		if(clicking == 0) setup.Scenario.Inputs.Generators.front().Count = 1;
+		auto& targets = setup.Targets;
+		targets.PurchaseWait.Weight = targets.StreakLength.Weight = 0;
+		targets.CompletionTime = {seconds * 0.95, seconds * 1.05, 5, seconds * 0.25};
+		targets.ForcedWait = {waiting * 80, waiting * 80 + 10, 2, 20};
+		auto consistency = design.ProgressionConsistency / 100;
+		auto tolerance = std::lerp(100.0, 10.0, consistency);
+		targets.ProgressionPhase = {100 - tolerance, 100 + tolerance, 3 * consistency, 50};
+		if(prestige > 0) {
+			auto resets = std::lerp(1.0, 5.0, prestige);
+			targets.PrestigeCount = {std::floor(resets), std::ceil(resets), 1 + prestige, 2};
+			targets.PrestigeCycle = {50, 150, prestige, 50};
+		}
+		if(clicking > 0) {
+			targets.OpeningClickShare = {35, 100, 1, 25};
+			auto share = clicking * 80;
+			targets.LaterClickShare = {std::max(0.0, share - 10), std::min(100.0, share + 10), 2, 25};
+		}
+		auto& search = setup.Search;
+		search.VaryIncome = search.VaryCosts = true;
+		search.VaryClickIncome = search.VaryClickCosts = clicking > 0;
+		search.VaryPrestigeRequirement = search.VaryPrestigeBonus = prestige > 0;
+		search.MinimumPrestigeBonus = std::lerp(0.25, 1.5, prestige);
+		search.MaximumPrestigeBonus = std::lerp(1.0, 4.0, prestige);
+		search.MinimumFirstPrestige = std::min(100.0, design.Goal / 100);
+		search.MaximumFirstPrestige = std::max(search.MinimumFirstPrestige, std::min(design.Goal / 2, 100000.0));
+		search.Strategy = GE::StrategyKind::Opportunist;
+		search.IntelligentFinalists = true;
+		search.Keep = design.Candidates;
+		search.Finalists = std::max(search.Finalists, design.Candidates);
+		search.SearchSeconds = design.SearchTimeSeconds;
+		search.TargetMatch = design.TargetMatch;
+		search.MutationPercent = 75;
+		search.MaxPasses = search.StalledPasses = std::numeric_limits<int>::max();
+		search.OptimizerPasses = 1;
+		search.OptimizerRestarts = 0;
+		search.OptimizerSeconds = std::min(15.0, search.SearchSeconds / 2);
+		if(auto valid = ValidateGenerationSettings(search); !valid) return std::unexpected(valid.error());
+		if(auto valid = Ui::PrepareSimulation(setup.Scenario.Economy, setup.Scenario.Inputs); !valid) return std::unexpected(valid.error());
+		return setup;
+	}
+
+	void SaveEconomyDesign(const std::filesystem::path& directory, const EconomyDesign& design) {
+		if(auto valid = Validate(design); !valid) throw std::invalid_argument(valid.error());
+		auto path = directory / "design.json";
+		auto temporary = directory / "design.json.tmp";
+		auto text = Json{{"version", 1}, {"name", design.Name}, {"goal", design.Goal}, {"play_minutes", design.PlayTimeMinutes},
+			{"search_seconds", design.SearchTimeSeconds}, {"candidates", design.Candidates}, {"prestige", design.Prestige},
+			{"milestones", design.Milestones}, {"clicking", design.Clicking}, {"waiting", design.Waiting},
+			{"progression_consistency", design.ProgressionConsistency},
+			{"target_match", design.TargetMatch ? Json(*design.TargetMatch) : Json(nullptr)}}.dump(2) + "\n";
+		std::filesystem::create_directories(directory);
+		if(std::filesystem::exists(temporary)) throw std::runtime_error("Design temporary file already exists.");
+		try {
+			std::ofstream output(temporary, std::ios::binary);
+			if(!output) throw std::runtime_error("Cannot create design file.");
+			output << text;
+			output.close();
+			if(!output) throw std::runtime_error("Cannot write design file.");
+			if(!MoveFileExW(temporary.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+				throw std::system_error(static_cast<int>(GetLastError()), std::system_category(), "Cannot save design");
+		} catch(...) {
+			std::error_code ignored;
+			std::filesystem::remove(temporary, ignored);
+			throw;
+		}
+	}
+
+	std::optional<EconomyDesign> LoadEconomyDesign(const std::filesystem::path& directory) {
+		auto path = directory / "design.json";
+		if(!std::filesystem::exists(path)) return {};
+		std::ifstream input(path);
+		if(!input) throw std::runtime_error("Cannot open design file.");
+		auto value = Json::parse(input);
+		if(input.bad()) throw std::runtime_error("Cannot read design file.");
+		if(value.at("version") != 1) throw std::invalid_argument("Unsupported design format.");
+		auto integer = [&](const char* key) {
+			auto& number = value.at(key);
+			if(!number.is_number_integer() || number < 1 || number > std::numeric_limits<int>::max())
+				throw std::invalid_argument(std::string("Invalid design integer: ") + key);
+			return number.get<int>();
+		};
+		EconomyDesign design;
+		design.Name = value.at("name").get<std::string>();
+		design.Goal = value.at("goal").get<double>();
+		design.PlayTimeMinutes = integer("play_minutes");
+		design.SearchTimeSeconds = integer("search_seconds");
+		design.Candidates = integer("candidates");
+		design.Prestige = value.at("prestige").get<double>();
+		design.Milestones = value.at("milestones").get<double>();
+		design.Clicking = value.at("clicking").get<double>();
+		design.Waiting = value.at("waiting").get<double>();
+		design.ProgressionConsistency = value.value("progression_consistency", design.ProgressionConsistency);
+		design.TargetMatch = value.at("target_match").is_null() ? std::nullopt : std::optional{value.at("target_match").get<double>()};
+		if(auto valid = Validate(design); !valid) throw std::invalid_argument(valid.error());
+		return design;
+	}
+
+	void SaveDesignEconomy(const std::filesystem::path& root, const EconomyDesign& design, const GE::Economy& economy,
+		SavedDesignEconomy& saved, const GenerationCandidate* candidate) {
+		if(auto valid = Validate(design); !valid) throw std::invalid_argument(valid.error());
+		Ui::EconomyFiles files(root);
+		if(!saved.EconomyId) {
+			auto entries = files.List();
+			size_t id = entries.empty() ? 1 : entries.rbegin()->first;
+			if(!entries.empty()) {
+				if(id == std::numeric_limits<size_t>::max()) throw std::overflow_error("No economy IDs remain.");
+				++id;
+			}
+			while(std::filesystem::exists(files.Directory(id))) {
+				if(id == std::numeric_limits<size_t>::max()) throw std::overflow_error("No economy IDs remain.");
+				++id;
+			}
+			auto named = economy;
+			named.Name = design.Name;
+			auto outcome = files.Save(id, named, false);
+			if(!outcome.Committed) throw std::runtime_error("Economy was not saved.");
+			saved.EconomyId = id;
+			if(!outcome.Warning.empty()) throw std::runtime_error(outcome.Warning);
+		}
+		SaveEconomyDesign(files.Directory(*saved.EconomyId), design);
+		if(!candidate) return;
+		Ui::ScenarioFiles scenarios(root);
+		auto source = candidate->Source;
+		source.Economy = files.Load(*saved.EconomyId);
+		if(!saved.ScenarioId) saved.ScenarioId = scenarios.CreateScenario(*saved.EconomyId, {design.Name, source.Economy, source.Inputs});
+		if(!saved.SourceRunId) saved.SourceRunId = scenarios.SaveRun(*saved.EconomyId, *saved.ScenarioId, source);
+		if(candidate->Optimized && !saved.OptimizedRunId) {
+			auto optimized = *candidate->Optimized;
+			optimized.Economy = source.Economy;
+			saved.OptimizedRunId = scenarios.SaveRun(*saved.EconomyId, *saved.ScenarioId, optimized);
+		}
+	}
+}

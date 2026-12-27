@@ -24,6 +24,25 @@ namespace {
 		EXPECT_NE(result.error().find("Click mechanics"), std::string::npos);
 	}
 
+	TEST(EventSimulationTest, AutomaticClickThresholdBonusesStackAndRespectPrestige) {
+		struct Wait : SimulationStrategy {
+			std::expected<std::optional<size_t>, std::string> Choose(const EventStrategyContext&, std::span<const PurchaseCandidate>) override {
+				return std::nullopt;
+			}
+		} strategy;
+		Economy economy{.Generators = {{.Name = "Farm", .OutputResource = "food", .Income = Curve{"x"}, .Costs = {{"food", Curve{"100"}}}}},
+			.Prestige = PrestigeRule{"food", "100 * 10 ^ p"},
+			.Click = ClickRule{"food", "1", "food", "100", {{10, 2}, {25, 2.6}}, {{10, 1.2}}}};
+		SimulationOptions options{.TimeLimit = OneSecond, .Clicking = ClickMode::ThreePerSecond};
+		options.PrestigeResetCounts = {0};
+		for(auto [level, expected] : {std::pair{9u, 9.0}, {10u, 18.0}, {25u, 46.8}}) {
+			SimulationState state{.Generators = {{}}, .PrestigeLevel = 2, .ClickUpgrades = level};
+			auto result = RunEventSimulation(economy, state, options, strategy);
+			ASSERT_TRUE(result) << result.error();
+			EXPECT_NEAR(result->FinalState.Resources.GetBalance("food"), expected, 1e-10);
+		}
+	}
+
 	TEST(EventSimulationTest, ClickPayoutsAndUpgradesUseExactThreePerSecond) {
 		struct Upgrade : SimulationStrategy {
 			bool Bought{};

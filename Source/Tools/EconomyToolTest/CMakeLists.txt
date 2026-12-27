@@ -1,6 +1,7 @@
 project(EconomyToolTest)
 
 add_executable(${PROJECT_NAME}
+	src/EconomyDesign.test.cpp
 	src/EconomyTemplates.test.cpp
 	src/EconomyFiles.test.cpp
 	src/ScenarioFiles.test.cpp

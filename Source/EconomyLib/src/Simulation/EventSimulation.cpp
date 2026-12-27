@@ -274,8 +274,16 @@ namespace {
 				continue;
 			}
 			if(context.EconomyData.Click && g == context.EconomyData.Generators.size() + 1) {
-				if(candidate.Wait && *candidate.Wait < context.Options.TimeLimit - context.Elapsed && context.State.ClickUpgrades < std::numeric_limits<size_t>::max())
-					add({{g, context.State.ClickUpgrades + 1}});
+				auto owned = context.State.ClickUpgrades;
+				if(!candidate.Wait || *candidate.Wait >= context.Options.TimeLimit - context.Elapsed || owned == std::numeric_limits<size_t>::max()) continue;
+				add({{g, owned + 1}});
+				if(milestones) {
+					std::optional<size_t> next;
+					for(auto& threshold : context.EconomyData.Click->IncomeThresholds)
+						if(threshold.Index > 0 && static_cast<size_t>(threshold.Index) > owned
+							&& (!next || static_cast<size_t>(threshold.Index) < *next)) next = static_cast<size_t>(threshold.Index);
+					if(next) add({{g, *next}});
+				}
 				continue;
 			}
 			auto owned = context.State.Generators[g].Count;

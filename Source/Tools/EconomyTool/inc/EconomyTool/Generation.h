@@ -31,6 +31,9 @@ namespace EconomyTool {
 		double MinimumFirstPrestige{10}, MaximumFirstPrestige{1000};
 		double MinimumPrestigeGrowth{2}, MaximumPrestigeGrowth{100};
 		double MinimumPrestigeBonus{0.5}, MaximumPrestigeBonus{3};
+		bool VaryClickIncome{false}, VaryClickCosts{false};
+		std::optional<double> TargetMatch;
+		bool IntelligentFinalists{false};
 		bool VariesPrestige() const { return VaryPrestigeRequirement || VaryPrestigeBonus; }
 		bool operator==(const GenerationSettings&) const = default;
 	};
@@ -65,6 +68,7 @@ namespace EconomyTool {
 	struct GenerationProgress {
 		size_t Passes{}, Evaluated{}, Rejected{}, Kept{};
 		std::optional<double> BestScore;
+		std::string LastRejection;
 	};
 	using GenerationProgressCallback = std::function<void(const GenerationProgress&)>;
 

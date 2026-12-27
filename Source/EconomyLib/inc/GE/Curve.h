@@ -13,6 +13,7 @@ namespace GE {
     struct CurveThreshold {
         s32 Index{0};
         f64 Multiplier{1.0};
+        bool operator==(const CurveThreshold&) const = default;
     };
 
     class Curve {

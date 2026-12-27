@@ -1,0 +1,213 @@
+#include <EconomyTool/EconomyDesign.h>
+#include <EconomyTool/Ui/EconomyFiles.h>
+#include <gtest/gtest.h>
+#include <nlohmann/json.hpp>
+
+#include <chrono>
+#include <fstream>
+#include <limits>
+
+using namespace EconomyTool;
+
+TEST(EconomyDesignTest, ProgressionConsistencyFavorsBalancedErasAndZeroDisablesPreference) {
+	EconomyDesign design;
+	design.Prestige = design.Milestones = design.Clicking = 0;
+	auto normal = PrepareEconomyDesign(design);
+	design.ProgressionConsistency = 100;
+	auto strict = PrepareEconomyDesign(design);
+	design.ProgressionConsistency = 0;
+	auto off = PrepareEconomyDesign(design);
+	ASSERT_TRUE(normal && strict && off);
+	EXPECT_GT(normal->Targets.ProgressionPhase.Weight, 0);
+	EXPECT_GT(strict->Targets.ProgressionPhase.Weight, normal->Targets.ProgressionPhase.Weight);
+	EXPECT_GT(strict->Targets.ProgressionPhase.Minimum, normal->Targets.ProgressionPhase.Minimum);
+	EXPECT_LT(strict->Targets.ProgressionPhase.Maximum, normal->Targets.ProgressionPhase.Maximum);
+	EXPECT_EQ(off->Targets.ProgressionPhase.Weight, 0);
+	strict->Targets.ForcedWait.Weight = 0;
+	off->Targets.ForcedWait.Weight = 0;
+	Ui::SimulationRun run{.Economy = strict->Scenario.Economy, .Inputs = strict->Scenario.Inputs};
+	run.Result.Stop = GE::SimulationStop::ObjectiveReached;
+	run.Result.Elapsed = OneSecond * 100;
+	run.Result.Actions = {{1, 20 * OneSecond}, {2, 40 * OneSecond}, {3, 60 * OneSecond}, {4, 80 * OneSecond}};
+	auto balanced = EvaluateFitness(run, strict->Targets);
+	run.Result.Actions = {{1, 50 * OneSecond}, {2, 75 * OneSecond}, {3, 88 * OneSecond}, {4, 94 * OneSecond}};
+	auto uneven = EvaluateFitness(run, strict->Targets);
+	ASSERT_TRUE(balanced && uneven);
+	EXPECT_GT(balanced->Score, uneven->Score);
+	auto unweighted = EvaluateFitness(run, off->Targets);
+	ASSERT_TRUE(unweighted);
+	EXPECT_EQ(unweighted->Measurements[7].WeightFraction, 0);
+	design.ProgressionConsistency = 101;
+	EXPECT_FALSE(PrepareEconomyDesign(design));
+}
+
+TEST(EconomyDesignTest, FeatureOffCreatesPlayableIdleStartAndEmphasisAddsMilestones) {
+	EconomyDesign design;
+	design.Prestige = design.Milestones = design.Clicking = 0;
+	auto idle = PrepareEconomyDesign(design);
+	ASSERT_TRUE(idle) << idle.error();
+	EXPECT_FALSE(idle->Scenario.Economy.Prestige);
+	EXPECT_FALSE(idle->Scenario.Economy.Click);
+	EXPECT_EQ(idle->Scenario.Inputs.Generators.front().Count, 1);
+	for(auto& generator : idle->Scenario.Economy.Generators) EXPECT_TRUE(generator.Thresholds.empty());
+	design.Milestones = 25;
+	auto sparse = PrepareEconomyDesign(design);
+	design.Milestones = 100;
+	design.Clicking = 100;
+	auto active = PrepareEconomyDesign(design);
+	ASSERT_TRUE(sparse && active);
+	EXPECT_LT(sparse->Scenario.Economy.Generators.front().Thresholds.size(), active->Scenario.Economy.Generators.front().Thresholds.size());
+	EXPECT_LT(sparse->Scenario.Economy.Generators.front().Thresholds.front().IncomeMultiplier,
+		active->Scenario.Economy.Generators.front().Thresholds.front().IncomeMultiplier);
+	EXPECT_EQ(active->Scenario.Inputs.Generators.front().Count, 0);
+	EXPECT_TRUE(active->Search.VaryClickIncome && active->Search.VaryClickCosts);
+	EXPECT_FALSE(active->Scenario.Economy.Click->IncomeThresholds.empty());
+	EXPECT_FALSE(active->Scenario.Economy.Click->CostThresholds.empty());
+	EXPECT_GT(active->Targets.LaterClickShare.Minimum, 0);
+}
+
+TEST(EconomyDesignTest, RefinementPreservesCurvesAndDoesNotMutateStartingEconomy) {
+	EconomyDesign design;
+	auto initial = PrepareEconomyDesign(design);
+	ASSERT_TRUE(initial);
+	auto source = initial->Scenario.Economy;
+	source.Generators.front().Income.SetExpression("3 * x");
+	source.Click->Income = "7 * 1.12 ^ x";
+	design.Name = "More clicking";
+	design.Clicking = 90;
+	auto refined = PrepareEconomyDesign(design, &source);
+	ASSERT_TRUE(refined) << refined.error();
+	EXPECT_EQ(refined->Scenario.Economy.Name, "More clicking");
+	EXPECT_EQ(refined->Scenario.Economy.Generators.front().Income.GetExpression(), "3 * x");
+	EXPECT_EQ(refined->Scenario.Economy.Click->Income, source.Click->Income);
+	EXPECT_EQ(source.Name, initial->Scenario.Economy.Name);
+	EXPECT_GT(refined->Targets.LaterClickShare.Minimum, initial->Targets.LaterClickShare.Minimum);
+	design.Clicking = design.Prestige = design.Milestones = 0;
+	auto disabled = PrepareEconomyDesign(design, &source);
+	ASSERT_TRUE(disabled);
+	EXPECT_FALSE(disabled->Scenario.Economy.Click);
+	EXPECT_FALSE(disabled->Scenario.Economy.Prestige);
+	EXPECT_TRUE(source.Click && source.Prestige);
+}
+
+TEST(EconomyDesignTest, AcceptsLongIntegerDurationsAndRejectsInvalidInputsAndMultipleResources) {
+	EconomyDesign design;
+	design.PlayTimeMinutes = 365 * 24 * 60;
+	design.SearchTimeSeconds = 2 * 86400;
+	auto longGame = PrepareEconomyDesign(design);
+	ASSERT_TRUE(longGame) << longGame.error();
+	EXPECT_GT(longGame->Scenario.Economy.Generators.front().Income.Evaluate({{"x", 1}}), 0);
+	EXPECT_EQ(longGame->Search.SearchSeconds, 2 * 86400);
+	design.Goal = std::numeric_limits<double>::infinity();
+	EXPECT_FALSE(PrepareEconomyDesign(design));
+	design.Goal = 1000;
+	design.Name = " ";
+	EXPECT_FALSE(PrepareEconomyDesign(design));
+	design.Name = "Valid";
+	design.SearchTimeSeconds = 0;
+	EXPECT_FALSE(PrepareEconomyDesign(design));
+	design.SearchTimeSeconds = 10;
+	auto multi = longGame->Scenario.Economy;
+	multi.Generators.back().OutputResource = "Other";
+	EXPECT_FALSE(PrepareEconomyDesign(design, &multi));
+}
+
+TEST(EconomyDesignTest, DefaultExperienceProducesCompletedCandidatesWithinSearchBudget) {
+	EconomyDesign design;
+	design.Goal = 10000;
+	design.Candidates = 1;
+	design.TargetMatch.reset();
+	auto setup = PrepareEconomyDesign(design);
+	ASSERT_TRUE(setup) << setup.error();
+	setup->Search.MaxPasses = 2;
+	setup->Search.Starts = 2;
+	setup->Search.Variations = 3;
+	setup->Search.OptimizerSeconds = 5;
+	setup->Search.Workers = 1;
+	auto result = GenerateEconomies(setup->Scenario, setup->Targets, setup->Search);
+	ASSERT_TRUE(result) << result.error();
+	ASSERT_FALSE(result->Candidates.empty()) << result->LastRejection;
+	for(auto& candidate : result->Candidates) {
+		EXPECT_EQ(candidate.Source.Result.Stop, GE::SimulationStop::ObjectiveReached);
+		EXPECT_EQ(candidate.Optimized->Result.Stop, GE::SimulationStop::ObjectiveReached);
+		EXPECT_TRUE(candidate.Source.Economy.Click && candidate.Source.Economy.Prestige);
+		EXPECT_EQ(candidate.Source.Inputs.Strategy, GE::StrategyKind::PrestigeCycles);
+	}
+}
+
+namespace {
+	class DesignFilesTest : public ::testing::Test {
+	protected:
+		std::filesystem::path Root;
+		void SetUp() override {
+			Root = std::filesystem::temp_directory_path() / ("EconomyDesign_" +
+				std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+			std::filesystem::create_directories(Root);
+		}
+		void TearDown() override { std::filesystem::remove_all(Root); }
+	};
+}
+
+TEST_F(DesignFilesTest, SettingsRoundTripAndFailedSavePreservesPreviousSettings) {
+	EconomyDesign design;
+	design.TargetMatch.reset();
+	design.PlayTimeMinutes = 525600;
+	design.ProgressionConsistency = 87;
+	EXPECT_FALSE(LoadEconomyDesign(Root));
+	SaveEconomyDesign(Root, design);
+	EXPECT_EQ(LoadEconomyDesign(Root), design);
+	std::ofstream(Root / "design.json.tmp") << "existing";
+	auto edited = design;
+	edited.Clicking = 100;
+	EXPECT_THROW(SaveEconomyDesign(Root, edited), std::runtime_error);
+	EXPECT_EQ(LoadEconomyDesign(Root), design);
+	std::ofstream(Root / "design.json", std::ios::trunc) << "{}";
+	EXPECT_THROW(LoadEconomyDesign(Root), std::exception);
+}
+
+TEST_F(DesignFilesTest, OlderDesignsDefaultProgressionConsistencyWithoutChangingOtherSettings) {
+	EconomyDesign design;
+	design.Clicking = 90;
+	SaveEconomyDesign(Root, design);
+	nlohmann::json value;
+	{ std::ifstream input(Root / "design.json"); input >> value; }
+	value.erase("progression_consistency");
+	std::ofstream(Root / "design.json", std::ios::trunc) << value.dump();
+	EXPECT_EQ(LoadEconomyDesign(Root), design);
+}
+
+TEST_F(DesignFilesTest, SavesAndPromotesRealCandidatesWithoutOverwritingCollectionAndRetriesWithoutDuplicates) {
+	EconomyDesign design;
+	design.Goal = 1000;
+	design.Prestige = design.Milestones = 0;
+	design.Candidates = 2;
+	auto setup = PrepareEconomyDesign(design);
+	ASSERT_TRUE(setup) << setup.error();
+	setup->Search.Workers = 1;
+	setup->Search.MaxPasses = 2;
+	setup->Search.Variations = 3;
+	setup->Search.Starts = 2;
+	auto result = GenerateEconomies(setup->Scenario, setup->Targets, setup->Search);
+	ASSERT_TRUE(result) << result.error();
+	ASSERT_FALSE(result->Candidates.empty()) << result->LastRejection;
+	SavedDesignEconomy collection;
+	SaveDesignEconomy(Root, design, setup->Scenario.Economy, collection);
+	SavedGenerationCandidate saved;
+	auto& candidate = result->Candidates.front();
+	SaveGenerationCandidate(Root, *collection.EconomyId, design.Name, candidate, saved);
+	ASSERT_TRUE(saved.VariationId && saved.ScenarioId);
+	auto variations = Ui::EconomyFiles(Root).ListVariations(*collection.EconomyId);
+	SavedDesignEconomy promoted;
+	SaveDesignEconomy(Root, design, candidate.Source.Economy, promoted, &candidate);
+	ASSERT_TRUE(promoted.EconomyId && promoted.ScenarioId && promoted.SourceRunId);
+	EXPECT_NE(promoted.EconomyId, collection.EconomyId);
+	EXPECT_EQ(Ui::EconomyFiles(Root).ListVariations(*collection.EconomyId).size(), variations.size());
+	auto scenarios = Ui::ScenarioFiles(Root).ListScenarios(*promoted.EconomyId);
+	auto runs = Ui::ScenarioFiles(Root).ListRuns(*promoted.EconomyId, *promoted.ScenarioId);
+	SaveDesignEconomy(Root, design, candidate.Source.Economy, promoted, &candidate);
+	EXPECT_EQ(Ui::ScenarioFiles(Root).ListScenarios(*promoted.EconomyId).size(), scenarios.size());
+	EXPECT_EQ(Ui::ScenarioFiles(Root).ListRuns(*promoted.EconomyId, *promoted.ScenarioId).size(), runs.size());
+	EXPECT_EQ(LoadEconomyDesign(Ui::EconomyFiles(Root).Directory(*promoted.EconomyId)), design);
+	ASSERT_TRUE(runs.at(*promoted.SourceRunId).Value);
+	EXPECT_EQ(runs.at(*promoted.SourceRunId).Value->Result.Stop, GE::SimulationStop::ObjectiveReached);
+}

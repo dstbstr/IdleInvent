@@ -85,6 +85,10 @@ namespace {
 			{"requirement", economy.Prestige->Requirement}, {"bonus_per_level", economy.Prestige->BonusPerLevel}};
 		if(economy.Click) result["click"] = {{"output_resource", economy.Click->OutputResource}, {"income", economy.Click->Income},
 			{"cost_resource", economy.Click->CostResource}, {"cost", economy.Click->Cost}};
+		if(economy.Click) for(auto [name, thresholds] : {std::pair{"income_thresholds", &economy.Click->IncomeThresholds}, {"cost_thresholds", &economy.Click->CostThresholds}}) {
+			result["click"][name] = Json::array();
+			for(auto& threshold : *thresholds) result["click"][name].push_back({{"count", threshold.Index}, {"multiplier", threshold.Multiplier}});
+		}
 		return result;
 	}
 	std::expected<size_t, std::string> FindGenerator(const EconomyEditor::Editor& editor, const std::string& name) {
@@ -185,6 +189,17 @@ namespace EconomyHeadless {
 			if(!output || !income || !costResource || !cost) return Invalid("Clicking requires output_resource, income, cost_resource, and cost.");
 			auto draft = editor.GetEconomy();
 			draft.Click = GE::ClickRule{*output, *income, *costResource, *cost};
+			for(auto [name, thresholds] : {std::pair{"income_thresholds", &draft.Click->IncomeThresholds}, {"cost_thresholds", &draft.Click->CostThresholds}}) {
+				if(!params.contains(name)) continue;
+				if(!params.at(name).is_array()) return Invalid(std::string("Expected threshold array: ") + name);
+				for(auto& threshold : params.at(name)) {
+					if(!threshold.is_object() || !threshold.contains("count") || !threshold.at("count").is_number_integer()
+						|| threshold.at("count") < 0 || threshold.at("count") > std::numeric_limits<s32>::max()
+						|| !threshold.contains("multiplier") || !threshold.at("multiplier").is_number())
+						return Invalid("Click thresholds require count and multiplier.");
+					thresholds->push_back({threshold.at("count").get<s32>(), threshold.at("multiplier").get<double>()});
+				}
+			}
 			if(auto valid = GE::EvaluateClick(draft, 0, 0); !valid) return Invalid(valid.error());
 			return Done(editor.SetClick(std::move(draft.Click)));
 		}

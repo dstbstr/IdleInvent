@@ -117,3 +117,20 @@ TEST(ThresholdPlotTest, RejectsMoveWhenIncomeCannotDetermineMultiplier) {
 	EXPECT_EQ(editor.GetEconomy().Generators[0].Thresholds[0].Index, 8);
 	EXPECT_DOUBLE_EQ(editor.GetEconomy().Generators[0].Thresholds[0].IncomeMultiplier, 1);
 }
+#include <EconomyTool/Ui/ThresholdProgress.h>
+
+TEST(ThresholdProgressTest, MeasuresProgressSincePreviousMilestoneAndCombinesSameLevelBonuses) {
+	std::vector<GE::CurveThreshold> thresholds{{25, 2.6}, {10, 2}, {50, 3}};
+	auto next = EconomyTool::Ui::NextThresholdProgress(thresholds, 16);
+	ASSERT_TRUE(next);
+	EXPECT_EQ(next->Previous, 10);
+	EXPECT_EQ(next->Next, 25);
+	EXPECT_DOUBLE_EQ(next->Multiplier, 2.6);
+	EXPECT_DOUBLE_EQ(next->Fraction, 6.0 / 15);
+	EXPECT_EQ(EconomyTool::Ui::NextThresholdProgress(thresholds, 25)->Previous, 25);
+	EXPECT_DOUBLE_EQ(EconomyTool::Ui::NextThresholdProgress(thresholds, 25)->Fraction, 0);
+	EXPECT_FALSE(EconomyTool::Ui::NextThresholdProgress(thresholds, 50));
+	thresholds.push_back({25, 2});
+	EXPECT_DOUBLE_EQ(EconomyTool::Ui::NextThresholdProgress(thresholds, 16)->Multiplier, 5.2);
+	EXPECT_EQ(EconomyTool::Ui::NextThresholdProgress(thresholds, 0)->Next, 10);
+}
