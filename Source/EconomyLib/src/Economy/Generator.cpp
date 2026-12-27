@@ -1,4 +1,5 @@
 #include "GE/Economy/Generator.h"
+#include "GE/Economy/Economy.h"
 
 #include <cmath>
 #include <limits>
@@ -13,6 +14,22 @@ namespace {
 }
 
 namespace GE {
+	std::expected<ClickValues, std::string> EvaluateClick(const Economy& economy, size_t upgrades, size_t prestigeLevel) {
+		if(!economy.Click) return std::unexpected("Click mechanics are not enabled.");
+		auto& click = *economy.Click;
+		if(click.OutputResource.empty() || click.CostResource.empty()) return std::unexpected("Click output and cost resources are required.");
+		try {
+			Math::VarMap vars{{"x", static_cast<double>(upgrades)}};
+			auto income = Curve{click.Income}.Evaluate(vars) * economy.PrestigeMultiplier(prestigeLevel);
+			auto cost = Curve{click.Cost}.Evaluate(vars);
+			if(!std::isfinite(income) || income <= 0 || !std::isfinite(cost) || cost < 0)
+				return std::unexpected("Click income must be positive and upgrade cost must be nonnegative and finite.");
+			return ClickValues{income, cost};
+		} catch(const std::logic_error& error) {
+			return std::unexpected(std::string("Cannot evaluate click curves: ") + error.what());
+		}
+	}
+
 	bool Threshold::Reached(const Math::VarMap& vars) const {
 		if(!AllGenerators) return vars.at("x") >= Index;
 		bool found = false;

@@ -14,6 +14,35 @@ namespace {
 		auto distance = value < target.Minimum ? target.Minimum - value : value > target.Maximum ? value - target.Maximum : 0;
 		return distance == 0 ? 0 : 1 / (1 + target.PenaltyDistance / distance);
 	}
+
+	struct WaitReplay : GE::SimulationStrategy {
+		const GE::EventSimulationResult& Trace;
+		BaseTime Forced{}, LongestForced{}, LongestStrategic{};
+
+		explicit WaitReplay(const GE::EventSimulationResult& trace) : Trace(trace) {}
+
+		std::expected<std::optional<size_t>, std::string> Choose(const GE::EventStrategyContext& context,
+			std::span<const GE::PurchaseCandidate> candidates) override {
+			auto last = context.Actions == Trace.Actions.size();
+			auto end = last ? Trace.Elapsed : Trace.Actions[context.Actions].Elapsed;
+			auto gap = end - context.Elapsed;
+			if(gap < ZeroTime) return std::unexpected("Saved actions do not match replay timing.");
+			auto forced = gap;
+			for(auto& candidate : candidates)
+				if(candidate.Wait) forced = std::min(forced, *candidate.Wait);
+			Forced += forced;
+			LongestForced = std::max(LongestForced, forced);
+			LongestStrategic = std::max(LongestStrategic, gap - forced);
+			if(last) return std::nullopt;
+			return Trace.Actions[context.Actions].GeneratorIndex;
+		}
+	};
+
+	auto Metrics(const EconomyTool::FitnessTargets& targets) {
+		return std::array{targets.PurchaseWait, targets.StreakLength, targets.CompletionTime, targets.OptimizationGain, targets.FinalWait,
+			targets.AcceleratingStretches, targets.MaximumWait, targets.ProgressionPhase, targets.PrestigeCount, targets.PrestigeCycle,
+			targets.PurchaseRate, targets.ForcedWait, targets.StrategicWait, targets.OpeningClickShare, targets.LaterClickShare};
+	}
 }
 
 namespace EconomyTool {
@@ -36,7 +65,7 @@ namespace EconomyTool {
 		GE::SerializeGenerators(source.Economy, original);
 		if(economy.str() != original.str()) return false;
 		if(optimized.Human && (optimized.Human->Purchases != source.Human->Purchases || optimized.Human->Elapsed != source.Human->Elapsed
-			|| optimized.Human->Stop != source.Human->Stop)) return false;
+			|| optimized.Human->Stop != source.Human->Stop || optimized.Human->ClickCount != source.Human->ClickCount)) return false;
 		if(!optimized.HillClimb->SourceActions) return optimized.Human.has_value();
 		auto& actions = *optimized.HillClimb->SourceActions;
 		if(optimized.HillClimb->SourceElapsed != source.Result.Elapsed || actions.size() != source.Result.Actions.size()) return false;
@@ -79,8 +108,7 @@ namespace EconomyTool {
 	}
 
 	std::expected<void, std::string> ValidateFitnessTargets(const FitnessTargets& targets) {
-		std::array settings{targets.PurchaseWait, targets.StreakLength, targets.CompletionTime, targets.OptimizationGain, targets.FinalWait,
-			targets.AcceleratingStretches, targets.MaximumWait, targets.ProgressionPhase};
+		auto settings = Metrics(targets);
 		double maxWeight = 0;
 		for(auto& target : settings) {
 			if(!std::isfinite(target.Minimum) || !std::isfinite(target.Maximum) || target.Minimum > target.Maximum
@@ -99,8 +127,19 @@ namespace EconomyTool {
 			return std::unexpected("Accelerating stretches must be between zero and 100 percent; maximum wait must be nonnegative.");
 		if(targets.ProgressionPhase.Minimum < 0)
 			return std::unexpected("Progression phase shares must be nonnegative percentages of an equal share.");
+		if(targets.PrestigeCount.Minimum < 0 || targets.PrestigeCount.Maximum != std::floor(targets.PrestigeCount.Maximum)
+			|| targets.PrestigeCount.Minimum != std::floor(targets.PrestigeCount.Minimum))
+			return std::unexpected("Prestige count targets must be nonnegative whole numbers.");
+		if(targets.PrestigeCycle.Minimum < 0 || !std::isfinite(targets.PrestigeCycleGrowth) || targets.PrestigeCycleGrowth < 1)
+			return std::unexpected("Cycle shares must be nonnegative and duration growth must be finite and at least 1.");
+		if(targets.PurchaseRate.Minimum < 0 || targets.ForcedWait.Minimum < 0 || targets.StrategicWait.Minimum < 0)
+			return std::unexpected("Purchase rate and wait ranges must be nonnegative.");
+		for(auto& target : {targets.OpeningClickShare, targets.LaterClickShare})
+			if(target.Minimum < 0 || target.Maximum > 100) return std::unexpected("Click income shares must be between zero and 100 percent.");
 		if(targets.CompletionTime.Curve || targets.OptimizationGain.Curve || targets.FinalWait.Curve ||
-			targets.AcceleratingStretches.Curve || targets.MaximumWait.Curve || targets.ProgressionPhase.Curve)
+			targets.AcceleratingStretches.Curve || targets.MaximumWait.Curve || targets.ProgressionPhase.Curve
+			|| targets.PrestigeCount.Curve || targets.PrestigeCycle.Curve || targets.PurchaseRate.Curve || targets.ForcedWait.Curve || targets.StrategicWait.Curve
+			|| targets.OpeningClickShare.Curve || targets.LaterClickShare.Curve)
 			return std::unexpected("Only purchase waits and same-generator streaks support curve targets.");
 		for(auto* target : {&targets.PurchaseWait, &targets.StreakLength}) {
 			if(!target->Curve) continue;
@@ -118,14 +157,13 @@ namespace EconomyTool {
 		const Ui::SimulationRun* comparison) {
 		auto valid = ValidateFitnessTargets(targets);
 		if(!valid) return std::unexpected(valid.error());
-		std::array settings{targets.PurchaseWait, targets.StreakLength, targets.CompletionTime, targets.OptimizationGain, targets.FinalWait,
-			targets.AcceleratingStretches, targets.MaximumWait, targets.ProgressionPhase};
+		auto settings = Metrics(targets);
 		double maxWeight = 0;
 		for(auto& target : settings) maxWeight = std::max(maxWeight, target.Weight);
 		if(!Completed(run)) return std::unexpected("Run is incomplete; no fitness score.");
 		if(run.Result.Elapsed < ZeroTime) return std::unexpected("Run has a negative elapsed time.");
 
-		FitnessProfile profile{.Score = 0, .Measurements = {}, .Purchases = run.Result.Actions.size(), .LongestWait = 0, .LongestStreak = 0};
+		FitnessProfile profile{.Score = 0, .Measurements = {}, .Purchases = 0, .LongestWait = 0, .LongestStreak = 0};
 		auto& measures = profile.Measurements;
 		double waitSum = 0, waitPenalty = 0, streakSum = 0, streakPenalty = 0;
 		size_t streak = 0, streakCount = 0, purchase = 0, streakStart = 1;
@@ -166,9 +204,20 @@ namespace EconomyTool {
 			return {};
 		};
 		for(auto& action : run.Result.Actions) {
-			if(action.GeneratorIndex >= run.Economy.Generators.size() || action.Elapsed < previousTime || action.Elapsed > run.Result.Elapsed)
+			if(!run.Economy.ValidAction(action.GeneratorIndex) || action.Elapsed < previousTime || action.Elapsed > run.Result.Elapsed)
 				return std::unexpected("Run contains an invalid generator index or purchase timestamp.");
 			auto wait = std::chrono::duration<double>(action.Elapsed - previousTime).count();
+			profile.LongestWait = std::max(profile.LongestWait, wait);
+			if(action.GeneratorIndex == run.Economy.Generators.size()) {
+				if(auto finished = finishStreak(); !finished) return std::unexpected(finished.error());
+				finishAcceleration();
+				streak = 0;
+				streakStart = purchase + 1;
+				previousGenerator.reset();
+				previousTime = action.Elapsed;
+				continue;
+			}
+			++profile.Purchases;
 			if(previousGenerator == action.GeneratorIndex && wait < previousWait) ++decreasing;
 			else finishAcceleration();
 			previousWait = wait;
@@ -203,18 +252,130 @@ namespace EconomyTool {
 				if(curves[i]) measures[i].Penalty = relativeErrors[i] == 0 ? 0 : 1 / (1 + settings[i].PenaltyDistance / relativeErrors[i]);
 		}
 		auto elapsed = std::chrono::duration<double>(run.Result.Elapsed).count();
+		if(elapsed > 0) {
+			auto rate = 60 * static_cast<double>(profile.Purchases) / elapsed;
+			measures[10] = {rate, Penalty(rate, targets.PurchaseRate), rate, rate};
+		}
+		if(targets.OpeningClickShare.Weight || targets.LaterClickShare.Weight ||
+			(run.Economy.Click && !run.Result.Samples.empty())) {
+			if(run.Economy.Click && run.Options.Clicking != GE::ClickMode::ThreePerSecond)
+				return std::unexpected("Click share scoring requires a normalized three-clicks-per-second run.");
+			auto& samples = run.Result.Samples;
+			if(samples.empty() || samples.front().Elapsed != ZeroTime || samples.back().Elapsed != run.Result.Elapsed)
+				return std::unexpected("Click share scoring requires samples covering the full run.");
+			auto initiallyLater = false;
+			for(size_t i = 1; i < run.Inputs.Generators.size(); ++i)
+				initiallyLater |= run.Inputs.Generators[i].Count > 0;
+			bool later = initiallyLater;
+			size_t action = 0, upgrades = 0, prestige = 0;
+			double clickRate = 0;
+			bool clickDirty = true;
+			std::array<double, 2> sums{}, penalties{};
+			for(size_t i = 0; i + 1 < samples.size(); ++i) {
+				auto& sample = samples[i];
+				auto duration = std::chrono::duration<double>(samples[i + 1].Elapsed - sample.Elapsed).count();
+				if(duration < 0) return std::unexpected("Click share samples must have nondecreasing timestamps.");
+				while(action < run.Result.Actions.size() && run.Result.Actions[action].Elapsed <= sample.Elapsed) {
+					auto index = run.Result.Actions[action++].GeneratorIndex;
+					if(index == run.Economy.Generators.size()) {
+						++prestige;
+						upgrades = 0;
+						later = initiallyLater;
+						clickDirty = true;
+					} else if(index == run.Economy.Generators.size() + 1) {
+						++upgrades;
+						clickDirty = true;
+					}
+					else if(index > 0) later = true;
+				}
+				if(duration == 0) continue;
+				double share = 0;
+				if(run.Economy.Click) {
+					if(clickDirty) {
+						auto click = GE::EvaluateClick(run.Economy, upgrades, prestige);
+						if(!click) return std::unexpected(click.error());
+						clickRate = 3 * click->Income;
+						clickDirty = false;
+					}
+					auto resource = sample.Resources.find(run.Economy.Click->OutputResource);
+					if(resource == sample.Resources.end() || !std::isfinite(clickRate) || !std::isfinite(resource->second.Income) ||
+						resource->second.Income <= 0 || clickRate > resource->second.Income * (1 + 1e-12))
+						return std::unexpected("Click share samples must include normalized click income.");
+					share = std::clamp(100 * (clickRate / resource->second.Income), 0.0, 100.0);
+				}
+				auto phase = later ? 1u : 0u;
+				sums[phase] += share * duration;
+				penalties[phase] += Penalty(share, settings[13 + phase]) * duration;
+				profile.ClickPhaseSeconds[phase] += duration;
+				recordRange(measures[13 + phase], share);
+			}
+			for(size_t phase = 0; phase < 2; ++phase) {
+				auto duration = profile.ClickPhaseSeconds[phase];
+				if(duration == 0) continue;
+				measures[13 + phase].Value = sums[phase] / duration;
+				measures[13 + phase].Penalty = penalties[phase] / duration;
+			}
+		}
+		if(targets.ForcedWait.Weight || targets.StrategicWait.Weight) {
+			auto prepared = Ui::PrepareSimulation(run.Economy, run.Inputs);
+			if(!prepared) return std::unexpected(prepared.error());
+			WaitReplay waits(run.Result);
+			auto replay = GE::RunEventSimulation(run.Economy, std::move(prepared->first), prepared->second, waits);
+			if(!replay) return std::unexpected(replay.error());
+			if(replay->Elapsed != run.Result.Elapsed || !std::ranges::equal(replay->Actions, run.Result.Actions, {}, &GE::SimulationAction::Elapsed, &GE::SimulationAction::Elapsed))
+				return std::unexpected("Wait scoring requires a matching earliest-affordable replay.");
+			auto seconds = [](BaseTime time) { return std::chrono::duration<double>(time).count(); };
+			profile.ForcedSeconds = seconds(waits.Forced);
+			profile.StrategicSeconds = seconds(run.Result.Elapsed - waits.Forced);
+			auto forced = seconds(waits.LongestForced), strategic = seconds(waits.LongestStrategic);
+			measures[11] = {forced, Penalty(forced, targets.ForcedWait), forced, forced};
+			measures[12] = {strategic, Penalty(strategic, targets.StrategicWait), strategic, strategic};
+		}
+		auto cycleStart = ZeroTime;
+		for(auto& action : run.Result.Actions) if(action.GeneratorIndex == run.Economy.Generators.size()) {
+			profile.PrestigeCycleShares.push_back(std::chrono::duration<double>(action.Elapsed - cycleStart).count());
+			cycleStart = action.Elapsed;
+		}
+		auto resets = static_cast<double>(profile.PrestigeCycleShares.size());
+		measures[8] = {resets, Penalty(resets, targets.PrestigeCount), resets, resets};
+		profile.PrestigeCycleShares.push_back(std::chrono::duration<double>(run.Result.Elapsed - cycleStart).count());
+		if(elapsed > 0 && run.Economy.Prestige) {
+			double cyclePenalty = 0, sum = 0, relativeSum = 0, weight = 1;
+			auto count = profile.PrestigeCycleShares.size();
+			profile.PrestigeCycleTargets.resize(count);
+			for(size_t i = count; i > 0; --i) {
+				profile.PrestigeCycleTargets[i - 1] = weight;
+				sum += weight;
+				weight /= targets.PrestigeCycleGrowth;
+			}
+			for(size_t i = 0; i < count; ++i) {
+				auto& share = profile.PrestigeCycleShares[i];
+				share = 100 * share / elapsed;
+				auto& expected = profile.PrestigeCycleTargets[i];
+				expected *= 100 / sum;
+				auto relative = 100 * share / expected;
+				if(!std::isfinite(relativeSum + relative)) return std::unexpected("Cycle growth is too large for this many resets.");
+				relativeSum += relative;
+				cyclePenalty += Penalty(relative, targets.PrestigeCycle);
+				recordRange(measures[9], relative);
+			}
+			measures[9].Value = relativeSum / static_cast<double>(count);
+			measures[9].Penalty = cyclePenalty / static_cast<double>(profile.PrestigeCycleShares.size());
+		} else profile.PrestigeCycleShares.clear();
 		if(elapsed > 0 && !run.Economy.Generators.empty()) {
 			auto count = run.Economy.Generators.size();
 			profile.ProgressionPhaseShares.resize(count);
 			size_t phase = 0;
 			for(size_t i = 0; i < std::min(count, run.Inputs.Generators.size()); ++i)
 				if(run.Inputs.Generators[i].Count > 0) phase = i;
+			auto initialPhase = phase;
 			auto previous = ZeroTime;
 			for(auto& action : run.Result.Actions) {
-				if(action.GeneratorIndex >= count)
+				if(!run.Economy.ValidAction(action.GeneratorIndex))
 					return std::unexpected("Progression phase purchase references an unknown generator.");
 				profile.ProgressionPhaseShares[phase] += std::chrono::duration<double>(action.Elapsed - previous).count();
-				phase = std::max(phase, action.GeneratorIndex);
+				if(action.GeneratorIndex == count) phase = initialPhase;
+				else if(action.GeneratorIndex < count) phase = std::max(phase, action.GeneratorIndex);
 				previous = action.Elapsed;
 			}
 			profile.ProgressionPhaseShares[phase] += std::chrono::duration<double>(run.Result.Elapsed - previous).count();
@@ -256,6 +417,10 @@ namespace EconomyTool {
 			if(settings[i].Weight == 0) continue;
 			if(!measures[i].Penalty) return std::unexpected(i == 3 ? "Select a comparison run or set optimization gain weight to zero."
 				: i == 7 ? "Progression phase scoring requires generators and positive elapsed time."
+				: i == 9 ? "Prestige cycle scoring requires enabled prestige and positive elapsed time."
+				: i == 10 ? "Purchase rate requires positive elapsed time."
+				: i == 13 ? "Opening click share requires positive time before reaching a higher generator tier."
+				: i == 14 ? "Later click share requires positive time after reaching a higher generator tier."
 				: "Run has no purchases; disable wait and streak weights to score completion time alone.");
 			totalWeight += settings[i].Weight / maxWeight;
 		}

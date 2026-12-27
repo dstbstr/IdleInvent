@@ -39,12 +39,30 @@ namespace {
 		std::jthread m_Thread;
 	};
 
-	void Scale(GE::Curve& curve, double magnitude) {
-		if(magnitude == 1) return;
+	std::string Decimal(double magnitude) {
 		char buffer[1024];
 		auto [end, error] = std::to_chars(buffer, buffer + sizeof(buffer), magnitude, std::chars_format::fixed);
 		if(error != std::errc{}) throw std::invalid_argument("Cannot represent curve magnitude.");
-		curve.SetExpression("(" + curve.GetExpression() + ") * " + std::string(buffer, end));
+		return std::string(buffer, end);
+	}
+
+	void Scale(GE::Curve& curve, double magnitude) {
+		if(magnitude != 1) curve.SetExpression("(" + curve.GetExpression() + ") * " + Decimal(magnitude));
+	}
+
+	void SamplePrestige(GE::PrestigeRule& rule, const GenerationSettings& settings, std::mt19937_64& random, bool initial) {
+		auto logarithmic = [&](double minimum, double maximum) {
+			if(minimum == maximum) return minimum;
+			return std::clamp(std::exp(std::uniform_real_distribution<double>(std::log(minimum), std::log(maximum))(random)), minimum, maximum);
+		};
+		auto requirement = settings.VaryPrestigeRequirement && (initial || !settings.VaryPrestigeBonus || std::bernoulli_distribution(0.5)(random));
+		if(requirement) {
+			auto first = logarithmic(settings.MinimumFirstPrestige, settings.MaximumFirstPrestige);
+			auto growth = logarithmic(settings.MinimumPrestigeGrowth, settings.MaximumPrestigeGrowth);
+			rule.Requirement = Decimal(first) + " * " + Decimal(growth) + " ^ p";
+		}
+		if(settings.VaryPrestigeBonus && (initial || !requirement))
+			rule.BonusPerLevel = std::uniform_real_distribution<double>(settings.MinimumPrestigeBonus, settings.MaximumPrestigeBonus)(random);
 	}
 
 	double ShapeAnchor(const GE::Curve& curve, bool income) {
@@ -420,7 +438,8 @@ namespace {
 		auto score = EvaluateFitness(optimized, effective, source.Options.Goal == GE::SimulationGoal::TimeLimit ? nullptr : &source);
 		if(!score) return std::unexpected(score.error());
 		std::string scope;
-		for(auto [enabled, name] : {std::pair{settings.VaryIncome, "Income"}, {settings.VaryCosts, "Cost"}, {settings.VaryIntervals, "Interval"}, {settings.VaryThresholds, "Threshold"}})
+		for(auto [enabled, name] : {std::pair{settings.VaryIncome, "Income"}, {settings.VaryCosts, "Cost"}, {settings.VaryIntervals, "Interval"},
+			{settings.VaryThresholds, "Threshold"}, {settings.VariesPrestige(), "Prestige"}})
 			if(enabled) { if(!scope.empty()) scope += "+"; scope += name; }
 		return GenerationCandidate{std::move(magnitudes), std::move(source), std::move(optimized), *score, std::move(shapes), std::move(intervals), std::move(scope)};
 	}
@@ -428,8 +447,14 @@ namespace {
 
 namespace EconomyTool {
 	std::expected<void, std::string> ValidateGenerationSettings(const GenerationSettings& settings) {
-		if(!settings.VaryIncome && !settings.VaryCosts && !settings.VaryIntervals && !settings.VaryThresholds)
-			return std::unexpected("Select income, costs, payout intervals, or thresholds to vary.");
+		if(!settings.VaryIncome && !settings.VaryCosts && !settings.VaryIntervals && !settings.VaryThresholds && !settings.VariesPrestige())
+			return std::unexpected("Select income, costs, payout intervals, thresholds, or prestige to vary.");
+		auto validRange = [](double low, double high) { return low > 0 && low <= high && std::isfinite(high); };
+		if(settings.VaryPrestigeRequirement && (!validRange(settings.MinimumFirstPrestige, settings.MaximumFirstPrestige)
+			|| !validRange(settings.MinimumPrestigeGrowth, settings.MaximumPrestigeGrowth) || settings.MinimumPrestigeGrowth <= 1))
+			return std::unexpected("Prestige ranges must be positive, finite and ordered, with growth greater than 1.");
+		if(settings.VaryPrestigeBonus && !validRange(settings.MinimumPrestigeBonus, settings.MaximumPrestigeBonus))
+			return std::unexpected("Prestige bonus bounds must be positive, finite and ordered.");
 		if(settings.VaryThresholds) {
 			if(!std::isfinite(settings.MinimumThresholdMultiplier) || !std::isfinite(settings.MaximumThresholdMultiplier)
 				|| settings.MinimumThresholdMultiplier < 1 || settings.MinimumThresholdMultiplier > settings.MaximumThresholdMultiplier
@@ -455,7 +480,8 @@ namespace EconomyTool {
 			return std::unexpected("Mutation size must be positive and finite; time budgets must be in (0, 86400] seconds.");
 		if(settings.Strategy != GE::StrategyKind::Greedy && settings.Strategy != GE::StrategyKind::Random && settings.Strategy != GE::StrategyKind::Lookahead
 			&& settings.Strategy != GE::StrategyKind::Opportunist && settings.Strategy != GE::StrategyKind::Hybrid
-			&& settings.Strategy != GE::StrategyKind::MilestoneHybrid && settings.Strategy != GE::StrategyKind::AStar)
+			&& settings.Strategy != GE::StrategyKind::MilestoneHybrid && settings.Strategy != GE::StrategyKind::AStar
+			&& settings.Strategy != GE::StrategyKind::PrestigeCycles)
 			return std::unexpected("Unknown screening strategy.");
 		if(settings.LookaheadDepth < 1 || settings.LookaheadDepth > static_cast<int>(GE::MaxLookaheadDepth))
 			return std::unexpected("Lookahead depth must be between 1 and 3.");
@@ -480,8 +506,20 @@ namespace EconomyTool {
 			return std::unexpected("Screening needs a positive purchase wait, streak, completion, or final wait weight.");
 		auto prepared = Ui::PrepareSimulation(scenario.Economy, scenario.Inputs);
 		if(!prepared) return std::unexpected(prepared.error());
+		if(settings.VariesPrestige() && !scenario.Economy.Prestige)
+			return std::unexpected("Prestige variation requires an economy with discrete prestige.");
+		if(settings.Strategy == GE::StrategyKind::AStar && scenario.Economy.Prestige)
+			return std::unexpected("A* does not support prestige; use Milestone Hybrid.");
+		if(settings.Strategy == GE::StrategyKind::PrestigeCycles) {
+			if(!scenario.Economy.Prestige) return std::unexpected("Prestige Cycles requires enabled prestige rules.");
+			if(scenario.Inputs.Targets.size() != 1 || scenario.Inputs.Targets.begin()->first != scenario.Economy.Prestige->Resource)
+				return std::unexpected("Prestige Cycles requires prestige and the goal to use the same resource.");
+		}
+		if(targets.PrestigeCycle.Weight > 0 && !scenario.Economy.Prestige)
+			return std::unexpected("Prestige cycle fitness requires enabled prestige rules.");
 		if(settings.Strategy == GE::StrategyKind::Opportunist || settings.Strategy == GE::StrategyKind::Hybrid
-			|| settings.Strategy == GE::StrategyKind::MilestoneHybrid || settings.Strategy == GE::StrategyKind::AStar)
+			|| settings.Strategy == GE::StrategyKind::MilestoneHybrid || settings.Strategy == GE::StrategyKind::AStar
+			|| settings.Strategy == GE::StrategyKind::PrestigeCycles)
 			if(auto valid = GE::ValidateOpportunist(scenario.Economy, prepared->second); !valid) return std::unexpected(valid.error());
 		size_t dimensions = 0;
 		std::vector<size_t> sharedIncome, sharedCosts;
@@ -499,7 +537,8 @@ namespace EconomyTool {
 		std::vector<std::span<const size_t>> shapeGroups(settings.VaryShapes ? dimensions : 0);
 		for(auto index : sharedIncome) shapeGroups[index] = sharedIncome;
 		for(auto index : sharedCosts) shapeGroups[index] = sharedCosts;
-		if(dimensions == 0 && ((!settings.VaryIntervals && !settings.VaryThresholds) || scenario.Economy.Generators.empty()))
+		auto prestigeOnly = dimensions == 0 && !settings.VaryIntervals && !settings.VaryThresholds;
+		if(dimensions == 0 && ((prestigeOnly && !settings.VariesPrestige()) || scenario.Economy.Generators.empty()))
 			return std::unexpected("The selected economy has no curves or payout intervals to vary.");
 		if(settings.VaryIntervals)
 			for(auto& generator : scenario.Economy.Generators)
@@ -542,7 +581,7 @@ namespace EconomyTool {
 			bool Evaluated{false};
 		};
 		auto screen = [&](const std::vector<double>& magnitudes, const std::vector<std::optional<GenerationShape>>& shapes,
-			const std::vector<BaseTime>& intervals, const std::vector<double>& thresholds, bool baseline = false) {
+			const std::vector<BaseTime>& intervals, const std::vector<double>& thresholds, const std::optional<GE::PrestigeRule>& prestige, bool baseline = false) {
 			Screening result;
 			if(deadline.Token().stop_requested()) return result;
 			result.Evaluated = true;
@@ -552,6 +591,7 @@ namespace EconomyTool {
 					if(!result.Error.empty()) return result;
 				}
 				auto economy = Apply(scenario.Economy, magnitudes, shapes, intervals, settings.VaryIncome, settings.VaryCosts);
+				economy.Prestige = prestige;
 				if(!baseline) {
 					if(settings.VaryThresholds) ClearGeneratedThresholds(economy, settings.GenerateCostThresholds);
 					result.Error = tierOrder.Rejection(economy);
@@ -579,7 +619,7 @@ namespace EconomyTool {
 		if(settings.VaryIntervals)
 			for(auto& generator : scenario.Economy.Generators) originalIntervals.push_back(generator.TimePerIncome);
 		std::vector<GenerationCandidate> parents;
-		auto baseline = screen(original, originalShapes, originalIntervals, {}, true);
+		auto baseline = screen(original, originalShapes, originalIntervals, {}, scenario.Economy.Prestige, true);
 		record(baseline);
 		if(baseline.Run) {
 			auto finalized = Finalize(std::move(*baseline.Run), original, originalShapes, originalIntervals, targets, settings, output.Workers, deadline.Token());
@@ -607,13 +647,17 @@ namespace EconomyTool {
 			std::vector<std::optional<GenerationShape>> Shapes;
 			std::vector<BaseTime> PayoutIntervals;
 			std::vector<double> ThresholdMultipliers;
+			std::optional<GE::PrestigeRule> Prestige;
 			Screening Screened;
 		};
 		size_t stalled = 0;
 		for(int pass = 0; pass < settings.MaxPasses && !deadline.Token().stop_requested(); ++pass) {
 			std::vector<Proposal> finalists, batch;
 			auto evaluate = [&] {
-				RunBatch(batch.size(), output.Workers, [&](size_t i) { batch[i].Screened = screen(batch[i].Magnitudes, batch[i].Shapes, batch[i].PayoutIntervals, batch[i].ThresholdMultipliers); });
+				RunBatch(batch.size(), output.Workers, [&](size_t i) {
+					auto& item = batch[i];
+					item.Screened = screen(item.Magnitudes, item.Shapes, item.PayoutIntervals, item.ThresholdMultipliers, item.Prestige);
+				});
 				for(auto& proposal : batch) {
 					record(proposal.Screened);
 					if(proposal.Screened.Run) {
@@ -636,6 +680,7 @@ namespace EconomyTool {
 					auto magnitudes = start < parents.size() ? parents[start].Magnitudes : original;
 					auto shapes = start < parents.size() ? parents[start].Shapes : originalShapes;
 					auto intervals = start < parents.size() ? parents[start].PayoutIntervals : originalIntervals;
+					auto prestige = start < parents.size() ? parents[start].Source.Economy.Prestige : scenario.Economy.Prestige;
 					auto thresholds = start < parents.size() ? parents[start].ThresholdMultipliers :
 						std::vector<double>(thresholdRanges.size() * 3);
 					if(start >= parents.size()) {
@@ -646,6 +691,9 @@ namespace EconomyTool {
 							if(shapeGroups[i].empty()) MutateShape(shapes, i, {}, random, change(random));
 						for(auto& interval : intervals) interval = MutateInterval(interval, change(random) * 3, settings);
 						for(size_t group = 0; group < thresholds.size() / 3; ++group) sampleThresholds(thresholds, group);
+						if(settings.VariesPrestige()) SamplePrestige(*prestige, settings, random, true);
+					} else if(settings.VariesPrestige() && (prestigeOnly || std::bernoulli_distribution(0.5)(random))) {
+						SamplePrestige(*prestige, settings, random, false);
 					} else if(settings.VaryThresholds && ((dimensions == 0 && !settings.VaryIntervals) || std::bernoulli_distribution(0.5)(random))) {
 						auto group = std::uniform_int_distribution<size_t>(0, thresholds.size() / 3 - 1)(random);
 						sampleThresholds(thresholds, group);
@@ -659,7 +707,7 @@ namespace EconomyTool {
 					if(std::any_of(magnitudes.begin(), magnitudes.end(), [](double value) { return !std::isfinite(value) || value <= 0; })) {
 						reject("Curve magnitude overflow or underflow."); continue;
 					}
-					batch.push_back({std::move(magnitudes), std::move(shapes), std::move(intervals), std::move(thresholds), {}});
+					batch.push_back({std::move(magnitudes), std::move(shapes), std::move(intervals), std::move(thresholds), std::move(prestige), {}});
 					if(batch.size() == output.Workers) evaluate();
 				}
 			}

@@ -44,6 +44,34 @@ namespace {
 	}
 }
 
+TEST(GenerationTest, PrestigeScopesPreserveUnselectedRulesAndRejectInvalidRanges) {
+	auto scenario = Example();
+	auto settings = Settings();
+	settings.Strategy = GE::StrategyKind::PrestigeCycles;
+	settings.VaryCosts = false;
+	settings.VaryPrestigeBonus = true;
+	EXPECT_FALSE(GenerateEconomies(scenario, Targets(), settings));
+	scenario.Economy.Prestige = GE::PrestigeRule{"clicks", "5 + 50 * p"};
+	settings.MinimumPrestigeBonus = settings.MaximumPrestigeBonus = 2;
+	auto bonus = GenerateEconomies(scenario, Targets(), settings);
+	ASSERT_TRUE(bonus && !bonus->Candidates.empty());
+	auto& rule = *bonus->Candidates.front().Source.Economy.Prestige;
+	EXPECT_EQ(rule.Requirement, "5 + 50 * p");
+	EXPECT_EQ(rule.BonusPerLevel, 2);
+	settings.VaryPrestigeBonus = false;
+	settings.VaryPrestigeRequirement = true;
+	settings.MinimumPrestigeGrowth = 1;
+	EXPECT_FALSE(ValidateGenerationSettings(settings));
+	settings.MinimumPrestigeGrowth = 2;
+	auto requirement = GenerateEconomies(scenario, Targets(), settings);
+	ASSERT_TRUE(requirement && !requirement->Candidates.empty());
+	for(auto& candidate : requirement->Candidates) {
+		auto& generated = *candidate.Source.Economy.Prestige;
+		EXPECT_NE(generated.Requirement, rule.Requirement);
+		EXPECT_EQ(generated.BonusPerLevel, 1);
+	}
+}
+
 TEST(GenerationTest, GeneratesIncreasingIndividualAndGlobalThresholdsAndRoundTripsTheirEffects) {
 	auto scenario = Example();
 	auto original = Text(scenario.Economy);

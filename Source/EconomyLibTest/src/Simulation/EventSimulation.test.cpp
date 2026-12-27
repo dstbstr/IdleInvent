@@ -14,6 +14,101 @@ namespace {
 		}};
 	}
 
+	TEST(EventSimulationTest, RejectsUnimplementedClickEconomiesInsteadOfIgnoringClicks) {
+		auto economy = Example();
+		economy.Click = ClickRule{"food", "1 + x", "food", "10"};
+		SimulationState state{.Generators = {{1, ZeroTime}, {}, {}}};
+		SimulationOptions options{.TimeLimit = OneSecond * 10};
+		auto result = RunEventSimulation(economy, state, options, StrategyKind::Greedy, 0);
+		ASSERT_FALSE(result);
+		EXPECT_NE(result.error().find("Click mechanics"), std::string::npos);
+	}
+
+	TEST(EventSimulationTest, ClickPayoutsAndUpgradesUseExactThreePerSecond) {
+		struct Upgrade : SimulationStrategy {
+			bool Bought{};
+			std::expected<std::optional<size_t>, std::string> Choose(const EventStrategyContext& context, std::span<const PurchaseCandidate> candidates) override {
+				if(Bought) return std::nullopt;
+				auto index = context.EconomyData.Generators.size() + 1;
+				auto found = std::ranges::find(candidates, index, &PurchaseCandidate::GeneratorIndex);
+				if(found == candidates.end()) return std::unexpected("Missing click upgrade.");
+				EXPECT_EQ(found->Wait, BaseTime{667});
+				Bought = true;
+				return index;
+			}
+		} strategy;
+		Economy economy{.Generators = {{.Name = "Farm", .OutputResource = "food", .Income = Curve{"x"}, .Costs = {{"food", Curve{"100"}}}}},
+			.Click = ClickRule{"food", "1 + x", "food", "2"}};
+		SimulationState state{.Generators = {{0, ZeroTime}}};
+		SimulationOptions options{.Goal = SimulationGoal::ResourceBalance, .TimeLimit = OneSecond * 10,
+			.Targets = {{"food", 4}}, .Clicking = ClickMode::ThreePerSecond};
+		auto result = RunEventSimulation(economy, state, options, strategy);
+		ASSERT_TRUE(result) << result.error();
+		EXPECT_EQ(result->Stop, SimulationStop::ObjectiveReached);
+		EXPECT_EQ(result->Elapsed, BaseTime{1334});
+		ASSERT_EQ(result->Actions.size(), 1);
+		EXPECT_EQ(result->Actions[0].GeneratorIndex, 2);
+		EXPECT_EQ(result->Actions[0].Elapsed, BaseTime{667});
+		EXPECT_EQ(result->FinalState.ClickUpgrades, 1);
+		EXPECT_EQ(result->FinalState.ClickPhase, 2);
+		EXPECT_EQ(result->FinalState.Resources.GetBalance("food"), 4);
+	}
+
+	TEST(EventSimulationTest, PrestigeResetsClickUpgradesAndPayoutPhase) {
+		struct Reset : SimulationStrategy {
+			bool Done{};
+			std::expected<std::optional<size_t>, std::string> Choose(const EventStrategyContext&, std::span<const PurchaseCandidate>) override {
+				if(Done) return std::nullopt;
+				Done = true;
+				return 1;
+			}
+		} strategy;
+		Economy economy{.Generators = {{.Name = "Farm", .OutputResource = "food", .Income = Curve{"x"}, .Costs = {{"food", Curve{"100"}}}}},
+			.Prestige = PrestigeRule{"food", "2 * 10 ^ p"}, .Click = ClickRule{"food", "1 + x", "food", "10"}};
+		SimulationState state{.Generators = {{0, ZeroTime}}, .ClickUpgrades = 1};
+		SimulationOptions options{.Goal = SimulationGoal::ResourceBalance, .TimeLimit = OneSecond * 10,
+			.Targets = {{"food", 5}}, .PrestigeResetCounts = {0}, .Clicking = ClickMode::ThreePerSecond};
+		auto result = RunEventSimulation(economy, state, options, strategy);
+		ASSERT_TRUE(result) << result.error();
+		ASSERT_EQ(result->Actions.size(), 1);
+		EXPECT_EQ(result->Actions[0].Elapsed, BaseTime{334});
+		EXPECT_EQ(result->FinalState.ClickUpgrades, 0);
+		EXPECT_EQ(result->FinalState.PrestigeLevel, 1);
+		EXPECT_EQ(result->Elapsed, BaseTime{1334});
+	}
+
+	TEST(EventSimulationTest, ClickClockPersistsAcrossSimulationSegments) {
+		struct Wait : SimulationStrategy {
+			std::expected<std::optional<size_t>, std::string> Choose(const EventStrategyContext&, std::span<const PurchaseCandidate>) override { return std::nullopt; }
+		} strategy;
+		Economy economy{.Generators = {{.Name = "Farm", .OutputResource = "food", .Income = Curve{"x"}, .Costs = {{"food", Curve{"100"}}}}},
+			.Click = ClickRule{"food", "1", "food", "10"}};
+		SimulationState state{.Generators = {{0, ZeroTime}}};
+		SimulationOptions options{.TimeLimit = BaseTime{500}, .Clicking = ClickMode::ThreePerSecond};
+		auto first = RunEventSimulation(economy, state, options, strategy);
+		ASSERT_TRUE(first) << first.error();
+		EXPECT_EQ(first->FinalState.Resources.GetBalance("food"), 1);
+		EXPECT_EQ(first->FinalState.ClickPhase, 500);
+		auto second = RunEventSimulation(economy, first->FinalState, options, strategy);
+		ASSERT_TRUE(second) << second.error();
+		EXPECT_EQ(second->FinalState.Resources.GetBalance("food"), 3);
+		EXPECT_EQ(second->FinalState.ClickPhase, 0);
+	}
+
+	TEST(EventSimulationTest, PrestigeCyclesCanPlanClickUpgrades) {
+		Economy economy{.Generators = {{.Name = "Farm", .OutputResource = "food", .Income = Curve{"x"}, .Costs = {{"food", Curve{"10000"}}}}},
+			.Prestige = PrestigeRule{"food", "1000 * 10 ^ p"}, .Click = ClickRule{"food", "1 + 4 * x", "food", "2 * 100 ^ x"}};
+		SimulationState state{.Generators = {{0, ZeroTime}}};
+		SimulationOptions options{.Goal = SimulationGoal::ResourceBalance, .TimeLimit = OneSecond * 30,
+			.Targets = {{"food", 50}}, .PrestigeResetCounts = {0}, .Clicking = ClickMode::ThreePerSecond};
+		auto result = RunEventSimulation(economy, state, options, StrategyKind::PrestigeCycles, 42);
+		ASSERT_TRUE(result) << result.error();
+		EXPECT_EQ(result->Stop, SimulationStop::ObjectiveReached);
+		ASSERT_FALSE(result->Actions.empty());
+		EXPECT_EQ(result->Actions.front().GeneratorIndex, 2);
+		EXPECT_EQ(result->Actions.front().Elapsed, BaseTime{667});
+	}
+
 	TEST(EventSimulationTest, GreedyWaitsForMultipleResourcesAndSkipsUnreachable) {
 		auto economy = Example();
 		SimulationState state{.Generators = {{1, ZeroTime}, {1, ZeroTime}, {0, ZeroTime}}};
@@ -359,6 +454,170 @@ namespace {
 		ASSERT_TRUE(cancelled);
 		EXPECT_EQ(cancelled->Stop, SimulationStop::Cancelled);
 		EXPECT_TRUE(cancelled->Actions.empty());
+	}
+
+	TEST(EventSimulationTest, PrestigeIsAnOptionalSearchActionAndOptimizationPreservesResets) {
+		Economy economy{.Generators = {{.Name = "Farm", .OutputResource = "food",
+			.Income = Curve{"x"}, .Costs = {{"food", Curve{"1000"}}}}}};
+		SimulationState state{.Generators = {{1, ZeroTime}}};
+		economy.Prestige = PrestigeRule{"food", "2 * 2 ^ p"};
+		SimulationOptions options{.Goal = SimulationGoal::ResourceBalance, .TimeLimit = OneSecond * 30,
+			.MaxActions = 20, .MaxEvents = 100, .Targets = {{"food", 12}},
+			.PrestigeResetCounts = {1}};
+		auto baseline = RunEventSimulation(economy, state, options, StrategyKind::Hybrid, 42);
+		ASSERT_TRUE(baseline);
+		EXPECT_EQ(baseline->Elapsed, OneSecond * 12);
+		auto result = RunEventSimulation(economy, state, options, StrategyKind::MilestoneHybrid, 42);
+		ASSERT_TRUE(result) << result.error();
+		EXPECT_LT(result->Elapsed, baseline->Elapsed);
+		EXPECT_GT(result->FinalState.PrestigeLevel, 0u);
+		for(auto mode : {HillClimbMode::BestNeighbor, HillClimbMode::ForwardPass})
+			for(auto workers : {size_t{1}, size_t{2}})
+				for(auto sequence : {std::vector<size_t>{}, std::vector<size_t>{1, 1}}) {
+					auto optimized = RunHillClimb(economy, state, options, sequence, {}, {}, {.Workers = workers, .Mode = mode, .MaxPasses = 1});
+					ASSERT_TRUE(optimized) << optimized.error();
+					ASSERT_TRUE(*optimized);
+					EXPECT_LE((**optimized).Best.Elapsed, OneSecond * 8);
+					EXPECT_GT((**optimized).Best.FinalState.PrestigeLevel, 0u);
+				}
+		options.MaxActions = 1;
+		auto limited = RunEventSimulation(economy, state, options, StrategyKind::MilestoneHybrid, 42);
+		ASSERT_TRUE(limited);
+		EXPECT_LE(limited->Actions.size(), 1u);
+		EXPECT_FALSE(RunEventSimulation(economy, state, options, StrategyKind::AStar, 42));
+		economy.Prestige->Requirement = "2 / (p + 1)";
+		EXPECT_FALSE(RunEventSimulation(economy, state, options, StrategyKind::MilestoneHybrid, 42));
+		economy.Prestige->Requirement = "unknown";
+		EXPECT_FALSE(RunEventSimulation(economy, state, options, StrategyKind::MilestoneHybrid, 42));
+	}
+
+	TEST(EventSimulationTest, PrestigeCyclesComparesFinishLevelsWithTickAccurateFreshResets) {
+		Economy economy{.Generators = {{.Name = "Farm", .OutputResource = "food",
+			.Income = Curve{"x"}, .Costs = {{"food", Curve{"1000000"}}}}}};
+		SimulationState state{.Generators = {{1, BaseTime{500}}}};
+		economy.Prestige = PrestigeRule{"food", "2 * 4 ^ p"};
+		SimulationOptions options{.Goal = SimulationGoal::ResourceBalance, .TimeLimit = OneSecond * 110,
+			.Targets = {{"food", 100}}, .PrestigeResetCounts = {1}};
+		auto result = RunEventSimulation(economy, state, options, StrategyKind::PrestigeCycles, 42);
+		ASSERT_TRUE(result) << result.error();
+		EXPECT_EQ(result->Stop, SimulationStop::ObjectiveReached);
+		EXPECT_EQ(result->Elapsed, BaseTime{39500});
+		EXPECT_EQ(result->FinalState.PrestigeLevel, 2u);
+		EXPECT_EQ(result->FinalState.Resources.GetBalance("food"), 102);
+		ASSERT_EQ(result->Actions.size(), 2u);
+		EXPECT_EQ(result->Actions[0].Elapsed, BaseTime{1500});
+		EXPECT_EQ(result->Actions[1].Elapsed, BaseTime{5500});
+		EXPECT_EQ(result->Events, 42u);
+		EXPECT_EQ(result->Samples.back().Elapsed, result->Elapsed);
+		auto repeated = RunEventSimulation(economy, state, options, StrategyKind::PrestigeCycles, 42);
+		ASSERT_TRUE(repeated);
+		EXPECT_EQ(result->Elapsed, repeated->Elapsed);
+		options.TimeLimit = OneSecond * 40;
+		auto tight = RunEventSimulation(economy, state, options, StrategyKind::PrestigeCycles, 42);
+		ASSERT_TRUE(tight);
+		EXPECT_EQ(tight->Elapsed, result->Elapsed);
+		EXPECT_EQ(tight->Stop, SimulationStop::ObjectiveReached);
+		options.TimeLimit = OneSecond * 110;
+		options.MaxActions = 1;
+		auto actionLimited = RunEventSimulation(economy, state, options, StrategyKind::PrestigeCycles, 42);
+		ASSERT_TRUE(actionLimited);
+		EXPECT_TRUE(actionLimited->Actions.empty());
+		EXPECT_EQ(actionLimited->Elapsed, BaseTime{99500});
+		options.MaxActions = 100;
+		options.MaxEvents = 4;
+		auto eventLimited = RunEventSimulation(economy, state, options, StrategyKind::PrestigeCycles, 42);
+		ASSERT_TRUE(eventLimited);
+		EXPECT_EQ(eventLimited->Stop, SimulationStop::EventLimit);
+		EXPECT_LE(eventLimited->Events, options.MaxEvents);
+		options.MaxEvents = 1000;
+		options.Targets["food"] = 2;
+		auto goalFirst = RunEventSimulation(economy, state, options, StrategyKind::PrestigeCycles, 42);
+		ASSERT_TRUE(goalFirst);
+		EXPECT_TRUE(goalFirst->Actions.empty());
+		EXPECT_EQ(goalFirst->Elapsed, BaseTime{1500});
+		EXPECT_FALSE(RunEventSimulation(economy, state, options, StrategyKind::PrestigeCycles, 42, 0));
+		economy.Prestige.reset();
+		EXPECT_FALSE(RunEventSimulation(economy, state, options, StrategyKind::PrestigeCycles, 42));
+	}
+
+	TEST(EventSimulationTest, PrestigeCyclesCancellationDiscardsPartialResults) {
+		Economy economy{.Generators = {{.Name = "Farm", .OutputResource = "food",
+			.Income = Curve{"x"}, .Costs = {{"food", Curve{"2 ^ x"}}}}}};
+		SimulationState state{.Generators = {{1, ZeroTime}}};
+		economy.Prestige = PrestigeRule{"food", "100 * 2 ^ p"};
+		SimulationOptions options{.Goal = SimulationGoal::ResourceBalance, .TimeLimit = OneSecond * 86400,
+			.MaxActions = 10000, .MaxEvents = 1000000, .Targets = {{"food", 1e12}},
+			.PrestigeResetCounts = {1}};
+		std::stop_source cancellation;
+		std::jthread cancel([&] { std::this_thread::sleep_for(std::chrono::milliseconds{10}); cancellation.request_stop(); });
+		auto result = RunEventSimulation(economy, state, options, StrategyKind::PrestigeCycles, 42, 3, cancellation.get_token());
+		ASSERT_TRUE(result);
+		EXPECT_EQ(result->Stop, SimulationStop::Cancelled);
+		EXPECT_TRUE(result->Actions.empty());
+	}
+
+	TEST(EventSimulationTest, PrestigeRespectsGoalPriorityAndRunWideLimits) {
+		struct Reset : SimulationStrategy {
+			std::expected<std::optional<size_t>, std::string> Choose(const EventStrategyContext& context, std::span<const PurchaseCandidate>) override {
+				return std::optional<size_t>{context.EconomyData.Generators.size()};
+			}
+		} reset;
+		Economy economy{.Generators = {{.Name = "Farm", .OutputResource = "food", .Income = Curve{"x"}}}};
+		SimulationState state{.Generators = {{1, ZeroTime}}};
+		economy.Prestige = PrestigeRule{"food", "2 * 2 ^ p"};
+		SimulationOptions options{.Goal = SimulationGoal::ResourceBalance, .TimeLimit = OneSecond * 30,
+			.Targets = {{"food", 2}}, .PrestigeResetCounts = {1}};
+		auto goal = RunEventSimulation(economy, state, options, reset);
+		ASSERT_TRUE(goal);
+		EXPECT_EQ(goal->Stop, SimulationStop::ObjectiveReached);
+		EXPECT_TRUE(goal->Actions.empty());
+		options.Targets["food"] = 100;
+		options.TimeLimit = OneSecond * 2;
+		auto timed = RunEventSimulation(economy, state, options, reset);
+		ASSERT_TRUE(timed);
+		EXPECT_EQ(timed->Stop, SimulationStop::TimeLimit);
+		EXPECT_TRUE(timed->Actions.empty());
+		options.TimeLimit = OneSecond * 30;
+		options.MaxEvents = 2;
+		auto events = RunEventSimulation(economy, state, options, reset);
+		ASSERT_TRUE(events);
+		EXPECT_EQ(events->Stop, SimulationStop::EventLimit);
+		EXPECT_TRUE(events->Actions.empty());
+		options.MaxEvents = 100;
+		options.MaxActions = 1;
+		auto actions = RunEventSimulation(economy, state, options, reset);
+		ASSERT_TRUE(actions);
+		EXPECT_EQ(actions->Stop, SimulationStop::ActionLimit);
+		EXPECT_EQ(actions->FinalState.PrestigeLevel, 1u);
+		EXPECT_EQ(actions->Elapsed, OneSecond * 2);
+		std::stop_source cancellation;
+		cancellation.request_stop();
+		auto cancelled = RunEventSimulation(economy, state, options, reset, cancellation.get_token());
+		ASSERT_TRUE(cancelled);
+		EXPECT_EQ(cancelled->Stop, SimulationStop::Cancelled);
+		EXPECT_TRUE(cancelled->Actions.empty());
+	}
+
+	TEST(EventSimulationTest, MilestoneHybridBuildsTowardPrestigeAndResetsAtFirstEligibility) {
+		Economy economy{.Generators = {{.Name = "Farm", .OutputResource = "food",
+			.Income = Curve{"x"}, .Costs = {{"food", Curve{"10 * 2 ^ x"}}}}}};
+		SimulationState state{.Generators = {{1, ZeroTime}}};
+		economy.Prestige = PrestigeRule{"food", "100 * 10 ^ p"};
+		SimulationOptions options{.Goal = SimulationGoal::ResourceBalance, .TimeLimit = OneSecond * 20000,
+			.Targets = {{"food", 10000}}, .PrestigeResetCounts = {1}};
+		auto result = RunEventSimulation(economy, state, options, StrategyKind::MilestoneHybrid, 42);
+		ASSERT_TRUE(result) << result.error();
+		ASSERT_EQ(result->Stop, SimulationStop::ObjectiveReached);
+		auto reset = std::ranges::find(result->Actions, size_t{1}, &SimulationAction::GeneratorIndex);
+		ASSERT_NE(reset, result->Actions.end());
+		ASSERT_NE(reset, result->Actions.begin());
+		auto eligible = std::ranges::find_if(result->Samples, [](auto& sample) { return sample.Resources.at("food").Balance >= 100; });
+		ASSERT_NE(eligible, result->Samples.end());
+		EXPECT_EQ(reset->Elapsed, eligible->Elapsed);
+		economy.Prestige.reset();
+		auto baseline = RunEventSimulation(economy, state, options, StrategyKind::MilestoneHybrid, 42);
+		ASSERT_TRUE(baseline);
+		EXPECT_LT(result->Elapsed, baseline->Elapsed);
 	}
 
 	TEST(EventSimulationTest, StrategyKeepsItsChoiceUntilAffordable) {

@@ -27,6 +27,96 @@ namespace {
 		return {.PurchaseWait = {2, 8, 2, 10}, .StreakLength = {1, 2, 1, 5},
 			.CompletionTime = {40, 40, 1, 40}, .OptimizationGain = {0, 100, 0, 100}};
 	}
+
+	Ui::SimulationRun ClickShareExample() {
+		auto run = Example();
+		run.Economy.Generators[1].OutputResource = "food";
+		run.Economy.Click = GE::ClickRule{"food", "1 + x", "food", "1"};
+		run.Economy.Prestige = GE::PrestigeRule{"food", "100 * 10 ^ p"};
+		run.Inputs.Generators = {{.Count = 1}, {}};
+		run.Options.Clicking = GE::ClickMode::ThreePerSecond;
+		run.Result.Elapsed = 7 * OneSecond;
+		run.Result.Actions = {{3, OneSecond}, {1, 2 * OneSecond}, {2, 4 * OneSecond}, {3, 5 * OneSecond}, {1, 6 * OneSecond}};
+		run.Result.Samples.clear();
+		for(auto [second, rate] : std::vector<std::pair<int, double>>{{0, 6}, {1, 6}, {1, 12}, {2, 24}, {3, 12}, {4, 12}, {5, 24}, {6, 48}, {7, 48}})
+			run.Result.Samples.push_back({.Elapsed = second * OneSecond, .Resources = {{"food", {.Income = rate}}, {"wood", {.Income = 1000000}}}});
+		return run;
+	}
+
+	FitnessTargets ClickShareTargets() {
+		FitnessTargets targets;
+		targets.PurchaseWait.Weight = targets.StreakLength.Weight = targets.CompletionTime.Weight = 0;
+		targets.OpeningClickShare = {50, 50, 1, 25};
+		targets.LaterClickShare = {25, 25, 1, 25};
+		return targets;
+	}
+}
+
+TEST(FitnessTest, ClickSharesWeightTimeAndPenaltiesAcrossUpgradesResetsAndFinalWait) {
+	auto run = ClickShareExample();
+	run.Human = Ui::HumanRun{.Elapsed = 100 * OneSecond, .ClickCount = 1000};
+	auto profile = EvaluateFitness(run, ClickShareTargets());
+	ASSERT_TRUE(profile) << profile.error();
+	EXPECT_EQ(profile->ClickPhaseSeconds, (std::array<double, 2>{4, 3}));
+	EXPECT_DOUBLE_EQ(*profile->Measurements[13].Value, 50);
+	EXPECT_NEAR(*profile->Measurements[14].Value, 100.0 / 3, 1e-10);
+	EXPECT_DOUBLE_EQ(*profile->Measurements[14].Minimum, 25);
+	EXPECT_DOUBLE_EQ(*profile->Measurements[14].Maximum, 50);
+	EXPECT_NEAR(*profile->Measurements[14].Penalty, 1.0 / 6, 1e-10);
+	EXPECT_NEAR(profile->Score, 11.0 / 12, 1e-10);
+	auto idle = ClickShareTargets();
+	idle.LaterClickShare = {0, 10, 1, 25};
+	auto heavy = idle;
+	heavy.LaterClickShare = {25, 50, 1, 25};
+	EXPECT_GT(EvaluateFitness(run, heavy)->Score, EvaluateFitness(run, idle)->Score);
+}
+
+TEST(FitnessTest, ClickShareUnavailablePhasesAndLegacyNoClickRunsAreExplicit) {
+	auto run = ClickShareExample();
+	auto openingOnly = run;
+	openingOnly.Result.Actions = {{3, OneSecond}};
+	auto openingTargets = ClickShareTargets();
+	EXPECT_FALSE(EvaluateFitness(openingOnly, openingTargets));
+	openingTargets.LaterClickShare.Weight = 0;
+	auto opening = EvaluateFitness(openingOnly, openingTargets);
+	ASSERT_TRUE(opening) << opening.error();
+	EXPECT_EQ(opening->ClickPhaseSeconds[0], 7);
+	EXPECT_FALSE(opening->Measurements[14].Value);
+	run.Inputs.Generators[1].Count = 1;
+	auto targets = ClickShareTargets();
+	EXPECT_FALSE(EvaluateFitness(run, targets));
+	targets.OpeningClickShare.Weight = 0;
+	auto later = EvaluateFitness(run, targets);
+	ASSERT_TRUE(later) << later.error();
+	EXPECT_EQ(later->ClickPhaseSeconds[0], 0);
+	EXPECT_EQ(later->ClickPhaseSeconds[1], 7);
+	run.Economy.Click.reset();
+	run.Result.Actions = {{1, 2 * OneSecond}};
+	run.Options.Clicking = GE::ClickMode::Unsupported;
+	auto noClicks = EvaluateFitness(run, targets);
+	ASSERT_TRUE(noClicks) << noClicks.error();
+	EXPECT_EQ(noClicks->Measurements[14].Value, 0);
+	run.Result.Samples.clear();
+	EXPECT_FALSE(EvaluateFitness(run, targets));
+	targets.LaterClickShare.Weight = 0;
+	targets.CompletionTime.Weight = 1;
+	EXPECT_TRUE(EvaluateFitness(run, targets));
+}
+
+TEST(FitnessTest, ClickSharesRejectInvalidTargetsAndNonNormalizedSamples) {
+	auto run = ClickShareExample();
+	auto targets = ClickShareTargets();
+	targets.OpeningClickShare.Maximum = 101;
+	EXPECT_FALSE(ValidateFitnessTargets(targets));
+	targets = ClickShareTargets();
+	targets.LaterClickShare.Curve = "x";
+	EXPECT_FALSE(ValidateFitnessTargets(targets));
+	targets = ClickShareTargets();
+	run.Options.Clicking = GE::ClickMode::Manual;
+	EXPECT_FALSE(EvaluateFitness(run, targets));
+	run.Options.Clicking = GE::ClickMode::ThreePerSecond;
+	run.Result.Samples[2].Resources["food"].Income = 1;
+	EXPECT_FALSE(EvaluateFitness(run, targets));
 }
 
 TEST(FitnessTest, HumanTimeUsesActualElapsedAndFastestMatchingBenchmarkAcrossStrategies) {
@@ -45,6 +135,125 @@ TEST(FitnessTest, HumanTimeUsesActualElapsedAndFastestMatchingBenchmarkAcrossStr
 	EXPECT_DOUBLE_EQ(comparison->PacePercent, 86);
 	human.Human->Elapsed = 80 * OneSecond;
 	EXPECT_DOUBLE_EQ(CompareHumanTime(human, benchmarks)->PacePercent, 107.5);
+}
+
+TEST(FitnessTest, PrestigeRestartsProgressionPhasesAndBreaksPurchaseStreaks) {
+	auto run = Example();
+	run.Inputs.Generators = {{.Count = 1}, {}};
+	run.Economy.Prestige = GE::PrestigeRule{"food", "2 * 2 ^ p"};
+	run.Result.Actions = {{1, 10 * OneSecond}, {2, 20 * OneSecond}, {1, 30 * OneSecond}};
+	run.Result.Elapsed = 40 * OneSecond;
+	auto profile = EvaluateFitness(run, Targets());
+	ASSERT_TRUE(profile) << profile.error();
+	EXPECT_EQ(profile->Purchases, 2u);
+	EXPECT_EQ(profile->LongestStreak, 1u);
+	EXPECT_EQ(profile->Measurements[0].Value, 10);
+	EXPECT_EQ(profile->ProgressionPhaseShares, (std::vector<double>{50, 50}));
+	run.Result.Actions = {{1, 5 * OneSecond}, {2, 30 * OneSecond}, {1, 35 * OneSecond}};
+	auto wait = EvaluateFitness(run, Targets());
+	ASSERT_TRUE(wait);
+	EXPECT_DOUBLE_EQ(wait->LongestWait, 25);
+	EXPECT_EQ(wait->Measurements[6].Value, 25);
+	auto noPrestige = run;
+	noPrestige.Economy.Prestige.reset();
+	EXPECT_FALSE(EvaluateFitness(noPrestige, Targets()));
+	run.Human = Ui::HumanRun{.Elapsed = 40 * OneSecond, .Stop = GE::SimulationStop::ObjectiveReached};
+	EXPECT_FALSE(CompareHumanTime(run, std::vector{noPrestige}));
+}
+
+TEST(FitnessTest, ClickUpgradesCountAsPurchasesWithoutAdvancingGeneratorPhase) {
+	auto run = Example();
+	run.Inputs.Generators = {{.Count = 1}, {}};
+	run.Economy.Click = GE::ClickRule{"food", "1 + x", "food", "1"};
+	run.Result.Actions = {{3, 10 * OneSecond}, {1, 20 * OneSecond}, {3, 30 * OneSecond}};
+	auto profile = EvaluateFitness(run, Targets());
+	ASSERT_TRUE(profile) << profile.error();
+	EXPECT_EQ(profile->Purchases, 3u);
+	EXPECT_EQ(profile->ProgressionPhaseShares, (std::vector<double>{50, 50}));
+	run.Result.Actions[0].GeneratorIndex = 2;
+	EXPECT_FALSE(EvaluateFitness(run, Targets()));
+}
+
+TEST(FitnessTest, WaitsSplitAtAffordableActionsIncludingPrestigeAndFinalPush) {
+	auto run = Example();
+	run.Economy.Generators.resize(1);
+	run.Economy.Generators[0].Costs.at("food") = GE::Curve{"5"};
+	run.Economy.Prestige = GE::PrestigeRule{"food", "2 * 10 ^ p"};
+	run.Inputs.Generators = {{.Count = 1}};
+	run.Inputs.Targets["food"] = 20;
+	auto replay = Ui::ReplayHuman(run.Economy, run.Inputs, {{0}, OneSecond * 15, GE::SimulationStop::ObjectiveReached});
+	ASSERT_TRUE(replay) << replay.error();
+	auto targets = Targets();
+	targets.ForcedWait.Weight = 1;
+	auto result = EvaluateFitness(*replay, targets);
+	ASSERT_TRUE(result) << result.error();
+	EXPECT_EQ(result->Measurements[10].Value, 4);
+	EXPECT_EQ(result->ForcedSeconds, 3);
+	EXPECT_EQ(result->StrategicSeconds, 12);
+	EXPECT_EQ(result->Measurements[11].Value, 2);
+	EXPECT_EQ(result->Measurements[12].Value, 9);
+}
+
+TEST(FitnessTest, GrowingCyclesScoreAgainstGeometricDurations) {
+	auto run = Example();
+	run.Economy.Prestige = GE::PrestigeRule{"food"};
+	run.Result.Actions = {{2, OneSecond * 10}, {2, OneSecond * 30}};
+	run.Result.Elapsed = OneSecond * 70;
+	FitnessTargets targets;
+	targets.PurchaseWait.Weight = targets.StreakLength.Weight = 0;
+	targets.PrestigeCycle = {99, 101, 1, 50};
+	targets.PrestigeCycleGrowth = 2;
+	auto result = EvaluateFitness(run, targets);
+	ASSERT_TRUE(result);
+	EXPECT_EQ(result->Measurements[9].Penalty, 0);
+	EXPECT_NEAR(result->PrestigeCycleTargets.back(), 400.0 / 7, 1e-10);
+	targets.PrestigeCycleGrowth = 1;
+	EXPECT_GT(*EvaluateFitness(run, targets)->Measurements[9].Penalty, 0);
+	targets.PrestigeCycleGrowth = 0;
+	EXPECT_FALSE(ValidateFitnessTargets(targets));
+}
+
+TEST(FitnessTest, PrestigeFitnessCountsResetsAndPenalizesUnevenCyclesIncludingFinalPush) {
+	auto run = Example();
+	run.Economy.Prestige = GE::PrestigeRule{"food", "2 * 2 ^ p"};
+	run.Result.Elapsed = OneSecond * 100;
+	run.Result.Actions = {{2, 20 * OneSecond}, {2, 40 * OneSecond}, {2, 60 * OneSecond}, {2, 80 * OneSecond}};
+	FitnessTargets targets;
+	targets.PurchaseWait.Weight = targets.StreakLength.Weight = targets.CompletionTime.Weight = 0;
+	targets.PrestigeCount = {4, 4, 1, 1};
+	targets.PrestigeCycle = {100, 100, 1, 50};
+	auto balanced = EvaluateFitness(run, targets);
+	ASSERT_TRUE(balanced) << balanced.error();
+	EXPECT_DOUBLE_EQ(balanced->Score, 1);
+	EXPECT_EQ(balanced->Measurements[8].Value, 4);
+	EXPECT_EQ(balanced->PrestigeCycleShares, (std::vector<double>{20, 20, 20, 20, 20}));
+	run.Result.Actions = {{2, 10 * OneSecond}, {2, 20 * OneSecond}, {2, 30 * OneSecond}, {2, 40 * OneSecond}};
+	auto tail = EvaluateFitness(run, targets);
+	ASSERT_TRUE(tail);
+	EXPECT_EQ(tail->PrestigeCycleShares, (std::vector<double>{10, 10, 10, 10, 60}));
+	EXPECT_NEAR(*tail->Measurements[9].Penalty, 0.56, 1e-12);
+	EXPECT_LT(tail->Score, balanced->Score);
+	run.Result.Actions.clear();
+	auto none = EvaluateFitness(run, targets);
+	ASSERT_TRUE(none);
+	EXPECT_EQ(none->Measurements[8].Value, 0);
+	EXPECT_EQ(none->Measurements[8].Penalty, 0.8);
+	EXPECT_EQ(none->PrestigeCycleShares, (std::vector<double>{100}));
+	run.Result.Actions = {{2, ZeroTime}};
+	auto instantReset = EvaluateFitness(run, targets);
+	ASSERT_TRUE(instantReset);
+	EXPECT_EQ(instantReset->PrestigeCycleShares, (std::vector<double>{0, 100}));
+	run.Economy.Prestige.reset();
+	run.Result.Actions.clear();
+	EXPECT_FALSE(EvaluateFitness(run, targets));
+	run.Economy.Prestige = GE::PrestigeRule{"food", "2 * 2 ^ p"};
+	run.Result.Elapsed = ZeroTime;
+	EXPECT_FALSE(EvaluateFitness(run, targets));
+	targets.PrestigeCount.Minimum = 3.5;
+	EXPECT_FALSE(ValidateFitnessTargets(targets));
+	targets.PrestigeCount.Minimum = 4;
+	targets.PrestigeCycle.Curve = "x";
+	EXPECT_FALSE(ValidateFitnessTargets(targets));
 }
 
 TEST(FitnessTest, HumanTimeRejectsUnmatchedIncompleteAndReplayBenchmarks) {

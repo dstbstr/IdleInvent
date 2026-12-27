@@ -10,4 +10,6 @@ TEST(ResourcePickerTest, CollectsUniqueOutputsAndCostOnlyResources) {
 		{.Name = "Empty"}
 	}};
 	EXPECT_EQ(EconomyResources(economy), (std::set<std::string>{"food", "stone", "wood"}));
+	economy.Click = GE::ClickRule{"gems", "1 + x", "tokens", "1"};
+	EXPECT_EQ(EconomyResources(economy), (std::set<std::string>{"food", "gems", "stone", "tokens", "wood"}));
 }

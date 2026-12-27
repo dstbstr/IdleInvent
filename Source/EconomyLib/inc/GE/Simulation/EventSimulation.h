@@ -18,7 +18,13 @@ namespace GE {
 	struct SimulationState {
 		Wallet Resources;
 		std::vector<GeneratorState> Generators;
+		size_t PrestigeLevel{};
+		size_t ClickUpgrades{};
+		unsigned ClickPhase{};
 	};
+
+	std::expected<double, std::string> PrestigeRequirement(const PrestigeRule& rule, size_t level);
+	std::expected<void, std::string> ValidatePrestige(const Economy& economy);
 
 	struct PurchaseCandidate {
 		size_t GeneratorIndex{};
@@ -41,7 +47,7 @@ namespace GE {
 		virtual std::expected<std::optional<size_t>, std::string> Choose(const EventStrategyContext& context, std::span<const PurchaseCandidate> candidates) = 0;
 	};
 
-	enum class StrategyKind { Greedy, Random, Lookahead, Opportunist, Hybrid, AStar, MilestoneHybrid };
+	enum class StrategyKind { Greedy, Random, Lookahead, Opportunist, Hybrid, AStar, MilestoneHybrid, PrestigeCycles };
 	inline constexpr size_t MaxLookaheadDepth = 3;
 
 	struct ResourceSample {
@@ -132,11 +138,12 @@ namespace GE {
 	// Converged means the final attempt converged and no restarts remain; not a global optimum.
 	std::expected<std::optional<HillClimbSearchResult>, std::string> RunHillClimb(const Economy& economy, SimulationState start, const SimulationOptions& options, std::span<const size_t> sequence, std::stop_token stopToken = {}, const HillClimbProgressCallback& progress = {}, HillClimbExecution execution = {});
 
-	// A strategy chooses a generator index, and that choice is retained until purchased.
-	// Curve inputs are generator counts; evaluated values are reused until a purchase.
+	// A strategy chooses an action index (generator index, or generator count for prestige).
+	// That choice is retained until affordable; prestige counts as one action/event.
+	// Curve inputs are generator counts; evaluated values are reused until an action.
 	// Candidates are affordable without further purchases; simultaneous payouts are
-	// applied together before checking the objective or buying. Events count purchases
-	// and payout instants. Payouts at the time limit count, but purchases do not.
+	// applied together before checking the objective or acting. Events count actions
+	// and payout instants. Payouts at the time limit count, but actions do not.
 	// Cancelled runs have no partial results.
 	std::expected<EventSimulationResult, std::string> RunEventSimulation(const Economy& economy, SimulationState start, const SimulationOptions& options, SimulationStrategy& strategy, std::stop_token stopToken = {});
 	// Opportunist estimates wait plus marginal-income payback for one-resource balance goals.

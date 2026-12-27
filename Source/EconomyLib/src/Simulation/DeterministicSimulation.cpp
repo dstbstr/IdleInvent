@@ -7,6 +7,8 @@
 
 namespace GE {
 	std::expected<SimulationResult, std::string> RunDeterministicSimulation(const Economy& economy, SimulationStart state, const SimulationOptions& options) {
+		if(economy.Click) return std::unexpected("Click mechanics are not yet supported by deterministic simulation.");
+		if(economy.Prestige) return std::unexpected("Prestige requires event simulation.");
 		if(economy.Generators.size() != 1) return std::unexpected("This simulation requires exactly one generator.");
 		if(options.TimeLimit <= ZeroTime || options.MaxActions == 0 || options.MaxEvents == 0) return std::unexpected("Time, action, and event limits must be positive.");
 		if(options.Goal != SimulationGoal::TimeLimit && (options.Resource.empty() || !std::isfinite(options.Target) || options.Target < 0))

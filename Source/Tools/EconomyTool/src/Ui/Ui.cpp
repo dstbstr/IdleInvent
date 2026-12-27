@@ -71,6 +71,7 @@ namespace EconomyTool::Ui {
 			auto running = Screens::Simulation::Running();
 			std::optional<Screen> selected;
 			if(ImGui::BeginTabBar("Navigation")) {
+				if(NavigationItem("Design economy", pending == Screen::DesignEconomy, running)) selected = Screen::DesignEconomy;
 				if(NavigationItem("Growth curves", pending == Screen::GrowthCurves, running)) selected = Screen::GrowthCurves;
 				if(NavigationItem("Economies", pending == Screen::Economies, running || !Screens::Simulation::CanEditEconomies())) selected = Screen::Economies;
 				if(NavigationItem("Scenarios", pending == Screen::Scenarios, running)) selected = Screen::Scenarios;
@@ -90,7 +91,7 @@ namespace EconomyTool::Ui {
 			if(ImGui::Button("Refresh")) Screens::RequestRefresh();
 			ImGui::EndDisabled();
 			if(ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-				ImGui::SetTooltip(Screens::GetActive() == Screen::GrowthCurves ? "No saved data to refresh on this tab."
+				ImGui::SetTooltip(Screens::GetActive() == Screen::GrowthCurves || Screens::GetActive() == Screen::DesignEconomy ? "No saved data to refresh on this tab."
 					: "Reload the current tab's saved data. Save or discard economy/scenario edits and finish current work first.");
 			ImGui::Separator();
 			if(!StateError.empty()) {

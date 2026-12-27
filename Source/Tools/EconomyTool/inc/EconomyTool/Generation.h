@@ -27,6 +27,11 @@ namespace EconomyTool {
 		double ThresholdJitterPercent{15};
 		bool GenerateCostThresholds{true};
 		double MinimumCostThresholdMultiplier{2}, MaximumCostThresholdMultiplier{5};
+		bool VaryPrestigeRequirement{false}, VaryPrestigeBonus{false};
+		double MinimumFirstPrestige{10}, MaximumFirstPrestige{1000};
+		double MinimumPrestigeGrowth{2}, MaximumPrestigeGrowth{100};
+		double MinimumPrestigeBonus{0.5}, MaximumPrestigeBonus{3};
+		bool VariesPrestige() const { return VaryPrestigeRequirement || VaryPrestigeBonus; }
 		bool operator==(const GenerationSettings&) const = default;
 	};
 

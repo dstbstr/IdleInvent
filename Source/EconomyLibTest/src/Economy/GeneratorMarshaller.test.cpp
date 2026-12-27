@@ -71,6 +71,34 @@ namespace GE {
 			"g:\"Generator\" \"Gumballs\" \"2x\" 250\n");
 	}
 
+	TEST_F(MarshallerTest, ClickRuleRoundTripsAndRejectsDuplicateOrIncompleteRecords) {
+		Economy economy{.Name = "Click economy", .Click = ClickRule{"clicks", "2 + x", "gold", "10 * 2 ^ x"}};
+		SerializeGenerators(economy, stream);
+		auto restored = DeserializeGenerators(stream);
+		EXPECT_EQ(restored.Click, economy.Click);
+		std::stringstream duplicate{"h:\"Test\"\nk:\"a\" \"1\" \"a\" \"2\"\nk:\"b\" \"1\" \"b\" \"2\"\n"};
+		EXPECT_THROW(DeserializeGenerators(duplicate), std::invalid_argument);
+		std::stringstream incomplete{"h:\"Test\"\nk:\"a\" \"1\" \"a\"\n"};
+		EXPECT_THROW(DeserializeGenerators(incomplete), std::invalid_argument);
+	}
+
+	TEST_F(MarshallerTest, ClickCurvesUseUpgradeCountAndPrestigeMultiplier) {
+		Economy economy{.Prestige = PrestigeRule{"clicks", "100 * 10 ^ p"},
+			.Click = ClickRule{"clicks", "1 + 2 * x", "clicks", "10 * 2 ^ x"}};
+		auto base = EvaluateClick(economy, 0, 0);
+		ASSERT_TRUE(base) << base.error();
+		EXPECT_DOUBLE_EQ(base->Income, 1);
+		EXPECT_DOUBLE_EQ(base->UpgradeCost, 10);
+		auto improved = EvaluateClick(economy, 2, 1);
+		ASSERT_TRUE(improved) << improved.error();
+		EXPECT_DOUBLE_EQ(improved->Income, 10);
+		EXPECT_DOUBLE_EQ(improved->UpgradeCost, 40);
+		economy.Click->Income = "-1";
+		EXPECT_FALSE(EvaluateClick(economy, 0, 0));
+		economy.Click->Income = "unknown";
+		EXPECT_FALSE(EvaluateClick(economy, 0, 0));
+	}
+
 	TEST_F(MarshallerTest, GeneratorMarshaller_GeneratorWithThresholds_RoundTrips) {
 		Generator original{
 			.Thresholds = {{

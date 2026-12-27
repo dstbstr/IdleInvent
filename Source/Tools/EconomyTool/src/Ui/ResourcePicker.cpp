@@ -12,6 +12,10 @@ namespace EconomyTool::Ui {
 			if(!generator.OutputResource.empty()) resources.insert(generator.OutputResource);
 			for(const auto& [name, curve] : generator.Costs) if(!name.empty()) resources.insert(name);
 		}
+		if(economy.Click) {
+			if(!economy.Click->OutputResource.empty()) resources.insert(economy.Click->OutputResource);
+			if(!economy.Click->CostResource.empty()) resources.insert(economy.Click->CostResource);
+		}
 		return resources;
 	}
 

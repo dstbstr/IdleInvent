@@ -5,20 +5,25 @@
 namespace EconomyTool::Ui {
 	class ManualSession {
 	public:
-		static std::expected<ManualSession, std::string> Create(GE::Economy economy, GE::SimulationState start, GE::SimulationOptions options);
+		static std::expected<ManualSession, std::string> Create(GE::Economy economy, GE::SimulationState start, GE::SimulationOptions options, bool automatedClicking = false);
 		// Wall-play time must be monotonic; simulated time stops at the first limit or goal.
 		std::expected<void, std::string> Advance(BaseTime totalElapsed);
 		// Purchases occur at the current simulated time and fail after the session stops.
 		std::expected<bool, std::string> Purchase(size_t generatorIndex);
+		std::expected<bool, std::string> Prestige();
+		std::expected<bool, std::string> Click();
+		std::expected<bool, std::string> UpgradeClick();
 		const GE::SimulationState& State() const { return m_State; }
 		BaseTime Elapsed() const { return m_Elapsed; }
 		std::optional<GE::SimulationStop> Stop() const { return m_Stop; }
 		const std::vector<size_t>& Actions() const { return m_Actions; }
+		size_t ClickCount() const { return m_ClickCount; }
 		std::expected<std::map<std::string, double>, std::string> Costs(size_t generatorIndex) const;
 		std::expected<std::map<std::string, double>, std::string> IncomeRates() const;
 		std::expected<std::map<std::string, double>, std::string> PurchaseIncomeGain(size_t generatorIndex) const;
 
 	private:
+		std::expected<bool, std::string> PerformAction(size_t actionIndex);
 		std::expected<std::map<std::string, double>, std::string> IncomeRates(std::optional<size_t> purchase) const;
 		ManualSession(GE::Economy economy, GE::SimulationState start, GE::SimulationOptions options);
 		GE::Economy m_Economy;
@@ -29,6 +34,7 @@ namespace EconomyTool::Ui {
 		size_t m_Events{};
 		std::optional<GE::SimulationStop> m_Stop;
 		std::vector<size_t> m_Actions;
+		size_t m_ClickCount{};
 	};
 
 	class ReplaySession {

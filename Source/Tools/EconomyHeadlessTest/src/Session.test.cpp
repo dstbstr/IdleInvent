@@ -47,6 +47,8 @@ namespace {
 		ASSERT_TRUE(Call("economy.new", {{"name", "Example"}}).contains("result"));
 		ASSERT_TRUE(Call("generator.add", {{"name", "Farm.~~"}}).contains("result"));
 		ASSERT_TRUE(Call("generator.set_output", {{"generator", "Farm.~~"}, {"value", "food"}}).contains("result"));
+		EXPECT_TRUE(Call("economy.set_prestige", {{"type", "points"}}).contains("error"));
+		ASSERT_TRUE(Call("economy.set_prestige", {{"type", "discrete"}, {"resource", "food"}, {"requirement", "100 * 10 ^ p"}}).contains("result"));
 		ASSERT_TRUE(Call("generator.set_income", {{"generator", "Farm.~~"}, {"value", "2x"}}).contains("result"));
 		ASSERT_TRUE(Call("cost.add", {{"generator", "Farm.~~"}, {"resource", "Gold"}, {"curve", "3x"}}).contains("result"));
 		ASSERT_TRUE(Call("threshold.add", {{"generator", "Farm.~~"}, {"count", 10}, {"income_multiplier", 2}, {"speed_multiplier", 3}}).contains("result"));
@@ -63,6 +65,10 @@ namespace {
 		EXPECT_EQ(economy["generators"][0]["income"], "2x");
 		EXPECT_EQ(economy["generators"][0]["costs"]["Gold"], "3x");
 		EXPECT_EQ(economy["generators"][0]["thresholds"][0]["count"], 10);
+		EXPECT_EQ(economy["prestige"]["type"], "discrete");
+		EXPECT_EQ(economy["prestige"]["requirement"], "100 * 10 ^ p");
+		ASSERT_TRUE(Call("economy.set_prestige", {{"type", "none"}}).contains("result"));
+		EXPECT_FALSE(Call("economy.inspect")["result"]["economy"].contains("prestige"));
 	}
 
 	TEST_F(SessionTest, CurveThresholdsRoundTripThroughRpc) {

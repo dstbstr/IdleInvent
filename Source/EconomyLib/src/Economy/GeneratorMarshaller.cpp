@@ -120,6 +120,16 @@ namespace {
 namespace GE {
 	void SerializeGenerators(const Economy& economy, std::ostream& os) {
 		SerializeHeader(economy, os);
+		if(economy.Prestige) {
+			auto& rule = *economy.Prestige;
+			if(rule.Type != PrestigeType::Discrete) throw std::invalid_argument("Unsupported prestige type.");
+			os << "p:discrete " << std::quoted(rule.Resource) << ' ' << std::quoted(rule.Requirement) << std::format(" {}\n", rule.BonusPerLevel);
+		}
+		if(economy.Click) {
+			auto& click = *economy.Click;
+			os << "k:" << std::quoted(click.OutputResource) << ' ' << std::quoted(click.Income) << ' '
+				<< std::quoted(click.CostResource) << ' ' << std::quoted(click.Cost) << '\n';
+		}
 		for(const auto& generator : economy.Generators) {
 			SerializeGenerator(generator, os);
 			for (const auto& threshold : generator.Thresholds) {
@@ -136,6 +146,26 @@ namespace GE {
 
 			if(line.starts_with("h:")) {
 				result = ParseEconomyHeader(line);
+			} else if(line.starts_with("p:")) {
+				std::istringstream iss(line.substr(2));
+				std::string type;
+				PrestigeRule rule;
+				if(result.Prestige || !(iss >> type >> std::quoted(rule.Resource) >> std::quoted(rule.Requirement)) ||
+					type != "discrete" || rule.Resource.empty() || rule.Requirement.empty())
+					throw std::invalid_argument("Invalid or unsupported prestige rule: " + line);
+				if(!(iss >> std::ws).eof() && (!(iss >> rule.BonusPerLevel) || !std::isfinite(rule.BonusPerLevel)
+					|| rule.BonusPerLevel <= 0 || !(iss >> std::ws).eof()))
+					throw std::invalid_argument("Invalid prestige bonus: " + line);
+				result.Prestige = std::move(rule);
+			} else if(line.starts_with("k:")) {
+				std::istringstream iss(line.substr(2));
+				ClickRule rule;
+				if(result.Click || !(iss >> std::quoted(rule.OutputResource) >> std::quoted(rule.Income)
+					>> std::quoted(rule.CostResource) >> std::quoted(rule.Cost))
+					|| rule.OutputResource.empty() || rule.Income.empty() || rule.CostResource.empty() || rule.Cost.empty()
+					|| !(iss >> std::ws).eof())
+					throw std::invalid_argument("Invalid click rule: " + line);
+				result.Click = std::move(rule);
 			} else if(line.starts_with("g:")) {
 				result.Generators.push_back(ParseGenerator(line));
 			} else if(line.starts_with("t:") || line.starts_with("a:")) {

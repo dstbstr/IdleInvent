@@ -67,13 +67,35 @@ namespace EconomyTool::Ui {
 					{"payoutIntervalMultiplier", SerializeCurve(generator.PayoutIntervalMultiplier)},
 					{"thresholds", std::move(thresholds)}});
 			}
-			return {{"name", economy.Name}, {"generators", std::move(generators)}};
+			json result{{"name", economy.Name}, {"generators", std::move(generators)}};
+			if(economy.Prestige) result["prestige"] = {{"type", "discrete"}, {"resource", economy.Prestige->Resource},
+				{"requirement", economy.Prestige->Requirement}, {"bonusPerLevel", economy.Prestige->BonusPerLevel}};
+			if(economy.Click) result["click"] = {{"outputResource", economy.Click->OutputResource}, {"income", economy.Click->Income},
+				{"costResource", economy.Click->CostResource}, {"cost", economy.Click->Cost}};
+			return result;
 		}
 
-		GE::Economy DeserializeEconomy(const json& value) {
+		GE::Economy DeserializeEconomy(const json& snapshot) {
+			auto& value = snapshot.at("economy");
+			auto& inputs = snapshot.at("inputs");
 			RequireObject(value, "Economy snapshot");
 			RequireArray(value.at("generators"), "Economy generators");
 			GE::Economy economy{.Name = value.at("name").get<std::string>()};
+			if(value.contains("prestige") && inputs.contains("prestige") && !inputs.at("prestige").is_null())
+				throw std::invalid_argument("Scenario inputs cannot override economy prestige.");
+			auto& source = value.contains("prestige") ? value : inputs;
+			if(source.contains("prestige") && !source.at("prestige").is_null()) {
+				auto& rule = source.at("prestige");
+				if(rule.value("type", value.contains("prestige") ? "" : "discrete") != "discrete")
+					throw std::invalid_argument("Unsupported prestige type.");
+				economy.Prestige = GE::PrestigeRule{rule.at("resource").get<std::string>(), rule.at("requirement").get<std::string>()};
+				economy.Prestige->BonusPerLevel = rule.value("bonusPerLevel", 1.0);
+			}
+			if(value.contains("click") && !value.at("click").is_null()) {
+				auto& click = value.at("click");
+				economy.Click = GE::ClickRule{click.at("outputResource").get<std::string>(), click.at("income").get<std::string>(),
+					click.at("costResource").get<std::string>(), click.at("cost").get<std::string>()};
+			}
 			for(const auto& item : value.at("generators")) {
 				RequireObject(item, "Generator snapshot");
 				RequireObject(item.at("costs"), "Generator costs");
@@ -103,6 +125,7 @@ namespace EconomyTool::Ui {
 				case GE::StrategyKind::Opportunist: return "opportunist";
 				case GE::StrategyKind::Hybrid: return "hybrid";
 				case GE::StrategyKind::MilestoneHybrid: return "milestone_hybrid";
+				case GE::StrategyKind::PrestigeCycles: return "prestige_cycles";
 				case GE::StrategyKind::AStar: return "astar";
 			}
 			throw std::invalid_argument("Unknown simulation strategy.");
@@ -115,6 +138,7 @@ namespace EconomyTool::Ui {
 			if(value == "opportunist") return GE::StrategyKind::Opportunist;
 			if(value == "hybrid") return GE::StrategyKind::Hybrid;
 			if(value == "milestone_hybrid") return GE::StrategyKind::MilestoneHybrid;
+			if(value == "prestige_cycles") return GE::StrategyKind::PrestigeCycles;
 			if(value == "astar") return GE::StrategyKind::AStar;
 			throw std::invalid_argument("Unknown simulation strategy: " + value);
 		}
@@ -234,8 +258,10 @@ namespace EconomyTool::Ui {
 			if(!human) return nullptr;
 			json stop = human->Stop ? json(StopName(*human->Stop)) : json(nullptr);
 			json playlist = human->Playlist ? json{{"name", human->Playlist->Name}, {"itemId", human->Playlist->ItemId}} : json(nullptr);
-			return {{"purchases", human->Purchases}, {"elapsedMilliseconds", human->Elapsed.count()}, {"stop", std::move(stop)},
+			json result{{"purchases", human->Purchases}, {"elapsedMilliseconds", human->Elapsed.count()}, {"stop", std::move(stop)},
 				{"playlist", std::move(playlist)}};
+			if(human->ClickCount) result["clickCount"] = *human->ClickCount;
+			return result;
 		}
 
 		std::optional<HumanRun> DeserializeHuman(const json& value) {
@@ -244,6 +270,12 @@ namespace EconomyTool::Ui {
 			RequireArray(value.at("purchases"), "Human purchases");
 			HumanRun human{.Purchases = value.at("purchases").get<std::vector<size_t>>(),
 				.Elapsed = BaseTime{value.at("elapsedMilliseconds").get<BaseTime::rep>()}};
+			if(value.contains("clickCount")) {
+				auto& count = value.at("clickCount");
+				if(!count.is_number_integer() || (!count.is_number_unsigned() && count.get<std::int64_t>() < 0))
+					throw std::invalid_argument("Human click count must be a nonnegative integer.");
+				human.ClickCount = count.get<size_t>();
+			}
 			if(!value.at("stop").is_null()) human.Stop = ParseStop(value.at("stop").get<std::string>());
 			if(value.contains("playlist") && !value.at("playlist").is_null()) {
 				auto& playlist = value.at("playlist");
@@ -293,9 +325,11 @@ namespace EconomyTool::Ui {
 			return {{"version", FileVersion}, {"economy", SerializeEconomy(run.Economy)}, {"inputs", SerializeInputs(run.Inputs)},
 				{"options", {{"goal", GoalName(run.Options.Goal)}, {"resource", run.Options.Resource}, {"target", run.Options.Target},
 					{"timeLimitMilliseconds", run.Options.TimeLimit.count()}, {"maxActions", run.Options.MaxActions},
-					{"maxEvents", run.Options.MaxEvents}, {"targets", run.Options.Targets}}},
+					{"maxEvents", run.Options.MaxEvents}, {"targets", run.Options.Targets},
+					{"clickMode", run.Options.Clicking == GE::ClickMode::ThreePerSecond ? "three_per_second" : "unsupported"}}},
 				{"result", {{"stop", StopName(run.Result.Stop)}, {"finalResources", SerializeWallet(run.Result.FinalState.Resources)},
-					{"finalGenerators", std::move(generatorStates)}, {"elapsedMilliseconds", run.Result.Elapsed.count()},
+					{"finalGenerators", std::move(generatorStates)}, {"prestigeLevel", run.Result.FinalState.PrestigeLevel},
+					{"clickUpgrades", run.Result.FinalState.ClickUpgrades}, {"clickPhase", run.Result.FinalState.ClickPhase}, {"elapsedMilliseconds", run.Result.Elapsed.count()},
 					{"events", run.Result.Events}, {"actions", std::move(actions)}, {"samples", std::move(samples)}, {"astar", std::move(astar)}}},
 				{"processingTimeTicks", run.ProcessingTime.count()}, {"hillClimb", SerializeHillClimb(run.HillClimb)},
 				{"human", SerializeHuman(run.Human)}, {"selected", run.Selected}};
@@ -314,6 +348,9 @@ namespace EconomyTool::Ui {
 				.Targets = options.at("targets").get<std::map<std::string, double>>()};
 			const auto& result = value.at("result");
 			GE::SimulationState finalState{.Resources = DeserializeWallet(result.at("finalResources"))};
+			finalState.PrestigeLevel = result.value("prestigeLevel", size_t{0});
+			finalState.ClickUpgrades = result.value("clickUpgrades", size_t{0});
+			finalState.ClickPhase = result.value("clickPhase", 0u);
 			for(const auto& generator : result.at("finalGenerators"))
 				finalState.Generators.push_back({generator.at("count").get<size_t>(), BaseTime{generator.at("payoutElapsedMilliseconds").get<BaseTime::rep>()}});
 			GE::EventSimulationResult decodedResult{
@@ -344,8 +381,20 @@ namespace EconomyTool::Ui {
 				decodedResult.Samples.push_back(std::move(decodedSample));
 			}
 			if(decodedResult.Stop == GE::SimulationStop::Cancelled) throw std::invalid_argument("Cancelled runs cannot be saved.");
+			auto inputs = DeserializeInputs(value.at("inputs"));
+			auto economy = DeserializeEconomy(value);
+			auto clickMode = options.value("clickMode", economy.Click ? "three_per_second" : "unsupported");
+			if(clickMode == "three_per_second") decodedOptions.Clicking = GE::ClickMode::ThreePerSecond;
+			else if(clickMode != "unsupported") throw std::invalid_argument("Unknown saved click mode.");
+			if(economy.Prestige) {
+				decodedOptions.PrestigeResetBalances = inputs.Balances;
+				for(auto& generator : inputs.Generators) {
+					if(generator.Count < 0) throw std::invalid_argument("Negative prestige reset count.");
+					decodedOptions.PrestigeResetCounts.push_back(static_cast<size_t>(generator.Count));
+				}
+			}
 			return SimulationRun{
-				.Economy = DeserializeEconomy(value.at("economy")), .Inputs = DeserializeInputs(value.at("inputs")),
+				.Economy = std::move(economy), .Inputs = std::move(inputs),
 				.Options = std::move(decodedOptions), .Result = std::move(decodedResult),
 				.ProcessingTime = std::chrono::steady_clock::duration{value.at("processingTimeTicks").get<std::chrono::steady_clock::duration::rep>()},
 				.HillClimb = DeserializeHillClimb(value.at("hillClimb")),
@@ -356,19 +405,26 @@ namespace EconomyTool::Ui {
 		void ValidateScenario(const Scenario& scenario) {
 			if(scenario.Inputs.Generators.size() != scenario.Economy.Generators.size())
 				throw std::invalid_argument("Scenario starting generator count must match its economy.");
+			if(scenario.Economy.Prestige) {
+				auto prepared = PrepareSimulation(scenario.Economy, scenario.Inputs);
+				if(!prepared) throw std::invalid_argument(prepared.error());
+			}
 		}
 
 		Scenario DeserializeScenario(const json& value) {
 			RequireObject(value, "Scenario record");
 			if(value.at("version").get<int>() != FileVersion) throw std::invalid_argument("Unsupported saved scenario version.");
-			Scenario scenario{value.at("name").get<std::string>(), DeserializeEconomy(value.at("economy")), DeserializeInputs(value.at("inputs"))};
+			Scenario scenario{value.at("name").get<std::string>(), DeserializeEconomy(value), DeserializeInputs(value.at("inputs"))};
+			scenario.LegacyPrestigeSnapshot = scenario.Economy.Prestige && (!value.at("economy").contains("prestige") || value.value("legacyPrestigeSnapshot", false));
 			ValidateScenario(scenario);
 			return scenario;
 		}
 
 		json SerializeScenario(const Scenario& scenario) {
 			ValidateScenario(scenario);
-			return {{"version", FileVersion}, {"name", scenario.Name}, {"economy", SerializeEconomy(scenario.Economy)}, {"inputs", SerializeInputs(scenario.Inputs)}};
+			json result{{"version", FileVersion}, {"name", scenario.Name}, {"economy", SerializeEconomy(scenario.Economy)}, {"inputs", SerializeInputs(scenario.Inputs)}};
+			if(scenario.LegacyPrestigeSnapshot) result["legacyPrestigeSnapshot"] = true;
+			return result;
 		}
 
 		std::string ToText(const json& value) { return value.dump(2) + "\n"; }
@@ -455,6 +511,15 @@ namespace EconomyTool::Ui {
 				throw std::invalid_argument("Saved run action or event limits do not match its inputs.");
 			if(run.Options.Goal != run.Inputs.Goal || run.Options.Targets != run.Inputs.Targets || !run.Options.Resource.empty() || run.Options.Target != 0)
 				throw std::invalid_argument("Saved run options do not match its inputs.");
+			if(run.Options.Clicking != (run.Economy.Click ? GE::ClickMode::ThreePerSecond : GE::ClickMode::Unsupported))
+				throw std::invalid_argument("Saved click mode does not match the economy.");
+			if(run.Economy.Prestige) {
+				auto prepared = PrepareSimulation(run.Economy, run.Inputs);
+				if(!prepared) throw std::invalid_argument(prepared.error());
+				if(prepared->second.PrestigeResetCounts != run.Options.PrestigeResetCounts
+					|| prepared->second.PrestigeResetBalances != run.Options.PrestigeResetBalances)
+					throw std::invalid_argument("Saved prestige reset state does not match inputs.");
+			}
 			auto milliseconds = run.Inputs.TimeLimitSeconds * static_cast<double>(OneSecond.count());
 			if(!std::isfinite(milliseconds) || milliseconds < 0 || milliseconds >= static_cast<double>(std::numeric_limits<BaseTime::rep>::max()) ||
 				run.Options.TimeLimit.count() != static_cast<BaseTime::rep>(milliseconds))
@@ -468,7 +533,7 @@ namespace EconomyTool::Ui {
 				if(run.Human->Elapsed < ZeroTime || run.Human->Elapsed > run.Options.TimeLimit || run.Human->Purchases.size() > run.Options.MaxActions || run.Human->Stop == GE::SimulationStop::Cancelled)
 					throw std::invalid_argument("Invalid human run metadata.");
 				for(auto index : run.Human->Purchases)
-					if(index >= run.Economy.Generators.size()) throw std::invalid_argument("Human run references an unknown generator.");
+					if(!run.Economy.ValidAction(index)) throw std::invalid_argument("Human run references an unknown action.");
 			}
 			std::vector<size_t> expectedCounts;
 			expectedCounts.reserve(run.Inputs.Generators.size());
@@ -476,11 +541,28 @@ namespace EconomyTool::Ui {
 				if(generator.Count < 0) throw std::invalid_argument("Saved run has a negative starting generator count.");
 				expectedCounts.push_back(static_cast<size_t>(generator.Count));
 			}
+			size_t prestigeLevel = 0;
+			size_t clickUpgrades = 0;
 			for(const auto& action : run.Result.Actions) {
+				if(action.GeneratorIndex == expectedCounts.size() && run.Economy.Prestige) {
+					++prestigeLevel;
+					expectedCounts = run.Options.PrestigeResetCounts;
+					clickUpgrades = 0;
+					continue;
+				}
+				if(action.GeneratorIndex == expectedCounts.size() + 1 && run.Economy.Click) {
+					if(clickUpgrades == std::numeric_limits<size_t>::max()) throw std::invalid_argument("Saved click upgrade count overflows.");
+					++clickUpgrades;
+					continue;
+				}
 				if(action.GeneratorIndex >= expectedCounts.size()) throw std::invalid_argument("Saved run action references an unknown generator.");
 				if(expectedCounts[action.GeneratorIndex] == std::numeric_limits<size_t>::max()) throw std::invalid_argument("Saved run generator count overflows.");
 				++expectedCounts[action.GeneratorIndex];
 			}
+			if(run.Result.FinalState.PrestigeLevel != prestigeLevel) throw std::invalid_argument("Saved prestige level does not match actions.");
+			if(run.Result.FinalState.ClickUpgrades != clickUpgrades || run.Result.FinalState.ClickPhase >= 1000 ||
+				(!run.Economy.Click && run.Result.FinalState.ClickPhase != 0))
+				throw std::invalid_argument("Saved click state does not match actions.");
 			if(run.Result.FinalState.Generators.size() != expectedCounts.size())
 				throw std::invalid_argument("Saved run final generator count does not match its economy.");
 			for(size_t i = 0; i < expectedCounts.size(); ++i)
@@ -489,6 +571,10 @@ namespace EconomyTool::Ui {
 			if(run.Result.Samples.empty()) throw std::invalid_argument("Saved run has no samples.");
 			std::set<std::string> expectedResources;
 			for(const auto& [resource, target] : run.Options.Targets) expectedResources.insert(resource);
+			if(run.Economy.Click) {
+				expectedResources.insert(run.Economy.Click->OutputResource);
+				expectedResources.insert(run.Economy.Click->CostResource);
+			}
 			for(const auto& sample : run.Result.Samples) {
 				std::set<std::string> actualResources;
 				for(const auto& [resource, values] : sample.Resources) actualResources.insert(resource);

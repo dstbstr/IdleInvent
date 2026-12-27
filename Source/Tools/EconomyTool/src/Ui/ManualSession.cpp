@@ -48,9 +48,10 @@ namespace EconomyTool::Ui {
 	ManualSession::ManualSession(GE::Economy economy, GE::SimulationState start, GE::SimulationOptions options)
 		: m_Economy(std::move(economy)), m_State(std::move(start)), m_Options(std::move(options)) {}
 
-	std::expected<ManualSession, std::string> ManualSession::Create(GE::Economy economy, GE::SimulationState start, GE::SimulationOptions options) {
+	std::expected<ManualSession, std::string> ManualSession::Create(GE::Economy economy, GE::SimulationState start, GE::SimulationOptions options, bool automatedClicking) {
 		if(options.Goal != GE::SimulationGoal::TimeLimit && options.Goal != GE::SimulationGoal::ResourceBalance && options.Goal != GE::SimulationGoal::ResourceIncome)
 			return std::unexpected("Invalid simulation goal.");
+		if(economy.Click) options.Clicking = automatedClicking ? GE::ClickMode::ThreePerSecond : GE::ClickMode::Manual;
 		ManualSession session(std::move(economy), std::move(start), std::move(options));
 		PauseStrategy pause;
 		auto result = GE::RunEventSimulation(session.m_Economy, session.m_State, session.m_Options, pause);
@@ -96,6 +97,50 @@ namespace EconomyTool::Ui {
 
 	std::expected<bool, std::string> ManualSession::Purchase(size_t generatorIndex) {
 		if(generatorIndex >= m_Economy.Generators.size()) return std::unexpected("Invalid generator index.");
+		return PerformAction(generatorIndex);
+	}
+
+	std::expected<bool, std::string> ManualSession::Prestige() {
+		if(!m_Economy.Prestige) return std::unexpected("Prestige is not enabled.");
+		return PerformAction(m_Economy.Generators.size());
+	}
+
+	std::expected<bool, std::string> ManualSession::UpgradeClick() {
+		if(!m_Economy.Click) return std::unexpected("Click mechanics are not enabled.");
+		return PerformAction(m_Economy.Generators.size() + 1);
+	}
+
+	std::expected<bool, std::string> ManualSession::Click() {
+		if(!m_Economy.Click || m_Options.Clicking != GE::ClickMode::Manual) return std::unexpected("Manual clicking is not enabled.");
+		if(m_Stop) return std::unexpected("The simulation has stopped.");
+		if(m_ClickCount == std::numeric_limits<size_t>::max()) return std::unexpected("Click count is too large.");
+		auto value = GE::EvaluateClick(m_Economy, m_State.ClickUpgrades, m_State.PrestigeLevel);
+		if(!value) return std::unexpected(value.error());
+		auto updated = m_State;
+		auto& resource = m_Economy.Click->OutputResource;
+		if(!std::isfinite(updated.Resources.GetBalance(resource) + value->Income)) return std::unexpected("Click balance became non-finite.");
+		updated.Resources.AddBalance(resource, value->Income);
+		auto options = m_Options;
+		options.TimeLimit -= m_Elapsed;
+		options.MaxActions -= m_Actions.size();
+		options.MaxEvents -= m_Events;
+		PauseStrategy pause;
+		auto result = GE::RunEventSimulation(m_Economy, std::move(updated), options, pause);
+		if(!result && !pause.Paused) return std::unexpected(result.error());
+		if(pause.Paused) {
+			m_State = std::move(pause.State);
+			m_Events += pause.Events;
+		} else {
+			if(result->Elapsed != ZeroTime) return std::unexpected("Click unexpectedly advanced time.");
+			m_State = std::move(result->FinalState);
+			m_Events += result->Events;
+			m_Stop = result->Stop;
+		}
+		++m_ClickCount;
+		return true;
+	}
+
+	std::expected<bool, std::string> ManualSession::PerformAction(size_t generatorIndex) {
 		if(m_Stop) return std::unexpected("The simulation has stopped.");
 		auto options = m_Options;
 		options.TimeLimit -= m_Elapsed;
@@ -150,12 +195,22 @@ namespace EconomyTool::Ui {
 			std::map<std::string, double> rates;
 			for(auto it = m_State.Resources.cbegin(); it != m_State.Resources.cend(); ++it) rates[it->first] = 0;
 			for(const auto& [resource, target] : m_Options.Targets) rates.try_emplace(resource, 0);
+			if(m_Economy.Click) {
+				rates.try_emplace(m_Economy.Click->OutputResource, 0);
+				rates.try_emplace(m_Economy.Click->CostResource, 0);
+				if(m_Options.Clicking == GE::ClickMode::ThreePerSecond) {
+					auto click = GE::EvaluateClick(m_Economy, m_State.ClickUpgrades, m_State.PrestigeLevel);
+					if(!click) return std::unexpected(click.error());
+					rates[m_Economy.Click->OutputResource] = 3 * click->Income;
+					if(!std::isfinite(rates.at(m_Economy.Click->OutputResource))) return std::unexpected("Income rate must be finite.");
+				}
+			}
 			for(size_t i = 0; i < m_Economy.Generators.size(); ++i) {
 				auto& generator = m_Economy.Generators[i];
 				auto& rate = rates[generator.OutputResource];
 				if(!count(i)) continue;
 				GE::SetCount(vars, generator, count(i));
-				auto payout = generator.GetIncomePerPayout(vars);
+				auto payout = generator.GetIncomePerPayout(vars) * m_Economy.PrestigeMultiplier(m_State.PrestigeLevel);
 				auto interval = generator.GetTimePerPayout(vars);
 				if(!std::isfinite(payout) || payout < 0 || interval <= ZeroTime) return std::unexpected("Invalid generator production.");
 				rate += payout * static_cast<f64>(OneSecond.count()) / interval.count();
@@ -175,11 +230,11 @@ namespace EconomyTool::Ui {
 			return std::unexpected("Invalid opponent run duration or stop reason.");
 		auto previous = ZeroTime;
 		for(const auto& action : result.Actions) {
-			if(action.GeneratorIndex >= economy.Generators.size() || action.Elapsed < previous || action.Elapsed > result.Elapsed || action.Elapsed >= options.TimeLimit)
+			if(!economy.ValidAction(action.GeneratorIndex) || action.Elapsed < previous || action.Elapsed > result.Elapsed || action.Elapsed >= options.TimeLimit)
 				return std::unexpected("Invalid opponent purchase sequence.");
 			previous = action.Elapsed;
 		}
-		auto session = ManualSession::Create(std::move(economy), std::move(start), std::move(options));
+		auto session = ManualSession::Create(std::move(economy), std::move(start), std::move(options), true);
 		if(!session) return std::unexpected(session.error());
 		return ReplaySession(std::move(*session), std::move(result));
 	}
@@ -190,7 +245,9 @@ namespace EconomyTool::Ui {
 			auto advanced = m_Session.Advance(action.Elapsed);
 			if(!advanced) return std::unexpected(advanced.error());
 			if(m_Session.Stop()) return std::unexpected("Opponent stopped before a recorded purchase.");
-			auto purchased = m_Session.Purchase(action.GeneratorIndex);
+			auto purchased = action.GeneratorIndex == m_Session.State().Generators.size() ? m_Session.Prestige()
+				: action.GeneratorIndex == m_Session.State().Generators.size() + 1 ? m_Session.UpgradeClick()
+				: m_Session.Purchase(action.GeneratorIndex);
 			if(!purchased) return std::unexpected(purchased.error());
 			if(!*purchased) return std::unexpected("Opponent cannot afford a recorded purchase.");
 			++m_Next;

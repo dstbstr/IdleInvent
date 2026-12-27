@@ -5,6 +5,7 @@
 
 #include <expected>
 #include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -19,6 +20,8 @@ namespace GE {
 	enum class SimulationGoal { TimeLimit, ResourceBalance, ResourceIncome };
 	enum class SimulationStop { ObjectiveReached, TimeLimit, ActionLimit, EventLimit, Cancelled };
 
+	enum class ClickMode { Unsupported, Manual, ThreePerSecond };
+
 	struct SimulationOptions {
 		SimulationGoal Goal{SimulationGoal::TimeLimit};
 		std::string Resource;
@@ -30,9 +33,13 @@ namespace GE {
 		// Event simulations track all targets; time-limit runs do not stop at target values.
 		// With no targets, resource goals use Resource and Target instead.
 		std::map<std::string, f64> Targets;
+		std::map<std::string, f64> PrestigeResetBalances;
+		std::vector<size_t> PrestigeResetCounts;
+		ClickMode Clicking{ClickMode::Unsupported};
 	};
 
 	struct SimulationAction {
+		// Prestige uses generator count; click upgrades use generator count + 1.
 		size_t GeneratorIndex{};
 		BaseTime Elapsed{};
 	};

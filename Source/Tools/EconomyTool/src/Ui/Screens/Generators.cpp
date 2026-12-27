@@ -5,6 +5,7 @@
 #include <EconomyTool/Ui/ResourcePicker.h>
 #include <EconomyEditor/Editor.h>
 #include <GE/Economy/GeneratorMarshaller.h>
+#include <GE/Simulation/EventSimulation.h>
 
 #include <DesignPatterns/ServiceLocator.h>
 #include <Platform/Platform.h>
@@ -518,6 +519,23 @@ namespace {
 			if(threshold.AllGenerators) ImGui::Text("All generators at %d: x%.2f income, x%.2f speed", threshold.Index, threshold.IncomeMultiplier, threshold.SpeedMultiplier);
 	}
 
+	void RenderPrestige(Workspace& state) {
+		auto& economy = state.Editor.GetEconomy();
+		if(ImGui::BeginCombo("Prestige type", economy.Prestige ? "Discrete" : "None")) {
+			if(ImGui::Selectable("None", !economy.Prestige)) Apply(state, state.Editor.SetPrestige(std::nullopt));
+			if(ImGui::Selectable("Discrete", economy.Prestige.has_value()) && !economy.Prestige)
+				Apply(state, state.Editor.SetPrestige(GE::PrestigeRule{economy.Generators.empty() ? "" : economy.Generators.front().OutputResource}));
+			ImGui::EndCombo();
+		}
+		if(!economy.Prestige) return;
+		auto rule = *economy.Prestige;
+		auto changed = ResourcePicker("Prestige resource", rule.Resource, EconomyResources(economy));
+		changed |= InputString("Requirement (p = level)", rule.Requirement);
+		changed |= ImGui::InputDouble("Income bonus per level", &rule.BonusPerLevel, 0, 0, "%.6g");
+		if(changed) Apply(state, state.Editor.SetPrestige(std::move(rule)));
+		ImGui::TextDisabled("Reset at the required balance. Income multiplier: 1 + bonus * p.");
+	}
+
 	void RenderWorkspace(Workspace& state) {
 		ImGui::TextUnformatted("Economies");
 		ImGui::Separator();
@@ -525,13 +543,34 @@ namespace {
 		auto economyName = state.Editor.GetEconomy().Name;
 		if(InputString("Economy name", economyName)) Apply(state, state.Editor.SetEconomyName(std::move(economyName)));
 		if(HasChanges(state)) { ImGui::SameLine(); ImGui::TextUnformatted("(unsaved)"); }
+		RenderPrestige(state);
+		auto prestige = GE::ValidatePrestige(state.Editor.GetEconomy());
+		if(!prestige) ImGui::TextWrapped("%s", prestige.error().c_str());
+		auto clickEnabled = state.Editor.GetEconomy().Click.has_value();
+		if(ImGui::Checkbox("Enable clicking", &clickEnabled)) {
+			auto& economy = state.Editor.GetEconomy();
+			auto resource = economy.Generators.empty() ? "" : economy.Generators.front().OutputResource;
+			Apply(state, state.Editor.SetClick(clickEnabled ? std::optional{GE::ClickRule{resource, "1 + x", resource}} : std::nullopt));
+		}
+		if(state.Editor.GetEconomy().Click) {
+			auto rule = *state.Editor.GetEconomy().Click;
+			auto resources = EconomyResources(state.Editor.GetEconomy());
+			auto changed = ResourcePicker("Click output", rule.OutputResource, resources);
+			changed |= InputString("Income per click (x = upgrades)", rule.Income);
+			changed |= ResourcePicker("Click upgrade resource", rule.CostResource, resources);
+			changed |= InputString("Click upgrade cost (x = upgrades)", rule.Cost);
+			if(changed) Apply(state, state.Editor.SetClick(std::move(rule)));
+		}
+		auto clickValid = state.Editor.GetEconomy().Click ? GE::EvaluateClick(state.Editor.GetEconomy(), 0, 0)
+			: std::expected<GE::ClickValues, std::string>{GE::ClickValues{}};
+		if(!clickValid) ImGui::TextWrapped("%s", clickValid.error().c_str());
 		if(ImGui::Button("New")) {
 			state.PendingNew = true;
 			if(HasChanges(state)) ImGui::OpenPopup("Discard changes?");
 			else { state.Editor.Reset(Economy{.Name = "Untitled"}); state.CurrentId.reset(); state.CurrentVariation.reset(); ResetEdits(state); state.PendingNew = false; }
 		}
 		ImGui::SameLine();
-		ImGui::BeginDisabled(HasInvalidCurves(state) || HasPendingNames(state));
+		ImGui::BeginDisabled(!prestige || !clickValid || HasInvalidCurves(state) || HasPendingNames(state));
 		if(ImGui::Button("Save")) RequestSave(state);
 		ImGui::EndDisabled();
 		ImGui::SameLine();

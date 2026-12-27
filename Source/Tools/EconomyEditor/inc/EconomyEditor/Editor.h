@@ -27,6 +27,8 @@ namespace EconomyEditor {
 
 		// Indices refer to the current generator and threshold vectors.
 		Result SetEconomyName(std::string name);
+		Result SetPrestige(std::optional<GE::PrestigeRule> rule);
+		Result SetClick(std::optional<GE::ClickRule> rule);
 		std::expected<size_t, std::string> AddGenerator(std::string name);
 		Result RemoveGenerator(size_t index);
 		Result RenameGenerator(size_t index, std::string name);

@@ -1,6 +1,7 @@
 #include <EconomyHeadless/Session.h>
 #include <EconomyHeadless/FileStore.h>
 #include <EconomyHeadless/Analysis.h>
+#include <GE/Simulation/EventSimulation.h>
 
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
@@ -79,7 +80,12 @@ namespace {
 				{"payout_interval_ms", gen.TimePerIncome.count()}, {"costs", std::move(costs)}, {"thresholds", std::move(thresholds)},
 				{"income_curve", DescribeCurve(gen.Income)}, {"interval_curve", DescribeCurve(gen.PayoutIntervalMultiplier)}, {"cost_curves", std::move(costCurves)}});
 		}
-		return {{"name", economy.Name}, {"generators", std::move(generators)}};
+		Json result{{"name", economy.Name}, {"generators", std::move(generators)}};
+		if(economy.Prestige) result["prestige"] = {{"type", "discrete"}, {"resource", economy.Prestige->Resource},
+			{"requirement", economy.Prestige->Requirement}, {"bonus_per_level", economy.Prestige->BonusPerLevel}};
+		if(economy.Click) result["click"] = {{"output_resource", economy.Click->OutputResource}, {"income", economy.Click->Income},
+			{"cost_resource", economy.Click->CostResource}, {"cost", economy.Click->Cost}};
+		return result;
 	}
 	std::expected<size_t, std::string> FindGenerator(const EconomyEditor::Editor& editor, const std::string& name) {
 		auto& generators = editor.GetEconomy().Generators;
@@ -94,7 +100,7 @@ namespace EconomyHeadless {
 	bool Session::Register(Rpc::Server& server) {
 		if(!RegisterAnalysis(server)) return false;
 		constexpr std::array methods{
-			"economy.new", "economy.open", "economy.close", "economy.inspect", "economy.set_name", "economy.save", "economy.save_as", "economy.duplicate",
+			"economy.new", "economy.open", "economy.close", "economy.inspect", "economy.set_name", "economy.set_prestige", "economy.set_click", "economy.save", "economy.save_as", "economy.duplicate",
 			"generator.add", "generator.remove", "generator.rename", "generator.set_output", "generator.set_income", "generator.set_interval", "generator.set_interval_curve",
 			"cost.add", "cost.remove", "cost.rename", "cost.set_curve", "threshold.add", "threshold.set", "threshold.remove",
 			"curve_threshold.add", "curve_threshold.set", "curve_threshold.remove"
@@ -152,7 +158,39 @@ namespace EconomyHeadless {
 			if(!name) return Invalid(name.error());
 			return Done(editor.SetEconomyName(*name));
 		}
+		if(method == "economy.set_prestige") {
+			auto type = Text(params, "type");
+			if(!type) return Invalid(type.error());
+			if(*type == "none") return Done(editor.SetPrestige(std::nullopt));
+			if(*type != "discrete") return Invalid("Expected prestige type none or discrete.");
+			auto resource = Text(params, "resource");
+			auto requirement = Text(params, "requirement");
+			if(!resource || !requirement) return Invalid("Discrete prestige requires resource and requirement.");
+			auto draft = editor.GetEconomy();
+			draft.Prestige = GE::PrestigeRule{*resource, *requirement};
+			if(params.contains("bonus_per_level")) {
+				if(!params.at("bonus_per_level").is_number()) return Invalid("Expected numeric bonus_per_level.");
+				draft.Prestige->BonusPerLevel = params.at("bonus_per_level").get<double>();
+			}
+			if(auto valid = GE::ValidatePrestige(draft); !valid) return Invalid(valid.error());
+			return Done(editor.SetPrestige(std::move(draft.Prestige)));
+		}
+		if(method == "economy.set_click") {
+			if(params.contains("enabled")) {
+				if(!params.at("enabled").is_boolean()) return Invalid("Expected boolean enabled.");
+				if(!params.at("enabled").get<bool>()) return Done(editor.SetClick(std::nullopt));
+			}
+			auto output = Text(params, "output_resource"), income = Text(params, "income");
+			auto costResource = Text(params, "cost_resource"), cost = Text(params, "cost");
+			if(!output || !income || !costResource || !cost) return Invalid("Clicking requires output_resource, income, cost_resource, and cost.");
+			auto draft = editor.GetEconomy();
+			draft.Click = GE::ClickRule{*output, *income, *costResource, *cost};
+			if(auto valid = GE::EvaluateClick(draft, 0, 0); !valid) return Invalid(valid.error());
+			return Done(editor.SetClick(std::move(draft.Click)));
+		}
 		if(method == "economy.save" || method == "economy.save_as") {
+			if(auto valid = GE::ValidatePrestige(editor.GetEconomy()); !valid) return Invalid(valid.error());
+			if(editor.GetEconomy().Click) if(auto valid = GE::EvaluateClick(editor.GetEconomy(), 0, 0); !valid) return Invalid(valid.error());
 			std::optional<fs::path> path = m_Path;
 			bool overwrite = true;
 			if(method == "economy.save_as") {

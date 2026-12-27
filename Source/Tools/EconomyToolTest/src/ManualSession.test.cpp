@@ -1,6 +1,7 @@
 #include <EconomyTool/Ui/ManualSession.h>
 #include <EconomyTool/Ui/SimulationRun.h>
 #include <gtest/gtest.h>
+#include <cmath>
 
 using namespace EconomyTool::Ui;
 
@@ -12,6 +13,176 @@ namespace {
 
 	GE::SimulationOptions Options() { return {.TimeLimit = OneSecond * 10}; }
 	GE::SimulationState Start() { return {.Generators = {{1, ZeroTime}}}; }
+
+	TEST(ManualSessionTest, ClickAndUpgradeWorkInExplicitManualMode) {
+		auto economy = Farm();
+		economy.Click = GE::ClickRule{"food", "1 + x", "food", "2"};
+		GE::SimulationState start{.Generators = {{0, ZeroTime}}};
+		GE::SimulationOptions options{.Goal = GE::SimulationGoal::ResourceBalance, .TimeLimit = OneSecond * 10,
+			.Targets = {{"food", 4}}, .Clicking = GE::ClickMode::Manual};
+		auto session = ManualSession::Create(economy, start, options);
+		ASSERT_TRUE(session) << session.error();
+		ASSERT_TRUE(session->Click().value());
+		EXPECT_EQ(session->ClickCount(), 1);
+		EXPECT_FALSE(session->UpgradeClick().value());
+		ASSERT_TRUE(session->Click().value());
+		ASSERT_TRUE(session->UpgradeClick().value());
+		EXPECT_EQ(session->State().ClickUpgrades, 1);
+		ASSERT_TRUE(session->Click().value());
+		EXPECT_EQ(session->State().Resources.GetBalance("food"), 2);
+		ASSERT_TRUE(session->Click().value());
+		EXPECT_EQ(session->Stop(), GE::SimulationStop::ObjectiveReached);
+		EXPECT_EQ(session->ClickCount(), 4);
+		EXPECT_FALSE(session->Click());
+	}
+
+	TEST(ManualSessionTest, ManualClicksDoNotAccumulateAutomaticallyAndPrestigeResetsUpgrades) {
+		auto economy = Farm();
+		economy.Click = GE::ClickRule{"food", "1 + x", "food", "1"};
+		economy.Prestige = GE::PrestigeRule{"food", "2 * 10 ^ p"};
+		GE::SimulationState start{.Generators = {{0, ZeroTime}}};
+		GE::SimulationOptions options{.Goal = GE::SimulationGoal::ResourceBalance, .TimeLimit = OneSecond * 10,
+			.Targets = {{"food", 10}}, .PrestigeResetCounts = {0}, .Clicking = GE::ClickMode::Manual};
+		auto session = ManualSession::Create(economy, start, options);
+		ASSERT_TRUE(session) << session.error();
+		ASSERT_TRUE(session->Advance(OneSecond));
+		EXPECT_EQ(session->State().Resources.GetBalance("food"), 0);
+		ASSERT_TRUE(session->Click().value());
+		ASSERT_TRUE(session->UpgradeClick().value());
+		ASSERT_TRUE(session->Click().value());
+		EXPECT_EQ(session->State().Resources.GetBalance("food"), 2);
+		ASSERT_TRUE(session->Prestige().value());
+		EXPECT_EQ(session->State().ClickUpgrades, 0);
+		EXPECT_EQ(session->ClickCount(), 2);
+		ASSERT_TRUE(session->Click().value());
+		EXPECT_EQ(session->State().Resources.GetBalance("food"), 2);
+		EXPECT_EQ(session->ClickCount(), 3);
+	}
+
+	TEST(ManualSessionTest, ClickPayoutMatchesDisplayedCurveAfterUpgradesAndPrestige) {
+		auto economy = Farm();
+		economy.Click = GE::ClickRule{"food", "1.08 ^ x", "food", "8 * 1.17 ^ x"};
+		economy.Prestige = GE::PrestigeRule{"food", "100 * 10 ^ p"};
+		GE::SimulationState start{.Generators = {{0, ZeroTime}}, .PrestigeLevel = 3, .ClickUpgrades = 55};
+		start.Resources.AddBalance("food", 100000);
+		GE::SimulationOptions options{.TimeLimit = 10 * OneSecond, .PrestigeResetCounts = {0}};
+		auto session = ManualSession::Create(economy, start, options);
+		ASSERT_TRUE(session) << session.error();
+		auto shown = GE::EvaluateClick(economy, session->State().ClickUpgrades, session->State().PrestigeLevel);
+		ASSERT_TRUE(shown) << shown.error();
+		EXPECT_NEAR(shown->Income, 4 * std::pow(1.08, 55), 1e-8);
+		auto before = session->State().Resources.GetBalance("food");
+		ASSERT_TRUE(session->Click().value());
+		EXPECT_NEAR(session->State().Resources.GetBalance("food") - before, shown->Income, 1e-8);
+		ASSERT_TRUE(session->UpgradeClick().value());
+		auto upgraded = GE::EvaluateClick(economy, session->State().ClickUpgrades, session->State().PrestigeLevel);
+		ASSERT_TRUE(upgraded) << upgraded.error();
+		before = session->State().Resources.GetBalance("food");
+		ASSERT_TRUE(session->Click().value());
+		EXPECT_NEAR(session->State().Resources.GetBalance("food") - before, upgraded->Income, 1e-8);
+		EXPECT_GT(upgraded->Income, shown->Income);
+	}
+
+	TEST(ManualSessionTest, ClickUpgradeReplayUsesAutomatedClickClock) {
+		auto economy = Farm();
+		economy.Click = GE::ClickRule{"food", "1 + x", "food", "1"};
+		SimulationInputs inputs{.Goal = GE::SimulationGoal::ResourceBalance, .TimeLimitSeconds = 10,
+			.Generators = {{.Count = 0}}, .Targets = {{"food", 5}}};
+		HumanRun human{.Purchases = {2}, .Elapsed = BaseTime{4000}, .ClickCount = 8};
+		auto run = ReplayHuman(economy, inputs, human);
+		ASSERT_TRUE(run) << run.error();
+		auto prepared = PrepareSimulation(economy, inputs);
+		ASSERT_TRUE(prepared) << prepared.error();
+		auto replay = ReplaySession::Create(economy, prepared->first, prepared->second, run->Result);
+		ASSERT_TRUE(replay) << replay.error();
+		auto advanced = replay->Advance(run->Result.Elapsed);
+		ASSERT_TRUE(advanced) << advanced.error();
+		EXPECT_EQ(replay->Session().State().ClickUpgrades, 1u);
+		EXPECT_EQ(replay->Session().State().ClickPhase, run->Result.FinalState.ClickPhase);
+		EXPECT_DOUBLE_EQ(replay->Session().State().Resources.GetBalance("food"), run->Result.FinalState.Resources.GetBalance("food"));
+	}
+
+	TEST(ManualSessionTest, PrestigeCycleSolverTraceReplaysAcrossResetAndPayoutBoundaries) {
+		auto economy = Farm();
+		economy.Generators[0].Costs["food"] = GE::Curve{"1000000"};
+		economy.Prestige = GE::PrestigeRule{"food", "2 * 4 ^ p"};
+		SimulationInputs inputs{.Goal = GE::SimulationGoal::ResourceBalance, .TimeLimitSeconds = 110,
+			.Strategy = GE::StrategyKind::PrestigeCycles, .Generators = {{.Count = 1, .PayoutElapsedSeconds = 0.5}},
+			.Targets = {{"food", 100}}};
+		auto run = RunSimulation(economy, inputs);
+		ASSERT_TRUE(run) << run.error();
+		auto prepared = PrepareSimulation(economy, inputs);
+		ASSERT_TRUE(prepared);
+		auto replay = ReplaySession::Create(economy, prepared->first, prepared->second, run->Result);
+		ASSERT_TRUE(replay);
+		for(auto time : {BaseTime{1499}, BaseTime{1500}, BaseTime{5500}, BaseTime{39500}}) {
+			auto advanced = replay->Advance(time);
+			ASSERT_TRUE(advanced) << advanced.error();
+		}
+		EXPECT_EQ(replay->Session().State().PrestigeLevel, 2u);
+		EXPECT_EQ(replay->Session().Elapsed(), run->Result.Elapsed);
+		EXPECT_EQ(replay->Session().State().Resources.GetBalance("food"), run->Result.FinalState.Resources.GetBalance("food"));
+		economy.Generators[0].Costs["food"] = GE::Curve{"10 * 2 ^ x"};
+		economy.Generators[0].Thresholds = {{5, 3, 1, true}};
+		inputs.TimeLimitSeconds = 20000;
+		inputs.Targets["food"] = 10000;
+		economy.Prestige->Requirement = "100 * 10 ^ p";
+		auto purchases = RunSimulation(economy, inputs);
+		ASSERT_TRUE(purchases) << purchases.error();
+		EXPECT_GT(purchases->Result.FinalState.PrestigeLevel, 0u);
+		EXPECT_GT(purchases->Result.Actions.size(), purchases->Result.FinalState.PrestigeLevel);
+		prepared = PrepareSimulation(economy, inputs);
+		ASSERT_TRUE(prepared);
+		auto purchasingReplay = ReplaySession::Create(economy, prepared->first, prepared->second, purchases->Result);
+		ASSERT_TRUE(purchasingReplay);
+		auto advanced = purchasingReplay->Advance(purchases->Result.Elapsed);
+		ASSERT_TRUE(advanced) << advanced.error();
+		EXPECT_EQ(purchasingReplay->Session().State().PrestigeLevel, purchases->Result.FinalState.PrestigeLevel);
+		EXPECT_EQ(purchasingReplay->Session().State().Generators[0].Count, purchases->Result.FinalState.Generators[0].Count);
+		EXPECT_DOUBLE_EQ(purchasingReplay->Session().State().Resources.GetBalance("food"), purchases->Result.FinalState.Resources.GetBalance("food"));
+	}
+
+	TEST(ManualSessionTest, PrestigeResetsStatePreservesTimeAndReplaysWithAdditiveLevels) {
+		auto economy = Farm();
+		economy.Prestige = GE::PrestigeRule{"food", "4 * 2 ^ p"};
+		SimulationInputs inputs{.Goal = GE::SimulationGoal::ResourceBalance, .TimeLimitSeconds = 30,
+			.Strategy = GE::StrategyKind::MilestoneHybrid, .Balances = {{"food", 1}}, .Generators = {{.Count = 1}},
+			.Targets = {{"food", 100}}};
+		auto prepared = PrepareSimulation(economy, inputs);
+		ASSERT_TRUE(prepared);
+		auto manual = ManualSession::Create(economy, prepared->first, prepared->second);
+		ASSERT_TRUE(manual);
+		ASSERT_TRUE(manual->Advance(2 * OneSecond));
+		ASSERT_TRUE(manual->Purchase(0).value());
+		EXPECT_EQ(manual->State().Generators[0].Count, 2u);
+		ASSERT_TRUE(manual->Advance(BaseTime{4500}));
+		EXPECT_DOUBLE_EQ(manual->State().Resources.GetBalance("food"), 4);
+		ASSERT_TRUE(manual->Prestige().value());
+		EXPECT_EQ(manual->Elapsed(), BaseTime{4500});
+		EXPECT_EQ(manual->State().PrestigeLevel, 1u);
+		EXPECT_EQ(manual->State().Generators[0].Count, 1u);
+		EXPECT_EQ(manual->State().Generators[0].PayoutElapsed, ZeroTime);
+		EXPECT_DOUBLE_EQ(manual->State().Resources.GetBalance("food"), 1);
+		EXPECT_DOUBLE_EQ(manual->IncomeRates()->at("food"), 2);
+		EXPECT_DOUBLE_EQ(manual->PurchaseIncomeGain(0)->at("food"), 2);
+		EXPECT_FALSE(manual->Prestige().value());
+		ASSERT_TRUE(manual->Advance(BaseTime{8500}));
+		ASSERT_TRUE(manual->Prestige().value());
+		EXPECT_EQ(manual->State().PrestigeLevel, 2u);
+		EXPECT_DOUBLE_EQ(manual->IncomeRates()->at("food"), 3);
+		auto human = ReplayHuman(economy, inputs, {manual->Actions(), manual->Elapsed(), manual->Stop()});
+		ASSERT_TRUE(human) << human.error();
+		EXPECT_EQ(human->Result.FinalState.PrestigeLevel, 2u);
+		auto replay = ReplaySession::Create(economy, prepared->first, prepared->second, human->Result);
+		ASSERT_TRUE(replay);
+		auto advanced = replay->Advance(human->Result.Elapsed);
+		ASSERT_TRUE(advanced) << advanced.error();
+		EXPECT_EQ(replay->Session().State().PrestigeLevel, 2u);
+		EXPECT_EQ(replay->Session().State().Resources.GetBalance("food"), human->Result.FinalState.Resources.GetBalance("food"));
+		auto fresh = ManualSession::Create(economy, prepared->first, prepared->second);
+		ASSERT_TRUE(fresh);
+		EXPECT_EQ(fresh->State().PrestigeLevel, 0u);
+	}
 
 	TEST(ManualSessionTest, AllGeneratorBonusesActivateTogetherAndReplayMatches) {
 		auto economy = Farm();

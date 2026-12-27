@@ -61,6 +61,7 @@ namespace {
 			EXPECT_EQ(actual.Actions[i].GeneratorIndex, expected.Actions[i].GeneratorIndex);
 			EXPECT_EQ(actual.Actions[i].Elapsed, expected.Actions[i].Elapsed);
 		}
+
 		ASSERT_EQ(actual.FinalState.Generators.size(), expected.FinalState.Generators.size());
 		for(size_t i = 0; i < actual.FinalState.Generators.size(); ++i) {
 			EXPECT_EQ(actual.FinalState.Generators[i].Count, expected.FinalState.Generators[i].Count);
@@ -77,6 +78,26 @@ namespace {
 				EXPECT_DOUBLE_EQ(actual.Samples[i].Resources.at(resource).Income, values.Income);
 			}
 		}
+	}
+
+	TEST(HillClimbTest, ClickUpgradesAreNeighborsWithoutPrestigeAndInvalidHoleIsRejected) {
+		Economy economy{.Generators = {{.Name = "Farm", .OutputResource = "food", .Income = Curve{"0"},
+			.Costs = {{"food", Curve{"1000"}}}, .TimePerIncome = OneSecond}},
+			.Click = ClickRule{"food", "1 + x", "food", "1"}};
+		SimulationState state{.Generators = {{0, ZeroTime}}};
+		SimulationOptions options{.Goal = SimulationGoal::ResourceBalance, .TimeLimit = 10 * OneSecond,
+			.MaxActions = 10, .Targets = {{"food", 12}}, .Clicking = ClickMode::ThreePerSecond};
+		for(auto mode : {HillClimbMode::BestNeighbor, HillClimbMode::ForwardPass}) {
+			HillClimbExecution execution{.Workers = 2, .Mode = mode, .MaxRestarts = 2};
+			auto result = RunHillClimb(economy, state, options, {}, {}, {}, execution);
+			ASSERT_TRUE(result) << result.error();
+			ASSERT_TRUE(*result);
+			ASSERT_FALSE((**result).Best.Actions.empty());
+			for(const auto& action : (**result).Best.Actions) EXPECT_NE(action.GeneratorIndex, 1u);
+			EXPECT_EQ((**result).Best.Actions.front().GeneratorIndex, 2u);
+		}
+		std::vector<size_t> invalid{1};
+		EXPECT_FALSE(RunHillClimbPass(economy, state, options, invalid));
 	}
 
 	TEST(HillClimbTest, RestartsEscapeLocalOptimaAndPreserveBestAcrossBudgetsAndCancellation) {

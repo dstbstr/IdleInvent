@@ -59,6 +59,82 @@ namespace {
 		fs::path Root;
 	};
 
+	TEST_F(ScenarioFilesTest, ClickEconomySnapshotRoundTripsWithoutRunningTheSimulation) {
+		ScenarioFiles files(Root);
+		auto scenario = MakeScenario();
+		scenario.Economy.Click = GE::ClickRule{"food", "1 + x", "food", "10 * 2 ^ x"};
+		auto id = files.CreateScenario(1, scenario);
+		auto loaded = files.ListScenarios(1).at(id);
+		ASSERT_TRUE(loaded.Value) << loaded.Error;
+		EXPECT_EQ(loaded.Value->Economy.Click, scenario.Economy.Click);
+	}
+
+	TEST_F(ScenarioFilesTest, ClickHumanReplayAndRunRoundTrip) {
+		ScenarioFiles files(Root);
+		auto scenario = MakeScenario();
+		scenario.Economy.Click = GE::ClickRule{"food", "1 + x", "food", "1"};
+		scenario.Inputs.Generators[0].Count = 0;
+		scenario.Inputs.Targets["food"] = 5;
+		HumanRun human{.Purchases = {2}, .Elapsed = BaseTime{4000}, .ClickCount = 8};
+		auto replay = ReplayHuman(scenario.Economy, scenario.Inputs, human);
+		ASSERT_TRUE(replay) << replay.error();
+		EXPECT_EQ(replay->Result.Elapsed, BaseTime{1334});
+		EXPECT_EQ(replay->Result.FinalState.ClickUpgrades, 1u);
+		auto scenarioId = files.CreateScenario(1, scenario);
+		auto runId = files.SaveRun(1, scenarioId, *replay);
+		auto loaded = files.ListRuns(1, scenarioId).at(runId);
+		ASSERT_TRUE(loaded.Value) << loaded.Error;
+		EXPECT_EQ(loaded.Value->Human->Elapsed, BaseTime{4000});
+		EXPECT_EQ(loaded.Value->Human->ClickCount, 8u);
+		EXPECT_EQ(loaded.Value->Result.FinalState.ClickUpgrades, 1u);
+		EXPECT_EQ(loaded.Value->Result.FinalState.ClickPhase, replay->Result.FinalState.ClickPhase);
+		EXPECT_EQ(loaded.Value->Options.Clicking, GE::ClickMode::ThreePerSecond);
+	}
+
+	TEST_F(ScenarioFilesTest, PrestigeRulesActionsAndLevelSurviveRunAndFeedbackRoundTrips) {
+		ScenarioFiles files(Root);
+		auto scenario = MakeScenario();
+		scenario.Inputs.TimeLimitSeconds = 30;
+		scenario.Inputs.Targets["food"] = 12;
+		scenario.Economy.Prestige = GE::PrestigeRule{"food", "2 * 2 ^ p"};
+		scenario.Economy.Generators[0].Costs.at("food") = GE::Curve{"1000"};
+		auto id = files.CreateScenario(1, scenario);
+		auto loaded = files.ListScenarios(1).at(id).Value;
+		ASSERT_TRUE(loaded);
+		EXPECT_TRUE(SameScenarioSettings(loaded->Inputs, scenario.Inputs));
+		auto human = ReplayHuman(scenario.Economy, scenario.Inputs, {{1, 1}, OneSecond * 8, GE::SimulationStop::ObjectiveReached});
+		ASSERT_TRUE(human) << human.error();
+		EXPECT_EQ(human->Result.Elapsed, OneSecond * 8);
+		EXPECT_EQ(human->Result.FinalState.PrestigeLevel, 2u);
+		auto runId = files.SaveRun(1, id, *human);
+		auto entry = files.ListRuns(1, id).at(runId);
+		ASSERT_TRUE(entry.Value) << entry.Error;
+		EXPECT_EQ(entry.Value->Result.FinalState.PrestigeLevel, 2u);
+		EXPECT_EQ(entry.Value->Economy.Prestige, scenario.Economy.Prestige);
+		EXPECT_EQ(entry.Value->Options.PrestigeResetCounts, (std::vector<size_t>{1}));
+		EXPECT_EQ(entry.Value->Human->Purchases, (std::vector<size_t>{1, 1}));
+		auto feedback = files.SaveFeedback(1, id, runId, {.Notes = "Prestiged twice"});
+		auto saved = files.ListFeedback(1).at(feedback).Value;
+		ASSERT_TRUE(saved);
+		EXPECT_EQ(saved->Run.Result.FinalState.PrestigeLevel, 2u);
+		auto directory = Root / "1" / std::to_string(id);
+		for(auto& path : {directory / "scenario.json", directory / "runs" / ("run_" + std::to_string(runId) + ".json")}) {
+			auto record = nlohmann::json::parse(std::ifstream(path));
+			ASSERT_FALSE(record["inputs"].contains("prestige"));
+			ASSERT_EQ(record["economy"]["prestige"]["type"], "discrete");
+			record["inputs"]["prestige"] = record["economy"]["prestige"];
+			record["inputs"]["prestige"].erase("type");
+			record["economy"].erase("prestige");
+			std::ofstream(path) << record.dump();
+		}
+		auto legacy = files.ListScenarios(1).at(id).Value;
+		ASSERT_TRUE(legacy && legacy->LegacyPrestigeSnapshot);
+		EXPECT_EQ(legacy->Economy.Prestige, scenario.Economy.Prestige);
+		ASSERT_TRUE(files.ListRuns(1, id).at(runId).Value);
+		human->Result.FinalState.PrestigeLevel = 3;
+		EXPECT_THROW(files.SaveRun(1, id, *human), std::invalid_argument);
+	}
+
 	TEST_F(ScenarioFilesTest, SavesIncompleteNamedDraftsWithoutRunnableInputs) {
 		ScenarioFiles files(Root);
 		Scenario draft{"Unconfigured draft", GE::Economy{.Name = "Empty economy"}, SimulationInputs{}};

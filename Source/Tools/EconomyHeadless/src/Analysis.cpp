@@ -1,6 +1,7 @@
 #include <EconomyHeadless/Analysis.h>
 #include <EconomyHeadless/FileStore.h>
 #include <EconomyTool/FitnessFiles.h>
+#include <EconomyTool/EconomyTemplates.h>
 #include <EconomyTool/GrowthCurve.h>
 #include <EconomyTool/Generation.h>
 #include <EconomyTool/GenerationPresets.h>
@@ -22,7 +23,8 @@ namespace {
 
 	constexpr std::array Families{"constant", "logarithmic", "fractional_power", "linear", "polynomial", "exponential"};
 	constexpr std::array Metrics{"purchase_wait", "streak_length", "completion_time", "optimization_gain", "final_wait",
-		"accelerating_stretches", "maximum_wait", "progression_phase"};
+		"accelerating_stretches", "maximum_wait", "progression_phase", "prestige_count", "prestige_cycle", "purchase_rate", "forced_wait", "strategic_wait",
+		"opening_click_share", "later_click_share"};
 
 	const Json& Object(const Json& params, const char* key) {
 		auto& value = params.at(key);
@@ -103,20 +105,24 @@ namespace {
 	Json Describe(const FitnessTargets& targets) {
 		Json result = Json::object();
 		std::array settings{targets.PurchaseWait, targets.StreakLength, targets.CompletionTime, targets.OptimizationGain, targets.FinalWait,
-			targets.AcceleratingStretches, targets.MaximumWait, targets.ProgressionPhase};
+			targets.AcceleratingStretches, targets.MaximumWait, targets.ProgressionPhase, targets.PrestigeCount, targets.PrestigeCycle,
+			targets.PurchaseRate, targets.ForcedWait, targets.StrategicWait, targets.OpeningClickShare, targets.LaterClickShare};
 		for(size_t i = 0; i < settings.size(); ++i) {
 			auto& target = settings[i];
 			result[Metrics[i]] = {{"minimum", target.Minimum}, {"maximum", target.Maximum}, {"weight", target.Weight}, {"penalty_distance", target.PenaltyDistance}};
 			if(target.Curve) result[Metrics[i]]["curve"] = *target.Curve;
 		}
 		result["final_wait"]["unit"] = targets.FinalWaitUnits == FinalWaitUnit::Seconds ? "seconds" : "completion_percent";
+		result["prestige_cycle"]["growth"] = targets.PrestigeCycleGrowth;
 		return result;
 	}
 
 	FitnessTargets Targets(const Json& value) {
 		FitnessTargets result;
 		std::array settings{&result.PurchaseWait, &result.StreakLength, &result.CompletionTime, &result.OptimizationGain, &result.FinalWait,
-			&result.AcceleratingStretches, &result.MaximumWait, &result.ProgressionPhase};
+			&result.AcceleratingStretches, &result.MaximumWait, &result.ProgressionPhase, &result.PrestigeCount, &result.PrestigeCycle,
+			&result.PurchaseRate, &result.ForcedWait, &result.StrategicWait, &result.OpeningClickShare, &result.LaterClickShare};
+		if(value.contains("prestige_cycle")) result.PrestigeCycleGrowth = Number(Object(value, "prestige_cycle"), "growth", 1);
 		for(size_t i = 0; i < settings.size(); ++i) {
 			if(i >= 4 && !value.contains(Metrics[i])) continue;
 			auto& target = Object(value, Metrics[i]);
@@ -203,13 +209,25 @@ namespace {
 		for(size_t i = 0; i < scored->Measurements.size(); ++i) {
 			if(i == 3 && !comparison) continue;
 			auto& metric = scored->Measurements[i];
-			metrics[Metrics[i]] = {{"average", optional(metric.Value)}, {"minimum", i < 2 || i == 7 ? optional(metric.Minimum) : Json(nullptr)},
-				{"maximum", i < 2 || i == 7 ? optional(metric.Maximum) : Json(nullptr)}, {"penalty", optional(metric.Penalty)},
+			metrics[Metrics[i]] = {{"average", optional(metric.Value)}, {"minimum", i < 2 || i == 7 || i == 9 || i >= 13 ? optional(metric.Minimum) : Json(nullptr)},
+				{"maximum", i < 2 || i == 7 || i == 9 || i >= 13 ? optional(metric.Maximum) : Json(nullptr)}, {"penalty", optional(metric.Penalty)},
 				{"weight_fraction", metric.WeightFraction}, {"contribution", metric.Contribution}};
 		}
 		metrics["final_wait"]["unit"] = targets.FinalWaitUnits == FinalWaitUnit::Seconds ? "seconds" : "completion_percent";
 		metrics["progression_phase"]["shares_percent"] = scored->ProgressionPhaseShares;
 		metrics["progression_phase"]["unit"] = "percent_of_equal_share";
+		metrics["prestige_cycle"]["shares_percent"] = scored->PrestigeCycleShares;
+		metrics["prestige_cycle"]["unit"] = targets.PrestigeCycleGrowth == 1 ? "percent_of_equal_share" : "percent_of_target_share";
+		metrics["prestige_cycle"]["growth"] = targets.PrestigeCycleGrowth;
+		metrics["prestige_cycle"]["targets_percent"] = scored->PrestigeCycleTargets;
+		metrics["purchase_rate"]["unit"] = "purchases_per_minute";
+		metrics["forced_wait"]["total_seconds"] = optional(scored->ForcedSeconds);
+		metrics["strategic_wait"]["total_seconds"] = optional(scored->StrategicSeconds);
+		for(auto key : {"forced_wait", "strategic_wait"}) metrics[key]["unit"] = "longest_seconds";
+		for(size_t phase = 0; phase < 2; ++phase) {
+			metrics[Metrics[13 + phase]]["unit"] = "percent_of_resource_income";
+			metrics[Metrics[13 + phase]]["phase_seconds"] = scored->ClickPhaseSeconds[phase];
+		}
 		auto goal = runs[index].Options.Goal;
 		return {{"score", scored->Score}, {"metrics", std::move(metrics)}, {"purchase_count", scored->Purchases},
 			{"objective_type", goal == GE::SimulationGoal::TimeLimit ? "time_limit" : goal == GE::SimulationGoal::ResourceBalance ? "resource_balance" : "resource_income"},
@@ -257,7 +275,9 @@ namespace {
 				{"difficulty", rating(feedback.Difficulty)}, {"pacing_speed", rating(feedback.PacingSpeed)},
 				{"playlist", playlist ? Json{{"name", playlist->Name}, {"item_id", playlist->ItemId}} : Json(nullptr)},
 				{"human_elapsed_seconds", std::chrono::duration<double>(saved.Run.Human->Elapsed).count()},
-				{"human_purchase_count", saved.Run.Human->Purchases.size()}});
+				{"human_purchase_count", std::ranges::count_if(saved.Run.Human->Purchases, [&](auto index) { return index != saved.Run.Economy.Generators.size(); })},
+				{"human_click_count", saved.Run.Human->ClickCount ? Json(*saved.Run.Human->ClickCount) : Json(nullptr)},
+				{"human_prestige_count", std::ranges::count(saved.Run.Human->Purchases, saved.Run.Economy.Generators.size())}});
 		}
 		return {{"assessments", std::move(assessments)}, {"unreadable_assessments", std::move(unreadable)}};
 	}
@@ -301,6 +321,7 @@ namespace {
 			else if(strategy == "opportunist") inputs.Strategy = GE::StrategyKind::Opportunist;
 			else if(strategy == "hybrid") inputs.Strategy = GE::StrategyKind::Hybrid;
 			else if(strategy == "milestone_hybrid") inputs.Strategy = GE::StrategyKind::MilestoneHybrid;
+			else if(strategy == "prestige_cycles") inputs.Strategy = GE::StrategyKind::PrestigeCycles;
 			else if(strategy == "astar") inputs.Strategy = GE::StrategyKind::AStar;
 			else throw std::invalid_argument("Strategy must be greedy, lookahead, random, opportunist, hybrid, milestone_hybrid, or astar.");
 		}
@@ -341,6 +362,7 @@ namespace {
 			inputs.MaxEvents = Integer(value, "max_events", inputs.MaxEvents);
 			inputs.Targets = Resources(value, "targets");
 			if(value.contains("balances")) inputs.Balances = Resources(value, "balances");
+			if(value.contains("prestige")) throw std::invalid_argument("Prestige belongs to the economy. Use economy.set_prestige before creating the scenario.");
 			auto& generators = value.at("generators");
 			if(!generators.is_array()) throw std::invalid_argument("Starting generators must be an array in economy order.");
 			for(auto& generator : generators) {
@@ -372,7 +394,8 @@ namespace {
 		case GE::SimulationStop::Cancelled: stop = "cancelled"; break;
 		}
 		Json response{{"run_id", id}, {"stop", stop}, {"elapsed_seconds", std::chrono::duration<double>(run->Result.Elapsed).count()},
-			{"purchase_count", run->Result.Actions.size()}};
+			{"purchase_count", run->Result.Actions.size() - run->Result.FinalState.PrestigeLevel},
+			{"action_count", run->Result.Actions.size()}, {"prestige_level", run->Result.FinalState.PrestigeLevel}};
 		if(run->Result.AStar) {
 			auto& stats = *run->Result.AStar;
 			response["astar"] = {{"expanded", stats.Expanded}, {"generated", stats.Generated}, {"stored", stats.Stored},
@@ -430,6 +453,12 @@ namespace {
 			settings.ThresholdJitterPercent = Number(value, "threshold_jitter_percent", settings.ThresholdJitterPercent);
 			settings.MinimumCostThresholdMultiplier = Number(value, "minimum_cost_threshold_multiplier", settings.MinimumCostThresholdMultiplier);
 			settings.MaximumCostThresholdMultiplier = Number(value, "maximum_cost_threshold_multiplier", settings.MaximumCostThresholdMultiplier);
+			settings.MinimumFirstPrestige = Number(value, "minimum_first_prestige", settings.MinimumFirstPrestige);
+			settings.MaximumFirstPrestige = Number(value, "maximum_first_prestige", settings.MaximumFirstPrestige);
+			settings.MinimumPrestigeGrowth = Number(value, "minimum_prestige_growth", settings.MinimumPrestigeGrowth);
+			settings.MaximumPrestigeGrowth = Number(value, "maximum_prestige_growth", settings.MaximumPrestigeGrowth);
+			settings.MinimumPrestigeBonus = Number(value, "minimum_prestige_bonus", settings.MinimumPrestigeBonus);
+			settings.MaximumPrestigeBonus = Number(value, "maximum_prestige_bonus", settings.MaximumPrestigeBonus);
 			if(value.contains("optimizer")) {
 				auto optimizer = Text(value, "optimizer");
 				if(optimizer == "hill_climb") settings.OptimizerMode = GE::HillClimbMode::BestNeighbor;
@@ -439,6 +468,7 @@ namespace {
 			for(auto [key, target] : {std::pair{"vary_income", &settings.VaryIncome}, {"vary_costs", &settings.VaryCosts}, {"vary_shapes", &settings.VaryShapes},
 				{"share_income_family", &settings.ShareIncomeFamily}, {"share_cost_family", &settings.ShareCostFamily},
 				{"vary_intervals", &settings.VaryIntervals}, {"vary_thresholds", &settings.VaryThresholds},
+				{"vary_prestige_requirement", &settings.VaryPrestigeRequirement}, {"vary_prestige_bonus", &settings.VaryPrestigeBonus},
 				{"generate_cost_thresholds", &settings.GenerateCostThresholds}}) {
 				if(!value.contains(key)) continue;
 				if(!value.at(key).is_boolean()) throw std::invalid_argument(std::string("Expected boolean: ") + key);
@@ -474,6 +504,8 @@ namespace {
 				{"source_run_id", id(saved.SourceRunId)}, {"optimized_run_id", id(saved.OptimizedRunId)},
 				{"score", candidate.Fitness.Score}, {"magnitudes", candidate.Magnitudes}, {"shapes", std::move(shapes)},
 				{"payout_intervals_seconds", std::move(intervals)}, {"threshold_multipliers", candidate.ThresholdMultipliers}, {"save_error", error}});
+			if(auto& rule = candidate.Source.Economy.Prestige; rule)
+				candidates.back()["prestige"] = {{"requirement", rule->Requirement}, {"bonus_per_level", rule->BonusPerLevel}};
 		}
 		return {{"stop", generated.Stop}, {"passes", generated.Passes}, {"evaluated", generated.Evaluated}, {"workers", generated.Workers},
 			{"optimizer_evaluations", generated.OptimizerEvaluations}, {"optimizer_completed_passes", generated.OptimizerCompletedPasses},
@@ -566,6 +598,20 @@ namespace {
 
 	Json Handle(std::string_view method, const Json& params, GenerationJob& generation) {
 		if(!params.is_object()) throw std::invalid_argument("Parameters must be an object.");
+		if(method == "economy.templates.list") {
+			Json templates = Json::array();
+			for(auto& item : BuiltInEconomyTemplates()) {
+				Json generators = Json::array();
+				for(auto& generator : item.Generators) {
+					Json costs = Json::object();
+					for(auto& [resource, curve] : generator.Costs) costs[resource] = Describe(curve);
+					generators.push_back({{"name", generator.Name}, {"output_resource", generator.OutputResource},
+						{"income", Describe(generator.Income)}, {"costs", std::move(costs)}, {"payout_interval_ms", generator.PayoutInterval.count()}});
+				}
+				templates.push_back({{"id", item.Id}, {"name", item.Name}, {"description", item.Description}, {"generators", std::move(generators)}});
+			}
+			return {{"templates", std::move(templates)}};
+		}
 		if(method == "generation.run") return generation.Run(params);
 		if(method == "generation.start") return generation.Start(params);
 		if(method == "generation.status" || method == "generation.cancel")
@@ -626,7 +672,7 @@ namespace EconomyHeadless {
 		auto generation = std::make_shared<GenerationJob>();
 		for(auto method : {"growth.generate", "growth.shuffle", "growth.sample", "fitness.defaults", "fitness.evaluate", "fitness.profiles.list", "fitness.profiles.save", "scenario.create", "simulation.run",
 			"generation.run", "generation.start", "generation.status", "generation.cancel", "generation.presets.list", "generation.presets.save", "economy.variations.list", "feedback.save", "feedback.list",
-			"playlist.list", "playlist.add", "playlist.remove", "playlist.shuffle", "playlist.complete"}) {
+			"playlist.list", "playlist.add", "playlist.remove", "playlist.shuffle", "playlist.complete", "economy.templates.list"}) {
 			if(!server.Register(method, [method, generation](const Json& params) -> Rpc::Result {
 				try {
 					return Handle(method, params, *generation);

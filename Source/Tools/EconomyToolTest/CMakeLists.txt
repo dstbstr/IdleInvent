@@ -1,6 +1,7 @@
 project(EconomyToolTest)
 
 add_executable(${PROJECT_NAME}
+	src/EconomyTemplates.test.cpp
 	src/EconomyFiles.test.cpp
 	src/ScenarioFiles.test.cpp
 	src/PlaylistFiles.test.cpp
@@ -8,6 +9,7 @@ add_executable(${PROJECT_NAME}
 	src/ThresholdPlot.test.cpp
 	src/SimulationRun.test.cpp
 	src/ManualSession.test.cpp
+	src/FormatAmount.test.cpp
 	src/ResourcePicker.test.cpp
 	src/GrowthCurve.test.cpp
 	src/Fitness.test.cpp

@@ -47,6 +47,9 @@ TEST_F(GenerationPresetsTest, RoundTripsSearchControlsWithoutChangingExperimentS
 	ApplyGenerationPreset(preset, {{"strategy", "milestone_hybrid"}, {"lookahead_depth", 1}});
 	store.Save({{"Milestone reference", preset}});
 	EXPECT_EQ(store.Load().at("Milestone reference").Strategy, GE::StrategyKind::MilestoneHybrid);
+	ApplyGenerationPreset(preset, {{"strategy", "prestige_cycles"}, {"lookahead_depth", 1}});
+	store.Save({{"Cycle reference", preset}});
+	EXPECT_EQ(store.Load().at("Cycle reference").Strategy, GE::StrategyKind::PrestigeCycles);
 }
 
 TEST_F(GenerationPresetsTest, RejectsInvalidOrScopeFieldsAndProtectsSavedPresets) {

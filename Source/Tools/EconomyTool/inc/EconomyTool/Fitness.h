@@ -30,6 +30,14 @@ namespace EconomyTool {
 		FitnessTarget AcceleratingStretches{100, 100, 0, 100};
 		FitnessTarget MaximumWait{0, 30, 0, 30};
 		FitnessTarget ProgressionPhase{50, 150, 0, 50};
+		FitnessTarget PrestigeCount{4, 4, 0, 1};
+		FitnessTarget PrestigeCycle{50, 150, 0, 50};
+		double PrestigeCycleGrowth{1};
+		FitnessTarget PurchaseRate{10, 30, 0, 10};
+		FitnessTarget ForcedWait{0, 10, 0, 10};
+		FitnessTarget StrategicWait{0, 30, 0, 30};
+		FitnessTarget OpeningClickShare{50, 100, 0, 25};
+		FitnessTarget LaterClickShare{0, 10, 0, 25};
 		bool operator==(const FitnessTargets&) const = default;
 	};
 
@@ -47,11 +55,15 @@ namespace EconomyTool {
 
 	struct FitnessProfile {
 		double Score;
-		std::array<FitnessMeasurement, 8> Measurements;
+		std::array<FitnessMeasurement, 15> Measurements;
 		size_t Purchases;
 		double LongestWait;
 		size_t LongestStreak;
 		std::vector<double> ProgressionPhaseShares;
+		std::vector<double> PrestigeCycleShares;
+		std::vector<double> PrestigeCycleTargets;
+		std::optional<double> ForcedSeconds, StrategicSeconds;
+		std::array<double, 2> ClickPhaseSeconds{};
 	};
 
 	bool IsOptimizationOf(const Ui::SimulationRun& optimized, const Ui::SimulationRun& source);

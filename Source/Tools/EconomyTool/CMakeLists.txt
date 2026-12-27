@@ -5,6 +5,7 @@ if(NOT TARGET EconomyEditor)
 endif()
 
 add_library(EconomyAnalysis
+	src/EconomyTemplates.cpp
 	src/GrowthCurve.cpp
 	src/Fitness.cpp
 	src/FitnessFiles.cpp
@@ -50,6 +51,7 @@ target_sources(${PROJECT_NAME} PRIVATE
 	src/Ui/ManualSession.cpp
 	src/Ui/ResourcePicker.cpp
 	src/Ui/Screens/Screens.cpp
+	src/Ui/Screens/DesignEconomy.cpp
 	src/Ui/Screens/Generators.cpp
 	src/Ui/Screens/GrowthCurves.cpp
 	src/Ui/Screens/Simulation.cpp

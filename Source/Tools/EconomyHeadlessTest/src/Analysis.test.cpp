@@ -67,6 +67,175 @@ namespace {
 	};
 }
 
+TEST_F(AnalysisRpcTest, ListsClickAcademyTemplateWithoutChangingTheSession) {
+	ASSERT_TRUE(Call("economy.new", {{"name", "Unsaved economy"}}).contains("result"));
+	auto before = Call("economy.inspect");
+	auto response = Call("economy.templates.list");
+	ASSERT_TRUE(response.contains("result")) << response.dump();
+	auto& templates = response["result"]["templates"];
+	ASSERT_EQ(templates.size(), 1u);
+	EXPECT_EQ(templates[0]["id"], "click_academy");
+	EXPECT_EQ(templates[0]["name"], "Click Academy");
+	auto& generators = templates[0]["generators"];
+	ASSERT_EQ(generators.size(), 5u);
+	EXPECT_EQ(generators[0]["name"], "Students");
+	EXPECT_EQ(generators[4]["name"], "States");
+	EXPECT_EQ(generators[0]["income"]["family"], "linear");
+	EXPECT_EQ(generators[0]["costs"]["clicks"]["family"], "exponential");
+	EXPECT_EQ(Call("economy.inspect"), before);
+}
+
+TEST_F(AnalysisRpcTest, ClickShareProfilesScoreNormalizedRunsAndGeneration) {
+	Ui::Scenario scenario{"Click shares", {.Name = "Click test", .Generators = {
+		{.Name = "Starter", .OutputResource = "food", .Income = GE::Curve{"x"}, .Costs = {{"food", GE::Curve{"1000000 * 2 ^ x"}}}},
+		{.Name = "Next", .OutputResource = "food", .Income = GE::Curve{"10 * x"}, .Costs = {{"food", GE::Curve{"6 * 2 ^ x"}}}}
+	}, .Click = GE::ClickRule{"food", "1 + x", "food", "1000000"}},
+		{.Goal = GE::SimulationGoal::ResourceBalance, .TimeLimitSeconds = 30, .Generators = {{.Count = 1}, {}}, .Targets = {{"food", 20}}}};
+	auto run = Ui::RunSimulation(scenario.Economy, scenario.Inputs);
+	ASSERT_TRUE(run) << run.error();
+	ASSERT_TRUE(Ui::EconomyFiles(Directory / "economies").Save(1, scenario.Economy, false).Committed);
+	Ui::ScenarioFiles store(Directory / "economies");
+	auto scenarioId = store.CreateScenario(1, scenario);
+	auto runId = store.SaveRun(1, scenarioId, *run);
+	auto targets = Call("fitness.defaults")["result"];
+	for(auto& target : targets) target["weight"] = 0;
+	targets["opening_click_share"] = {{"minimum", 0}, {"maximum", 100}, {"weight", 1}, {"penalty_distance", 25}};
+	targets["later_click_share"] = targets["opening_click_share"];
+	auto profilePath = Path("profiles.json");
+	ASSERT_TRUE(Call("fitness.profiles.save", {{"path", profilePath}, {"name", "Click shares"}, {"targets", targets}}).contains("result"));
+	EXPECT_EQ(Call("fitness.profiles.list", {{"path", profilePath}})["result"]["profiles"]["Click shares"], targets);
+	Json params{{"root", Path("economies")}, {"economy_id", 1}, {"scenario_id", scenarioId}, {"run_id", runId},
+		{"profiles_path", profilePath}, {"profile", "Click shares"}};
+	auto scored = Call("fitness.evaluate", params);
+	ASSERT_TRUE(scored.contains("result")) << scored.dump();
+	EXPECT_EQ(scored["result"]["score"], 1);
+	for(auto key : {"opening_click_share", "later_click_share"}) {
+		auto& metric = scored["result"]["metrics"][key];
+		EXPECT_EQ(metric["unit"], "percent_of_resource_income");
+		EXPECT_GT(metric["phase_seconds"].get<double>(), 0);
+		EXPECT_GT(metric["average"].get<double>(), 0);
+		EXPECT_FALSE(metric["minimum"].is_null());
+	}
+	params.erase("run_id");
+	params["settings"] = {{"strategy", "greedy"}, {"starts", 1}, {"variations", 2}, {"finalists", 1},
+		{"max_passes", 1}, {"optimizer_passes", 1}, {"optimizer_restarts", 0}, {"workers", 1}, {"vary_income", true}};
+	auto generated = Call("generation.run", params);
+	ASSERT_TRUE(generated.contains("result")) << generated.dump();
+	EXPECT_EQ(generated["result"]["baseline_score"], 1);
+	for(auto& candidate : generated["result"]["candidates"]) EXPECT_EQ(candidate["save_error"], "");
+}
+
+TEST_F(AnalysisRpcTest, PrestigeScenariosSupportSearchFitnessAndGenerationWithoutChangingTheOriginal) {
+	auto params = SaveExample("1000 * 2 ^ x");
+	Ui::EconomyFiles economies(Directory / "economies");
+	Source.Economy.Prestige = GE::PrestigeRule{"food", "2 * 2 ^ p"};
+	ASSERT_TRUE(economies.Save(1, Source.Economy, false).Committed);
+	Json inputs{{"goal", "resource_balance"}, {"targets", {{"food", 12}}}, {"generators", Json::array({{{"count", 1}}})},
+		{"strategy", "milestone_hybrid"}};
+	auto invalid = inputs;
+	invalid["prestige"] = {{"resource", "food"}, {"requirement", "3 * 2 ^ p"}};
+	EXPECT_TRUE(Call("scenario.create", {{"root", Path("economies")}, {"economy_id", 1}, {"name", "Override"}, {"inputs", invalid}}).contains("error"));
+	auto created = Call("scenario.create", {{"root", Path("economies")}, {"economy_id", 1}, {"name", "Prestige"}, {"inputs", inputs}});
+	ASSERT_TRUE(created.contains("result")) << created.dump();
+	params.erase("run_id");
+	params["scenario_id"] = created["result"]["scenario_id"];
+	auto response = Call("simulation.run", params);
+	ASSERT_TRUE(response.contains("result")) << response.dump();
+	EXPECT_GT(response["result"]["prestige_level"].get<size_t>(), 0u);
+	EXPECT_EQ(response["result"]["purchase_count"], 0);
+	EXPECT_EQ(response["result"]["action_count"], response["result"]["prestige_level"]);
+	params["run_id"] = response["result"]["run_id"];
+	auto targets = Call("fitness.defaults")["result"];
+	for(auto& target : targets) target["weight"] = 0;
+	targets["completion_time"]["weight"] = 1;
+	params["targets"] = targets;
+	auto fitness = Call("fitness.evaluate", params);
+	ASSERT_TRUE(fitness.contains("result")) << fitness.dump();
+	EXPECT_EQ(fitness["result"]["purchase_count"], 0);
+	params.erase("run_id");
+	params["settings"] = {{"strategy", "milestone_hybrid"}, {"starts", 1}, {"variations", 1}, {"finalists", 1},
+		{"max_passes", 1}, {"optimizer_passes", 1}, {"optimizer_restarts", 0}, {"workers", 1}};
+	auto generated = Call("generation.run", params);
+	ASSERT_TRUE(generated.contains("result")) << generated.dump();
+	ASSERT_FALSE(generated["result"]["candidates"].empty());
+	auto candidate = generated["result"]["candidates"][0];
+	EXPECT_EQ(candidate["save_error"], "");
+	auto variant = candidate["variation_id"].get<size_t>();
+	auto scenario = Ui::ScenarioFiles(Directory / "economies", variant).ListScenarios(1).at(1).Value;
+	ASSERT_TRUE(scenario && scenario->Economy.Prestige);
+	EXPECT_EQ(economies.Load(1, variant).Prestige, Source.Economy.Prestige);
+	EXPECT_EQ(scenario->Economy.Prestige->Requirement, "2 * 2 ^ p");
+	EXPECT_FALSE(Ui::ScenarioFiles(Directory / "economies").ListScenarios(1).at(1).Value->Economy.Prestige);
+	params["settings"]["strategy"] = "astar";
+	EXPECT_TRUE(Call("generation.run", params).contains("error"));
+}
+
+TEST_F(AnalysisRpcTest, PrestigeCyclesAndPacingMetricsRoundTripAndScreenGeneratedEconomies) {
+	auto params = SaveExample("1000 * 2 ^ x");
+	Ui::EconomyFiles economies(Directory / "economies");
+	Source.Economy.Prestige = GE::PrestigeRule{"food", "2 * 4 ^ p"};
+	ASSERT_TRUE(economies.Save(1, Source.Economy, false).Committed);
+	Json inputs{{"goal", "resource_balance"}, {"targets", {{"food", 100}}}, {"time_limit_seconds", 110},
+		{"generators", Json::array({{{"count", 1}, {"payout_elapsed_seconds", 0.5}}})},
+		{"strategy", "prestige_cycles"}};
+	auto created = Call("scenario.create", {{"root", Path("economies")}, {"economy_id", 1}, {"name", "Cycles"}, {"inputs", inputs}});
+	ASSERT_TRUE(created.contains("result")) << created.dump();
+	params.erase("run_id");
+	params["scenario_id"] = created["result"]["scenario_id"];
+	auto response = Call("simulation.run", params);
+	ASSERT_TRUE(response.contains("result")) << response.dump();
+	EXPECT_EQ(response["result"]["elapsed_seconds"], 39.5);
+	EXPECT_EQ(response["result"]["prestige_level"], 2);
+	params["run_id"] = response["result"]["run_id"];
+	auto stored = Ui::ScenarioFiles(Directory / "economies").ListRuns(1, params["scenario_id"].get<size_t>()).at(params["run_id"].get<size_t>()).Value;
+	ASSERT_TRUE(stored);
+	EXPECT_EQ(stored->Inputs.Strategy, GE::StrategyKind::PrestigeCycles);
+	EXPECT_EQ(Ui::RunLabel(*stored, 1, 0), "Run 1: Prestige Cycles 1");
+	auto targets = Call("fitness.defaults")["result"];
+	for(auto& target : targets) target["weight"] = 0;
+	targets["prestige_count"] = {{"minimum", 2}, {"maximum", 2}, {"weight", 2}, {"penalty_distance", 1}};
+	targets["prestige_cycle"]["weight"] = 1;
+	targets["prestige_cycle"]["growth"] = 1.4;
+	targets["forced_wait"]["weight"] = 2;
+	targets["progression_phase"]["weight"] = 1;
+	auto profilePath = Path("profiles.json");
+	ASSERT_TRUE(Call("fitness.profiles.save", {{"path", profilePath}, {"name", "Cycles"}, {"targets", targets}}).contains("result"));
+	EXPECT_EQ(Call("fitness.profiles.list", {{"path", profilePath}})["result"]["profiles"]["Cycles"], targets);
+	params["profiles_path"] = profilePath;
+	params["profile"] = "Cycles";
+	auto scored = Call("fitness.evaluate", params);
+	ASSERT_TRUE(scored.contains("result")) << scored.dump();
+	EXPECT_EQ(scored["result"]["metrics"]["prestige_count"]["penalty"], 0);
+	EXPECT_EQ(scored["result"]["metrics"]["purchase_rate"]["average"], 0);
+	EXPECT_EQ(scored["result"]["metrics"]["forced_wait"]["total_seconds"], 16.5);
+	EXPECT_EQ(scored["result"]["metrics"]["strategic_wait"]["total_seconds"], 23);
+	EXPECT_EQ(scored["result"]["metrics"]["prestige_cycle"]["growth"], 1.4);
+	EXPECT_EQ(scored["result"]["metrics"]["prestige_cycle"]["shares_percent"].size(), 3u);
+	EXPECT_NEAR(scored["result"]["metrics"]["prestige_cycle"]["shares_percent"][2].get<double>(), 100 * 34 / 39.5, 1e-10);
+	params.erase("run_id");
+	params["settings"] = {{"strategy", "prestige_cycles"}, {"starts", 1}, {"variations", 1}, {"finalists", 1},
+		{"max_passes", 2}, {"optimizer_passes", 1}, {"optimizer_restarts", 0}, {"workers", 1},
+		{"vary_costs", false}, {"vary_prestige_requirement", true}, {"vary_prestige_bonus", true},
+		{"minimum_first_prestige", 3}, {"maximum_first_prestige", 3}, {"minimum_prestige_growth", 5}, {"maximum_prestige_growth", 5},
+		{"minimum_prestige_bonus", 1.75}, {"maximum_prestige_bonus", 1.75}};
+	auto generated = Call("generation.run", params);
+	ASSERT_TRUE(generated.contains("result")) << generated.dump();
+	ASSERT_FALSE(generated["result"]["candidates"].empty());
+	auto candidate = generated["result"]["candidates"][0];
+	EXPECT_EQ(candidate["save_error"], "");
+	auto runs = Ui::ScenarioFiles(Directory / "economies", candidate["variation_id"].get<size_t>()).ListRuns(1, 1);
+	ASSERT_TRUE(runs.at(1).Value);
+	EXPECT_EQ(runs.at(1).Value->Inputs.Strategy, GE::StrategyKind::PrestigeCycles);
+	auto& rule = runs.at(1).Value->Economy.Prestige;
+	ASSERT_TRUE(rule);
+	EXPECT_EQ(rule->Requirement, "3 * 5 ^ p");
+	EXPECT_EQ(rule->BonusPerLevel, 1.75);
+	EXPECT_EQ(candidate["prestige"]["bonus_per_level"], 1.75);
+	EXPECT_EQ(runs.at(1).Value->Result.Elapsed, OneSecond * 31 + OneSecond / 2);
+	params["scenario_id"] = 1;
+	EXPECT_TRUE(Call("generation.run", params).contains("error"));
+}
+
 TEST_F(AnalysisRpcTest, GeneratesAllCurveFamiliesWithoutAnEconomySession) {
 	std::array families{"constant", "logarithmic", "fractional_power", "linear", "polynomial", "exponential"};
 	for(size_t i = 0; i < families.size(); ++i) {

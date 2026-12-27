@@ -32,6 +32,14 @@ TEST_F(FitnessFilesTest, RoundTripsNamedProfilesAndEveryTargetField) {
 	sprint.AcceleratingStretches = {75, 100, 3, 25};
 	sprint.MaximumWait = {0, 30, 2, 30};
 	sprint.ProgressionPhase = {60, 140, 3, 40};
+	sprint.PrestigeCount = {3, 5, 2, 2};
+	sprint.PrestigeCycle = {75, 125, 4, 25};
+	sprint.PrestigeCycleGrowth = 1.4;
+	sprint.ForcedWait.Weight = 2;
+	sprint.StrategicWait.Weight = 0.5;
+	sprint.PurchaseRate.Weight = 3;
+	sprint.OpeningClickShare = {60, 90, 2, 20};
+	sprint.LaterClickShare = {20, 40, 3, 15};
 	day.CompletionTime = {80000, 90000, 2, 86400};
 	store.Save({{"10-minute sprint", sprint}, {"1-day run", day}});
 	auto loaded = FitnessFiles(Root / "profiles.json").Load();
@@ -81,6 +89,36 @@ TEST_F(FitnessFilesTest, LoadsSevenMetricProfilesWithProgressionPhaseDisabled) {
 	FitnessFiles files(Root / "profiles.json");
 	auto loaded = files.Load();
 	EXPECT_EQ(loaded.at("Legacy").ProgressionPhase.Weight, 0);
+	files.Save(loaded);
+	EXPECT_EQ(files.Load(), loaded);
+}
+
+TEST_F(FitnessFilesTest, LoadsEightMetricProfilesWithoutChangingPrestigeWeights) {
+	auto metric = R"({"minimum":1,"maximum":2,"weight":1,"penaltyDistance":5})";
+	std::ofstream output(Root / "profiles.json");
+	output << "{\"version\":1,\"profiles\":{\"Legacy\":[";
+	for(size_t i = 0; i < 8; ++i) output << (i ? "," : "") << metric;
+	output << "]}}";
+	output.close();
+	FitnessFiles files(Root / "profiles.json");
+	auto loaded = files.Load();
+	EXPECT_EQ(loaded.at("Legacy").PrestigeCount.Weight, 0);
+	EXPECT_EQ(loaded.at("Legacy").PrestigeCycle.Weight, 0);
+	files.Save(loaded);
+	EXPECT_EQ(files.Load(), loaded);
+}
+
+TEST_F(FitnessFilesTest, LoadsThirteenMetricProfilesWithClickSharesDisabled) {
+	auto metric = R"({"minimum":1,"maximum":2,"weight":1,"penaltyDistance":5})";
+	std::ofstream output(Root / "profiles.json");
+	output << "{\"version\":1,\"profiles\":{\"Legacy\":[";
+	for(size_t i = 0; i < 13; ++i) output << (i ? "," : "") << metric;
+	output << "]}}";
+	output.close();
+	FitnessFiles files(Root / "profiles.json");
+	auto loaded = files.Load();
+	EXPECT_EQ(loaded.at("Legacy").OpeningClickShare.Weight, 0);
+	EXPECT_EQ(loaded.at("Legacy").LaterClickShare.Weight, 0);
 	files.Save(loaded);
 	EXPECT_EQ(files.Load(), loaded);
 }

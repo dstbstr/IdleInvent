@@ -47,6 +47,14 @@ namespace EconomyEditor {
 		if(m_Economy.Name != name) { m_Economy.Name = std::move(name); m_Dirty = true; }
 		return {};
 	}
+	Result Editor::SetPrestige(std::optional<GE::PrestigeRule> rule) {
+		if(m_Economy.Prestige != rule) { m_Economy.Prestige = std::move(rule); m_Dirty = true; }
+		return {};
+	}
+	Result Editor::SetClick(std::optional<GE::ClickRule> rule) {
+		if(m_Economy.Click != rule) { m_Economy.Click = std::move(rule); m_Dirty = true; }
+		return {};
+	}
 	std::expected<size_t, std::string> Editor::AddGenerator(std::string name) {
 		if(name.empty() || std::any_of(m_Economy.Generators.begin(), m_Economy.Generators.end(), [&](const auto& gen) { return gen.Name == name; }))
 			return std::unexpected("Generator names must be nonempty and unique.");

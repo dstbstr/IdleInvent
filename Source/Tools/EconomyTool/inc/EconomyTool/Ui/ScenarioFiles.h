@@ -13,6 +13,7 @@ namespace EconomyTool::Ui {
 		std::string Name;
 		GE::Economy Economy;
 		SimulationInputs Inputs;
+		bool LegacyPrestigeSnapshot{};
 	};
 
 	struct ScenarioEntry {

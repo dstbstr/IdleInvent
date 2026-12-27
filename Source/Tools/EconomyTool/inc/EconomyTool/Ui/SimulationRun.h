@@ -49,6 +49,7 @@ namespace EconomyTool::Ui {
 		BaseTime Elapsed{};
 		std::optional<GE::SimulationStop> Stop;
 		std::optional<PlaylistSource> Playlist;
+		std::optional<size_t> ClickCount;
 	};
 
 	struct SimulationRun {
