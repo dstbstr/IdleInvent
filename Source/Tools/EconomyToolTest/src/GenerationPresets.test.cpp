@@ -63,6 +63,7 @@ TEST_F(GenerationPresetsTest, RejectsInvalidOrScopeFieldsAndProtectsSavedPresets
 		EXPECT_THROW(ApplyGenerationPreset(settings, values), std::exception);
 		EXPECT_EQ(settings, GenerationSettings{});
 	}
+
 	EXPECT_THROW(store.Save({{" ", {}}}), std::invalid_argument);
 	auto invalid = original;
 	invalid.at("Quick").Keep = 0;
@@ -76,4 +77,19 @@ TEST_F(GenerationPresetsTest, RejectsInvalidOrScopeFieldsAndProtectsSavedPresets
 		std::ofstream(Root / "presets.json", std::ios::trunc) << text;
 		EXPECT_THROW(store.Load(), std::exception);
 	}
+
+}
+
+TEST_F(GenerationPresetsTest, OlderPresetsKeepTheLegacyPipeline) {
+	std::ofstream(Root / "presets.json") << R"({"version":1,"presets":{"Old":{"strategy":"opportunist","intelligent_finalists":true}}})";
+	auto old = GenerationPresets(Root / "presets.json").Load().at("Old");
+	EXPECT_FALSE(old.DeferredOptimization);
+	EXPECT_TRUE(old.IntelligentFinalists);
+	EXPECT_EQ(old.Strategy, GE::StrategyKind::Opportunist);
+	auto current = GenerationSettings{};
+	EXPECT_TRUE(current.DeferredOptimization);
+	EXPECT_EQ(current.Strategy, GE::StrategyKind::ExtendedOpportunist);
+	auto values = DescribeGenerationPreset(current);
+	EXPECT_TRUE(values["deferred_optimization"].get<bool>());
+	EXPECT_EQ(values["strategy"], "extended_opportunist");
 }

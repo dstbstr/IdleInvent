@@ -319,11 +319,12 @@ namespace {
 			else if(strategy == "lookahead") inputs.Strategy = GE::StrategyKind::Lookahead;
 			else if(strategy == "random") inputs.Strategy = GE::StrategyKind::Random;
 			else if(strategy == "opportunist") inputs.Strategy = GE::StrategyKind::Opportunist;
+			else if(strategy == "extended_opportunist") inputs.Strategy = GE::StrategyKind::ExtendedOpportunist;
 			else if(strategy == "hybrid") inputs.Strategy = GE::StrategyKind::Hybrid;
 			else if(strategy == "milestone_hybrid") inputs.Strategy = GE::StrategyKind::MilestoneHybrid;
 			else if(strategy == "prestige_cycles") inputs.Strategy = GE::StrategyKind::PrestigeCycles;
 			else if(strategy == "astar") inputs.Strategy = GE::StrategyKind::AStar;
-			else throw std::invalid_argument("Strategy must be greedy, lookahead, random, opportunist, hybrid, milestone_hybrid, or astar.");
+			else throw std::invalid_argument("Unknown strategy: " + strategy);
 		}
 		if(params.contains("seed")) inputs.Seed = Unsigned(params, "seed");
 		inputs.LookaheadDepth = Integer(params, "lookahead_depth", inputs.LookaheadDepth);
@@ -473,6 +474,7 @@ namespace {
 				{"vary_prestige_requirement", &settings.VaryPrestigeRequirement}, {"vary_prestige_bonus", &settings.VaryPrestigeBonus},
 				{"vary_click_income", &settings.VaryClickIncome}, {"vary_click_costs", &settings.VaryClickCosts},
 				{"intelligent_finalists", &settings.IntelligentFinalists},
+				{"deferred_optimization", &settings.DeferredOptimization},
 				{"generate_cost_thresholds", &settings.GenerateCostThresholds}}) {
 				if(!value.contains(key)) continue;
 				if(!value.at(key).is_boolean()) throw std::invalid_argument(std::string("Expected boolean: ") + key);
@@ -509,9 +511,10 @@ namespace {
 			{"finalization_wall_seconds", diagnostics.FinalizationWallSeconds}, {"screening", stage(diagnostics.Screening)},
 			{"benchmark", stage(diagnostics.Benchmark)}, {"optimization", stage(diagnostics.Optimization)},
 			{"finalization", stage(diagnostics.Finalization)}, {"forwarded", diagnostics.Forwarded},
+			{"finalization_queued", diagnostics.FinalizationQueued},
 			{"duplicates", diagnostics.Duplicates}, {"filtered", diagnostics.Filtered},
 			{"awaiting_selection", diagnostics.Screening.Completed - diagnostics.Forwarded - diagnostics.Duplicates - diagnostics.Filtered},
-			{"finalists_not_started", diagnostics.Forwarded - diagnostics.Finalization.Started}};
+			{"finalists_not_started", diagnostics.FinalizationQueued - diagnostics.Finalization.Started}};
 	}
 
 	Json SaveGeneration(const GenerationRequest& request, const GenerationResult& generated) {
@@ -540,7 +543,7 @@ namespace {
 		for(auto& sample : generated.Evaluations)
 			evaluations.push_back({{"score", sample.Score}, {"benchmark_seconds", sample.Timing.BenchmarkSeconds},
 				{"optimization_seconds", sample.Timing.OptimizationSeconds}, {"evaluation_seconds", sample.Timing.TotalSeconds}});
-		return {{"evaluations", std::move(evaluations)}, {"stop", generated.Stop}, {"passes", generated.Passes}, {"evaluated", generated.Evaluated}, {"workers", generated.Workers},
+		return {{"evaluations", std::move(evaluations)}, {"deferred_optimization", generated.DeferredOptimization}, {"stop", generated.Stop}, {"passes", generated.Passes}, {"evaluated", generated.Evaluated}, {"workers", generated.Workers},
 			{"optimizer_evaluations", generated.OptimizerEvaluations}, {"optimizer_completed_passes", generated.OptimizerCompletedPasses},
 			{"rejected", generated.Rejected}, {"last_rejection", generated.LastRejection},
 			{"diagnostics", Diagnostics(generated.Diagnostics)},

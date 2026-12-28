@@ -160,30 +160,38 @@ namespace {
 
 	class OpportunistStrategy : public SimulationStrategy {
 	public:
-		explicit OpportunistStrategy(std::string resource, double target, bool milestones = false, bool bundles = false)
-			: m_Resource(std::move(resource)), m_Target(target), m_Milestones(milestones), m_Bundles(bundles) {}
+		explicit OpportunistStrategy(std::string resource, double target, bool milestones = false, bool bundles = false, bool extended = false)
+			: m_Resource(std::move(resource)), m_Target(target), m_Milestones(milestones), m_Bundles(bundles), m_Extended(extended) {}
 		std::expected<std::optional<size_t>, std::string> Choose(const EventStrategyContext& context, std::span<const PurchaseCandidate> candidates) override {
 			if(m_Plan) {
-				auto [generator, target, prestige] = *m_Plan;
-				if(context.State.PrestigeLevel == prestige && context.State.Generators[generator].Count < target) {
-					auto next = std::ranges::find(candidates, generator, &PurchaseCandidate::GeneratorIndex);
-					if(next != candidates.end() && next->Wait) return std::optional{generator};
+				if(context.State.PrestigeLevel == m_Plan->Prestige) {
+					for(auto [index, target] : m_Plan->Purchases) {
+						auto count = index == context.State.Generators.size() + 1
+							? context.State.ClickUpgrades : context.State.Generators[index].Count;
+						if(count >= target) continue;
+						auto next = std::ranges::find(candidates, index, &PurchaseCandidate::GeneratorIndex);
+						if(next != candidates.end() && next->Wait) return std::optional{index};
+						break;
+					}
 				}
 				m_Plan.reset();
 			}
 			Math::VarMap vars;
 			for(size_t i = 0; i < context.EconomyData.Generators.size(); ++i)
 				vars[context.EconomyData.Generators[i].Name + "_Count"] = static_cast<double>(context.State.Generators[i].Count);
-			auto income = [&](std::optional<size_t> purchase, std::optional<size_t> targetCount = {}) -> std::expected<double, std::string> {
+			auto income = [&](std::optional<size_t> purchase, std::optional<size_t> targetCount = {},
+				const std::vector<size_t>* counts = nullptr) -> std::expected<double, std::string> {
 				double total = 0;
 				if(context.EconomyData.Click && context.Options.Clicking == ClickMode::ThreePerSecond) {
-					auto upgrades = context.State.ClickUpgrades + (purchase == context.EconomyData.Generators.size() + 1 ? 1u : 0u);
+					auto upgrades = purchase == context.EconomyData.Generators.size() + 1
+						? targetCount.value_or(context.State.ClickUpgrades + 1) : context.State.ClickUpgrades;
 					auto click = SimulationClick(context.EconomyData, upgrades, context.State.PrestigeLevel);
 					if(!click) return std::unexpected(click.error());
 					total += 3 * click->Income;
 				}
 				for(size_t i = 0; i < context.EconomyData.Generators.size(); ++i) {
-					auto count = purchase == i ? targetCount.value_or(context.State.Generators[i].Count + 1) : context.State.Generators[i].Count;
+					auto count = counts ? (*counts)[i] : purchase == i
+						? targetCount.value_or(context.State.Generators[i].Count + 1) : context.State.Generators[i].Count;
 					if(!count) continue;
 					auto& generator = context.EconomyData.Generators[i];
 					SetCount(vars, generator, count);
@@ -199,7 +207,7 @@ namespace {
 				: std::numeric_limits<double>::infinity();
 			auto best = remaining;
 			std::optional<size_t> choice;
-			std::optional<size_t> bundleTarget;
+			std::vector<std::pair<size_t, size_t>> bundlePlan;
 			for(auto& candidate : candidates) {
 				if(context.StopToken.stop_requested()) return std::optional<size_t>{};
 				if(candidate.GeneratorIndex == context.EconomyData.Generators.size()) continue;
@@ -213,7 +221,35 @@ namespace {
 					auto gain = *after - *current;
 					if(gain > 0) {
 						auto payback = std::chrono::duration<double>(*candidate.Wait).count() + click->UpgradeCost / gain;
-						if(payback < best) { best = payback; choice = candidate.GeneratorIndex; bundleTarget.reset(); }
+						if(payback < best) { best = payback; choice = candidate.GeneratorIndex; bundlePlan.clear(); }
+					}
+					if(m_Extended && *current > 0) {
+						std::optional<size_t> next;
+						auto consider = [&](s32 index) {
+							if(index > 0 && static_cast<size_t>(index) > context.State.ClickUpgrades
+								&& (!next || static_cast<size_t>(index) < *next)) next = static_cast<size_t>(index);
+						};
+						for(auto& threshold : context.EconomyData.Click->IncomeThresholds) consider(threshold.Index);
+						for(auto& threshold : context.EconomyData.Click->CostThresholds) consider(threshold.Index);
+						auto count = context.State.ClickUpgrades;
+						if(next && *next > count + 1 && *next - count <= context.Options.MaxActions - context.Actions) {
+							double totalCost = 0;
+							for(auto i = count; i < *next; ++i) {
+								if(context.StopToken.stop_requested()) return std::optional<size_t>{};
+								auto values = SimulationClick(context.EconomyData, i, context.State.PrestigeLevel);
+								if(!values) return std::unexpected(values.error());
+								if(!std::isfinite(totalCost + values->UpgradeCost)) return std::unexpected("Opportunist requires finite milestone costs.");
+								totalCost += values->UpgradeCost;
+							}
+							auto afterBundle = income(candidate.GeneratorIndex, *next);
+							if(!afterBundle) return std::unexpected(afterBundle.error());
+							auto gain = *afterBundle - *current;
+							if(gain > 0) {
+								auto wait = std::max(0.0, totalCost - context.State.Resources.GetBalance(m_Resource)) / *current;
+								auto payback = wait + totalCost / gain;
+								if(payback < best) { best = payback; choice = candidate.GeneratorIndex; bundlePlan = {{candidate.GeneratorIndex, *next}}; }
+							}
+						}
 					}
 					continue;
 				}
@@ -255,7 +291,7 @@ namespace {
 				}
 				if(gain > 0) {
 					auto payback = std::chrono::duration<double>(*candidate.Wait).count() + cost / gain;
-					if(payback < best) { best = payback; choice = candidate.GeneratorIndex; bundleTarget.reset(); }
+					if(payback < best) { best = payback; choice = candidate.GeneratorIndex; bundlePlan.clear(); }
 				}
 				if(m_Bundles && *current > 0) {
 					std::optional<size_t> next;
@@ -284,20 +320,68 @@ namespace {
 						if(bundleGain > 0) {
 							auto wait = std::max(0.0, totalCost - context.State.Resources.GetBalance(m_Resource)) / *current;
 							auto payback = wait + totalCost / bundleGain;
-							if(payback < best) { best = payback; choice = candidate.GeneratorIndex; bundleTarget = *next; }
+							if(payback < best) { best = payback; choice = candidate.GeneratorIndex; bundlePlan = {{candidate.GeneratorIndex, *next}}; }
 						}
 					}
 				}
 			}
-			if(bundleTarget) m_Plan = Plan{*choice, *bundleTarget, context.State.PrestigeLevel};
+			if(m_Extended && *current > 0 && !context.State.Generators.empty()) {
+				auto minimum = std::ranges::min(context.State.Generators, {}, &GeneratorState::Count).Count;
+				std::optional<size_t> next;
+				for(auto& generator : context.EconomyData.Generators)
+					for(auto& threshold : generator.Thresholds)
+						if(threshold.AllGenerators && threshold.Index > 0 && static_cast<size_t>(threshold.Index) > minimum
+							&& (!next || static_cast<size_t>(threshold.Index) < *next)) next = static_cast<size_t>(threshold.Index);
+				if(next) {
+					std::vector<size_t> counts;
+					for(auto& state : context.State.Generators) counts.push_back(state.Count);
+					std::vector<std::pair<size_t, size_t>> plan;
+					size_t purchases = 0;
+					double totalCost = 0;
+					auto budget = context.Options.MaxActions - context.Actions;
+					bool feasible = true;
+					for(size_t i = counts.size(); i-- > 0 && feasible;) {
+						if(counts[i] >= *next) continue;
+						auto needed = *next - counts[i];
+						if(needed > budget - purchases) { feasible = false; break; }
+						purchases += needed;
+						plan.emplace_back(i, *next);
+						auto& generator = context.EconomyData.Generators[i];
+						while(counts[i] < *next) {
+							if(context.StopToken.stop_requested()) return std::optional<size_t>{};
+							SetCount(vars, generator, counts[i]);
+							auto cost = generator.Costs.empty() ? 0.0 : generator.Costs.at(m_Resource).Evaluate(vars);
+							if(!std::isfinite(cost) || cost < 0 || !std::isfinite(totalCost + cost))
+								return std::unexpected("Opportunist requires finite nonnegative milestone costs.");
+							totalCost += cost;
+							vars[generator.Name + "_Count"] = static_cast<double>(++counts[i]);
+						}
+					}
+					if(feasible && !plan.empty()) {
+						auto first = std::ranges::find(candidates, plan.front().first, &PurchaseCandidate::GeneratorIndex);
+						if(first != candidates.end() && first->Wait) {
+							auto after = income(std::nullopt, {}, &counts);
+							if(!after) return std::unexpected(after.error());
+							auto gain = *after - *current;
+							if(gain > 0) {
+								auto wait = std::max(0.0, totalCost - context.State.Resources.GetBalance(m_Resource)) / *current;
+								auto payback = wait + totalCost / gain;
+								if(payback < best) { choice = plan.front().first; bundlePlan = std::move(plan); }
+							}
+						}
+					}
+				}
+			}
+			if(!bundlePlan.empty()) m_Plan = Plan{std::move(bundlePlan), context.State.PrestigeLevel};
 			return choice;
 		}
 	private:
-		struct Plan { size_t Generator, Target, Prestige; };
+		struct Plan { std::vector<std::pair<size_t, size_t>> Purchases; size_t Prestige; };
 		std::string m_Resource;
 		double m_Target;
 		bool m_Milestones;
 		bool m_Bundles;
+		bool m_Extended;
 		std::optional<Plan> m_Plan;
 	};
 
@@ -1294,7 +1378,7 @@ namespace GE {
 	}
 
 	static std::expected<EventSimulationResult, std::string> RunExperimentalOpportunist(
-		const Economy& economy, SimulationState state, const SimulationOptions& options, bool milestones, bool bundles, bool prestige, std::stop_token token) {
+		const Economy& economy, SimulationState state, const SimulationOptions& options, bool milestones, bool bundles, bool extended, bool prestige, std::stop_token token) {
 		if(auto valid = ValidateOpportunist(economy, options); !valid) return std::unexpected(valid.error());
 		auto resource = options.Targets.empty() ? options.Resource : options.Targets.begin()->first;
 		auto target = options.Targets.empty() ? options.Target : options.Targets.begin()->second;
@@ -1302,8 +1386,8 @@ namespace GE {
 			return std::unexpected("Prestige threshold strategy requires prestige and the goal to use the same resource.");
 		class Strategy : public OpportunistStrategy {
 		public:
-			Strategy(const std::string& resource, double target, bool milestones, bool bundles, bool prestige)
-				: OpportunistStrategy(resource, target, milestones, bundles), m_Target(target), m_Prestige(prestige) {}
+			Strategy(const std::string& resource, double target, bool milestones, bool bundles, bool extended, bool prestige)
+				: OpportunistStrategy(resource, target, milestones, bundles, extended), m_Target(target), m_Prestige(prestige) {}
 			std::expected<std::optional<size_t>, std::string> Choose(const EventStrategyContext& context, std::span<const PurchaseCandidate> candidates) override {
 				auto purchase = OpportunistStrategy::Choose(context, candidates);
 				if(!purchase) return std::unexpected(purchase.error());
@@ -1327,30 +1411,37 @@ namespace GE {
 		private:
 			double m_Target;
 			bool m_Prestige;
-		} strategy(resource, target, milestones, bundles, prestige);
+		} strategy(resource, target, milestones, bundles, extended, prestige);
 		ClickScope clickScope(economy);
 		return RunEventSimulation(economy, std::move(state), options, strategy, token);
 	}
 
 	std::expected<EventSimulationResult, std::string> Experimental::RunPrestigeThresholdOpportunist(
 		const Economy& economy, SimulationState state, const SimulationOptions& options, std::stop_token token) {
-		return RunExperimentalOpportunist(economy, std::move(state), options, false, false, true, token);
+		return RunExperimentalOpportunist(economy, std::move(state), options, false, false, false, true, token);
 	}
 
 	std::expected<EventSimulationResult, std::string> Experimental::RunMilestoneOpportunist(
 		const Economy& economy, SimulationState state, const SimulationOptions& options, bool prestigeThreshold, std::stop_token token) {
-		return RunExperimentalOpportunist(economy, std::move(state), options, true, false, prestigeThreshold, token);
+		return RunExperimentalOpportunist(economy, std::move(state), options, true, false, false, prestigeThreshold, token);
 	}
 
 	std::expected<EventSimulationResult, std::string> Experimental::RunMilestoneBundleOpportunist(
 		const Economy& economy, SimulationState state, const SimulationOptions& options, bool prestigeThreshold, std::stop_token token) {
-		return RunExperimentalOpportunist(economy, std::move(state), options, false, true, prestigeThreshold, token);
+		return RunExperimentalOpportunist(economy, std::move(state), options, false, true, false, prestigeThreshold, token);
+	}
+
+	std::expected<EventSimulationResult, std::string> Experimental::RunExtendedBundleOpportunist(
+		const Economy& economy, SimulationState state, const SimulationOptions& options, bool prestigeThreshold, std::stop_token token) {
+		return RunExperimentalOpportunist(economy, std::move(state), options, false, true, true, prestigeThreshold, token);
 	}
 
 	std::expected<EventSimulationResult, std::string> RunEventSimulation(const Economy& economy, SimulationState state, const SimulationOptions& options, StrategyKind kind, std::uint64_t seed, size_t lookaheadDepth, std::stop_token stopToken) {
 		ClickScope clickScope(economy);
 		if(kind == StrategyKind::PrestigeCycles) return RunPrestigeCycles(economy, std::move(state), options, seed, lookaheadDepth, stopToken);
 		if(kind == StrategyKind::AStar) return RunAStar(economy, std::move(state), options, {}, stopToken);
+		if(kind == StrategyKind::ExtendedOpportunist)
+			return Experimental::RunExtendedBundleOpportunist(economy, std::move(state), options, economy.Prestige.has_value(), stopToken);
 		if(kind == StrategyKind::Opportunist) {
 			if(auto valid = ValidateOpportunist(economy, options); !valid) return std::unexpected(valid.error());
 			auto resource = options.Targets.empty() ? options.Resource : options.Targets.begin()->first;

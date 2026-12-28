@@ -24,11 +24,11 @@ namespace {
 	constexpr std::array<std::pair<const char*, double GenerationSettings::*>, 3> Amounts{{
 		{"mutation_percent", &GenerationSettings::MutationPercent},
 		{"search_seconds", &GenerationSettings::SearchSeconds}, {"optimizer_seconds", &GenerationSettings::OptimizerSeconds}}};
-	constexpr std::array<std::pair<const char*, GE::StrategyKind>, 8> Strategies{{
+	constexpr std::array<std::pair<const char*, GE::StrategyKind>, 9> Strategies{{
 		{"greedy", GE::StrategyKind::Greedy}, {"lookahead", GE::StrategyKind::Lookahead},
 		{"random", GE::StrategyKind::Random}, {"opportunist", GE::StrategyKind::Opportunist}, {"hybrid", GE::StrategyKind::Hybrid},
 		{"astar", GE::StrategyKind::AStar}, {"milestone_hybrid", GE::StrategyKind::MilestoneHybrid},
-		{"prestige_cycles", GE::StrategyKind::PrestigeCycles}}};
+		{"prestige_cycles", GE::StrategyKind::PrestigeCycles}, {"extended_opportunist", GE::StrategyKind::ExtendedOpportunist}}};
 
 	void Validate(const std::string& name) {
 		if(name.find_first_not_of(" \t\r\n") == std::string::npos) throw std::invalid_argument("Enter a search preset name.");
@@ -51,6 +51,7 @@ namespace EconomyTool {
 			if(settings.Strategy == strategy) result["strategy"] = name;
 		result["optimizer"] = settings.OptimizerMode == GE::HillClimbMode::ForwardPass ? "forward_pass" : "hill_climb";
 		result["intelligent_finalists"] = settings.IntelligentFinalists;
+		result["deferred_optimization"] = settings.DeferredOptimization;
 		return result;
 	}
 
@@ -63,6 +64,10 @@ namespace EconomyTool {
 		if(values.contains("intelligent_finalists")) {
 			if(!values.at("intelligent_finalists").is_boolean()) throw std::invalid_argument("Expected boolean intelligent_finalists.");
 			updated.IntelligentFinalists = values.at("intelligent_finalists").get<bool>();
+		}
+		if(values.contains("deferred_optimization")) {
+			if(!values.at("deferred_optimization").is_boolean()) throw std::invalid_argument("Expected boolean deferred_optimization.");
+			updated.DeferredOptimization = values.at("deferred_optimization").get<bool>();
 		}
 		for(auto [key, field] : Counts) {
 			if(!values.contains(key)) continue;
@@ -105,6 +110,8 @@ namespace EconomyTool {
 		for(auto& [name, data] : value.at("presets").items()) {
 			Validate(name);
 			GenerationSettings settings;
+			settings.DeferredOptimization = false;
+			settings.Strategy = GE::StrategyKind::Greedy;
 			ApplyGenerationPreset(settings, data);
 			presets.emplace(name, settings);
 		}

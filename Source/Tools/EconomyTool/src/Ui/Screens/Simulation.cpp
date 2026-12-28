@@ -571,6 +571,7 @@ namespace {
 		case GE::StrategyKind::Random: return "Random, seed " + std::to_string(inputs.Seed);
 		case GE::StrategyKind::Lookahead: return "Lookahead, depth " + std::to_string(inputs.LookaheadDepth) + ", seed " + std::to_string(inputs.Seed);
 		case GE::StrategyKind::Opportunist: return "Opportunist";
+		case GE::StrategyKind::ExtendedOpportunist: return "Extended Opportunist";
 		case GE::StrategyKind::Hybrid: return "Hybrid, depth " + std::to_string(inputs.LookaheadDepth) + ", seed " + std::to_string(inputs.Seed);
 		case GE::StrategyKind::MilestoneHybrid: return "Milestone Hybrid, depth " + std::to_string(inputs.LookaheadDepth) + ", seed " + std::to_string(inputs.Seed);
 		case GE::StrategyKind::PrestigeCycles: return "Prestige Cycles, depth " + std::to_string(inputs.LookaheadDepth) + ", seed " + std::to_string(inputs.Seed);
@@ -1084,11 +1085,15 @@ namespace {
 			if(ImGui::RadioButton("Prestige Cycles", state.Inputs.Strategy == GE::StrategyKind::PrestigeCycles)) state.Inputs.Strategy = GE::StrategyKind::PrestigeCycles;
 			ImGui::SameLine();
 			if(ImGui::RadioButton("A* 2-choice", state.Inputs.Strategy == GE::StrategyKind::AStar)) state.Inputs.Strategy = GE::StrategyKind::AStar;
-			if(state.Economy->Prestige) ImGui::TextWrapped("Milestone Hybrid and Prestige Cycles plan resets; other strategies continue without resetting. A* does not support prestige scenarios.");
+			ImGui::SameLine();
+			if(ImGui::RadioButton("Extended Opportunist", state.Inputs.Strategy == GE::StrategyKind::ExtendedOpportunist)) state.Inputs.Strategy = GE::StrategyKind::ExtendedOpportunist;
+			if(state.Economy->Prestige) ImGui::TextWrapped("Extended Opportunist, Milestone Hybrid and Prestige Cycles consider resets; A* does not support prestige scenarios.");
 			if(state.Inputs.Strategy == GE::StrategyKind::AStar)
 				ImGui::TextWrapped("A* 2-choice: 5 seconds / 100,000 stored nodes, including the initial Opportunist run. After the first purchase, searches only the last or next tier and retains the best found path, not a proven global optimum. Requires one balance resource, own-count nondecreasing income and fixed intervals; mixed intervals are supported. Seed is unused.");
 			if(state.Inputs.Strategy == GE::StrategyKind::Opportunist)
 				ImGui::TextWrapped("Opportunist compares waiting plus income payback against time to the goal. Requires a single balance objective; all generators and costs must use that resource.");
+			if(state.Inputs.Strategy == GE::StrategyKind::ExtendedOpportunist)
+				ImGui::TextWrapped("Extended Opportunist considers milestone bundles and heuristic prestige resets. Requires one balance resource for the goal, prestige, income and costs.");
 			if(state.Inputs.Strategy == GE::StrategyKind::Lookahead || state.Inputs.Strategy == GE::StrategyKind::Hybrid || state.Inputs.Strategy == GE::StrategyKind::MilestoneHybrid
 				|| state.Inputs.Strategy == GE::StrategyKind::PrestigeCycles) {
 				ImGui::InputInt("Lookahead depth (1-3)", &state.Inputs.LookaheadDepth, 0);
@@ -1932,21 +1937,26 @@ namespace EconomyTool::Ui::Screens::Simulation {
 			ImGui::InputDouble("Mutation size (%)", &settings.MutationPercent, 0, 0, "%.3g");
 			if(ImGui::IsItemHovered()) ImGui::SetTooltip("Mutate a magnitude or an enabled shape or payout interval. Fresh starts vary all selected parameters over a wider log range; payout intervals are rounded to milliseconds within the configured bounds.");
 			ImGui::SeparatorText("Candidate evaluation");
+			ImGui::Checkbox("Optimize retained candidates after search", &settings.DeferredOptimization);
+			if(ImGui::IsItemHovered()) ImGui::SetTooltip("Rank during search using screening fitness, then optimize and rescore retained candidates. Final optimization uses a separate time budget per candidate.");
+			ImGui::BeginDisabled(settings.DeferredOptimization);
 			ImGui::Checkbox("Intelligent finalist benchmark", &settings.IntelligentFinalists);
 			if(ImGui::IsItemHovered()) ImGui::SetTooltip("Re-evaluate finalists with Prestige Cycles when prestige is enabled, otherwise Milestone Hybrid, using the overall search budget before separately time-limited purchase optimization.");
+			ImGui::EndDisabled();
 			auto strategyChoice = settings.Strategy == GE::StrategyKind::Lookahead ? 1 : settings.Strategy == GE::StrategyKind::Random ? 2
-				: settings.Strategy == GE::StrategyKind::Opportunist ? 3 : settings.Strategy == GE::StrategyKind::Hybrid ? 4 : settings.Strategy == GE::StrategyKind::AStar ? 5 : settings.Strategy == GE::StrategyKind::MilestoneHybrid ? 6 : settings.Strategy == GE::StrategyKind::PrestigeCycles ? 7 : 0;
-			ImGui::Combo("Screening strategy", &strategyChoice, "Greedy\0Lookahead\0Random\0Opportunist\0Hybrid\0A* 2-choice\0Milestone Hybrid\0Prestige Cycles\0");
+				: settings.Strategy == GE::StrategyKind::Opportunist ? 3 : settings.Strategy == GE::StrategyKind::Hybrid ? 4 : settings.Strategy == GE::StrategyKind::AStar ? 5 : settings.Strategy == GE::StrategyKind::MilestoneHybrid ? 6 : settings.Strategy == GE::StrategyKind::PrestigeCycles ? 7 : settings.Strategy == GE::StrategyKind::ExtendedOpportunist ? 8 : 0;
+			ImGui::Combo("Screening strategy", &strategyChoice, "Greedy\0Lookahead\0Random\0Opportunist\0Hybrid\0A* 2-choice\0Milestone Hybrid\0Prestige Cycles\0Extended Opportunist\0");
 			if(strategyChoice == 5) ImGui::TextWrapped("A* 2-choice can spend 5 seconds / 100,000 stored nodes per candidate, including Opportunist initialization. Searches last/next-tier purchases; requires monotone own-count income and fixed intervals. Slower than Opportunist screening; no global optimality claim.");
 			if(strategyChoice == 1 || strategyChoice == 4 || strategyChoice == 6 || strategyChoice == 7) ImGui::InputInt("Screening lookahead depth (1-3)", &settings.LookaheadDepth, 0);
-			if(strategyChoice == 3 || strategyChoice == 4 || strategyChoice == 6 || strategyChoice == 7) ImGui::TextDisabled("These strategies require one balance resource for all income and costs.");
+			if(strategyChoice == 3 || strategyChoice == 4 || strategyChoice == 6 || strategyChoice == 7 || strategyChoice == 8) ImGui::TextDisabled("These strategies require one balance resource for all income and costs.");
 			if(strategyChoice == 6) ImGui::TextWrapped("Depth counts committed purchase bundles, including next local/global milestones. Start with depth 1; higher depths multiply branching.");
 			if(strategyChoice == 7) ImGui::TextWrapped("Requires prestige. Compares cycle-by-cycle routes ending at different multipliers; fitness does not force the solver to take the target number of resets.");
 			settings.Strategy = strategyChoice == 1 ? GE::StrategyKind::Lookahead : strategyChoice == 2 ? GE::StrategyKind::Random
 				: strategyChoice == 3 ? GE::StrategyKind::Opportunist : strategyChoice == 4 ? GE::StrategyKind::Hybrid : strategyChoice == 5 ? GE::StrategyKind::AStar
-				: strategyChoice == 6 ? GE::StrategyKind::MilestoneHybrid : strategyChoice == 7 ? GE::StrategyKind::PrestigeCycles : GE::StrategyKind::Greedy;
+				: strategyChoice == 6 ? GE::StrategyKind::MilestoneHybrid : strategyChoice == 7 ? GE::StrategyKind::PrestigeCycles
+				: strategyChoice == 8 ? GE::StrategyKind::ExtendedOpportunist : GE::StrategyKind::Greedy;
 			ImGui::InputInt("Finalists per pass (across all starts)", &settings.Finalists, 0);
-			if(ImGui::IsItemHovered()) ImGui::SetTooltip("Top screening scores advance to purchase-sequence optimization; completed finalists are rescored with the same fitness profile.");
+			if(ImGui::IsItemHovered()) ImGui::SetTooltip("Top screening scores become mutation parents; in the legacy pipeline they also advance to purchase-sequence optimization.");
 			if(ImGui::BeginCombo("Purchase optimizer", settings.OptimizerMode == GE::HillClimbMode::ForwardPass ? "Forward pass" : "Hill climb")) {
 				if(ImGui::Selectable("Hill climb", settings.OptimizerMode == GE::HillClimbMode::BestNeighbor)) settings.OptimizerMode = GE::HillClimbMode::BestNeighbor;
 				if(ImGui::Selectable("Forward pass", settings.OptimizerMode == GE::HillClimbMode::ForwardPass)) settings.OptimizerMode = GE::HillClimbMode::ForwardPass;
@@ -1962,7 +1972,7 @@ namespace EconomyTool::Ui::Screens::Simulation {
 			if(ImGui::IsItemHovered()) ImGui::SetTooltip("One shared budget for variations and purchase optimization; capped to available logical processors. Automatic leaves one processor free.");
 			ImGui::InputInt("Maximum search passes", &settings.MaxPasses, 0);
 			ImGui::InputDouble("Overall time limit (s)", &settings.SearchSeconds, 0, 0, "%.3g");
-			if(ImGui::IsItemHovered()) ImGui::SetTooltip("Includes screening and optimization across all starts; stop at the first search limit reached.");
+			if(ImGui::IsItemHovered()) ImGui::SetTooltip("Limits search across all starts. Deferred final optimization uses a separate per-candidate limit.");
 			ImGui::InputInt("Stop after passes without improvement", &settings.StalledPasses, 0);
 			std::array<char, 256> name{};
 			settings.Name.copy(name.data(), name.size() - 1);
@@ -2022,9 +2032,13 @@ namespace EconomyTool::Ui::Screens::Simulation {
 		auto& result = *state.Generated;
 		ImGui::SeparatorText("Generated candidates");
 		ImGui::Text("%s | Workers: %zu | Passes: %zu | Simulated: %zu | Rejected: %zu", result.Stop.c_str(), result.Workers, result.Passes, result.Evaluated, result.Rejected);
-		if(ImGui::IsItemHovered()) ImGui::SetTooltip("Optimizer: %zu evaluations, %zu completed passes (including the original).", result.OptimizerEvaluations, result.OptimizerCompletedPasses);
+		if(ImGui::IsItemHovered()) ImGui::SetTooltip("Optimizer: %zu evaluations, %zu completed passes.", result.OptimizerEvaluations, result.OptimizerCompletedPasses);
 		RenderGenerationDiagnostics(result.Diagnostics, result.Workers);
-		if(result.BaselineScore) ImGui::Text("Original fitness: %.4f", *result.BaselineScore);
+		if(result.BaselineScore) ImGui::Text(result.DeferredOptimization ? "Original screening fitness: %.4f" : "Original fitness: %.4f", *result.BaselineScore);
+		if(result.DeferredOptimization && result.BaselineScore)
+			ImGui::TextDisabled("Screening and optimized fitness may use different weights.");
+		if(result.DeferredOptimization && result.Stop == "Cancelled" && !result.Candidates.empty())
+			ImGui::TextDisabled("Cancelled: candidates show screening fitness and unoptimized runs.");
 		if(!result.LastRejection.empty() && ImGui::IsItemHovered()) ImGui::SetTooltip("Last rejection: %s", result.LastRejection.c_str());
 		if(result.Candidates.empty()) ImGui::TextDisabled("No completed candidates retained.");
 		if(unsaved && ImGui::Button("Retry candidate saves")) SaveGenerated(state);

@@ -263,7 +263,7 @@ namespace EconomyTool::Ui::Screens::DesignEconomy {
 		if(running) {
 			if(ImGui::Button("Cancel (keep completed candidates)")) state.Worker.Cancel();
 			ImGui::SameLine();
-			ImGui::Text("Searching: %.0f s", std::chrono::duration<double>(std::chrono::steady_clock::now() - state.Started).count());
+			ImGui::Text("Generating: %.0f s", std::chrono::duration<double>(std::chrono::steady_clock::now() - state.Started).count());
 			if(auto progress = state.Worker.Progress()) {
 				ImGui::Text("Evaluated: %zu | Rejected: %zu | Kept: %zu", progress->Evaluated, progress->Rejected, progress->Kept);
 				if(progress->BestScore) ImGui::Text("Best match: %.1f%%", *progress->BestScore * 100);
@@ -275,6 +275,8 @@ namespace EconomyTool::Ui::Screens::DesignEconomy {
 		if(Unsaved(state) && ImGui::Button("Retry saves")) RetrySaves(state);
 		if(!state.Result) return;
 		ImGui::Text("%s | %zu candidates", state.Result->Stop.c_str(), state.Result->Candidates.size());
+		if(state.Result->DeferredOptimization && state.Result->Stop == "Cancelled" && !state.Result->Candidates.empty())
+			ImGui::TextDisabled("Cancelled: candidates show screening matches and unoptimized runs.");
 		RenderGenerationDiagnostics(state.Result->Diagnostics, state.Result->Workers);
 		if(state.Result->Candidates.empty()) {
 			ImGui::TextWrapped("No completed candidates. %s", state.Result->LastRejection.c_str());

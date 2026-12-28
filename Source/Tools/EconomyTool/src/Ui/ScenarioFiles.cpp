@@ -136,6 +136,7 @@ namespace EconomyTool::Ui {
 				case GE::StrategyKind::Random: return "random";
 				case GE::StrategyKind::Lookahead: return "lookahead";
 				case GE::StrategyKind::Opportunist: return "opportunist";
+				case GE::StrategyKind::ExtendedOpportunist: return "extended_opportunist";
 				case GE::StrategyKind::Hybrid: return "hybrid";
 				case GE::StrategyKind::MilestoneHybrid: return "milestone_hybrid";
 				case GE::StrategyKind::PrestigeCycles: return "prestige_cycles";
@@ -149,6 +150,7 @@ namespace EconomyTool::Ui {
 			if(value == "random") return GE::StrategyKind::Random;
 			if(value == "lookahead") return GE::StrategyKind::Lookahead;
 			if(value == "opportunist") return GE::StrategyKind::Opportunist;
+			if(value == "extended_opportunist") return GE::StrategyKind::ExtendedOpportunist;
 			if(value == "hybrid") return GE::StrategyKind::Hybrid;
 			if(value == "milestone_hybrid") return GE::StrategyKind::MilestoneHybrid;
 			if(value == "prestige_cycles") return GE::StrategyKind::PrestigeCycles;

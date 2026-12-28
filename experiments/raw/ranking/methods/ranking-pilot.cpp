@@ -57,7 +57,7 @@ int main(int argc, char** argv) {
 				auto policy = std::getenv("EXPERIMENT_POLICY");
 				auto selected = policy ? std::string_view(policy) : "baseline";
 				if(selected != "baseline" && selected != "prestige-threshold" && selected != "milestone" && selected != "milestone-prestige"
-					&& selected != "bundle" && selected != "bundle-prestige")
+					&& selected != "bundle" && selected != "bundle-prestige" && selected != "extended-bundle" && selected != "extended-bundle-prestige")
 					return std::unexpected("Unknown experimental policy.");
 				if(selected == "baseline" || kind != GE::StrategyKind::Opportunist)
 					return Ui::RunSimulation(economy, inputs);
@@ -68,6 +68,8 @@ int main(int argc, char** argv) {
 						return GE::Experimental::RunPrestigeThresholdOpportunist(economy, prepared->first, prepared->second);
 					if(selected == "bundle" || selected == "bundle-prestige")
 						return GE::Experimental::RunMilestoneBundleOpportunist(economy, prepared->first, prepared->second, selected == "bundle-prestige");
+					if(selected == "extended-bundle" || selected == "extended-bundle-prestige")
+						return GE::Experimental::RunExtendedBundleOpportunist(economy, prepared->first, prepared->second, selected == "extended-bundle-prestige");
 					return GE::Experimental::RunMilestoneOpportunist(economy, prepared->first, prepared->second, selected == "milestone-prestige");
 				}();
 				if(!result) return std::unexpected(result.error());

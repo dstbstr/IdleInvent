@@ -16,7 +16,7 @@ namespace EconomyTool::Ui {
 		ImGui::Text("Awaiting selection: %zu", diagnostics.Screening.Completed
 			- diagnostics.Forwarded - diagnostics.Duplicates - diagnostics.Filtered);
 		auto& finalized = diagnostics.Finalization;
-		auto pending = diagnostics.Forwarded - finalized.Started;
+		auto pending = diagnostics.FinalizationQueued - finalized.Started;
 		ImGui::Text("Finalists not started: %zu | Completed/min: %.1f", pending,
 			diagnostics.WallSeconds > 0 ? finalized.Completed * 60.0 / diagnostics.WallSeconds : 0);
 		if(ImGui::BeginTable("Stages", 6, ImGuiTableFlags_RowBg | ImGuiTableFlags_Borders)) {

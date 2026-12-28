@@ -1,0 +1,88 @@
+{
+  "budget_seconds": 300.0,
+  "cases": [
+    {
+      "id": 0,
+      "optimized": {
+        "actions": 524,
+        "elapsed": 118.001,
+        "fitness": 0.5529968686914644,
+        "objective_reached": true,
+        "optimizer": {
+          "converged": true,
+          "evaluations": 7343,
+          "passes": 1
+        },
+        "prestige": 3
+      },
+      "search_fitness": 0.5529968686914644,
+      "source": {
+        "actions": 524,
+        "elapsed": 118.001,
+        "fitness": 0.5529968686914644,
+        "objective_reached": true,
+        "prestige": 3
+      }
+    },
+    {
+      "id": 1,
+      "optimized": {
+        "actions": 543,
+        "elapsed": 111.334,
+        "fitness": 0.5517190880711305,
+        "objective_reached": true,
+        "optimizer": {
+          "converged": true,
+          "evaluations": 7609,
+          "passes": 1
+        },
+        "prestige": 3
+      },
+      "search_fitness": 0.5517190880711305,
+      "source": {
+        "actions": 543,
+        "elapsed": 111.334,
+        "fitness": 0.5517190880711305,
+        "objective_reached": true,
+        "prestige": 3
+      }
+    },
+    {
+      "id": 2,
+      "optimized": {
+        "actions": 585,
+        "elapsed": 105.335,
+        "fitness": 0.5480515318763262,
+        "objective_reached": true,
+        "optimizer": {
+          "converged": true,
+          "evaluations": 8197,
+          "passes": 1
+        },
+        "prestige": 3
+      },
+      "search_fitness": 0.5480515318763262,
+      "source": {
+        "actions": 585,
+        "elapsed": 105.335,
+        "fitness": 0.5480515318763262,
+        "objective_reached": true,
+        "prestige": 3
+      }
+    }
+  ],
+  "evaluated": 161,
+  "last_rejection": "Tier order: buying Classrooms must add more income/sec than buying Students at 0 owned.",
+  "passes": 5,
+  "pipeline": "current",
+  "rejected": 5,
+  "search_benchmark_task_seconds": 787.7248894,
+  "search_budget_seconds": 300.0,
+  "search_finalists": 21,
+  "search_optimization_task_seconds": 107.25723310000001,
+  "search_wall": 300.0167484,
+  "seed": 0,
+  "stop": "Time budget",
+  "total_wall": 300.0753944,
+  "workers": 31
+}

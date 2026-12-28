@@ -9,6 +9,9 @@ These are research notes, not claims of globally optimal play or verified measur
 | [Opportunist prestige threshold](prestige-threshold.md) | Experimental reset rule and ranking/runtime tradeoff |
 | [Opportunist milestone credit](milestone-credit.md) | Milestone-proximity credit alone and combined with prestige |
 | [Opportunist milestone bundles](milestone-bundles.md) | Approximate bundle payback and runtime versus frozen rankings |
+| [Global and click milestone bundles](extended-bundle-comparison.md) | Matched unoptimized completion time and fitness with synthetic thresholds |
+| [Optimizing extended bundle starts](extended-optimized-starts.md) | ForwardPass outcomes and compute cost for global and click bundle starts |
+| [Deferred generation optimization](deferred-optimization.md) | Equal-budget generation comparison and common candidate reevaluation |
 | [Bundle and prestige traces](bundle-trace-analysis.md) | Purchase sequences and fitness changes behind ranking differences |
 | [Optimizing different starts](optimized-starts.md) | ForwardPass outcomes from prestige and milestone-bundle starting paths |
 | [Hill Climbing from different starts](hill-climbing-starts.md) | Best-neighbor outcomes from the same starting paths |

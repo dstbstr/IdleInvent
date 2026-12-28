@@ -26,6 +26,7 @@ namespace EconomyTool::Ui {
 		case GE::StrategyKind::Random: strategy = "Random"; break;
 		case GE::StrategyKind::Lookahead: strategy = "Lookahead " + std::to_string(run.Inputs.LookaheadDepth); break;
 		case GE::StrategyKind::Opportunist: strategy = "Opportunist"; break;
+		case GE::StrategyKind::ExtendedOpportunist: strategy = "Extended Opportunist"; break;
 		case GE::StrategyKind::Hybrid: strategy = "Hybrid " + std::to_string(run.Inputs.LookaheadDepth); break;
 		case GE::StrategyKind::MilestoneHybrid: strategy = "Milestone Hybrid " + std::to_string(run.Inputs.LookaheadDepth); break;
 		case GE::StrategyKind::PrestigeCycles: strategy = "Prestige Cycles " + std::to_string(run.Inputs.LookaheadDepth); break;

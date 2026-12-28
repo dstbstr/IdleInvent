@@ -1,0 +1,97 @@
+{
+  "budget_seconds": 60.0,
+  "cases": [
+    {
+      "final_budget": 6.652898366666666,
+      "final_interrupted": false,
+      "final_seconds": 4.1995252,
+      "id": 0,
+      "optimized": {
+        "actions": 743,
+        "elapsed": 294.668,
+        "fitness": 0.8839887103700863,
+        "objective_reached": true,
+        "optimizer": {
+          "converged": false,
+          "evaluations": 10423,
+          "passes": 1
+        },
+        "prestige": 3
+      },
+      "search_fitness": 0.8846053854002889,
+      "source": {
+        "actions": 744,
+        "elapsed": 296.668,
+        "fitness": 0.8846053854002889,
+        "objective_reached": true,
+        "prestige": 3
+      }
+    },
+    {
+      "final_budget": 7.85638015,
+      "final_interrupted": false,
+      "final_seconds": 4.2505686,
+      "id": 1,
+      "optimized": {
+        "actions": 743,
+        "elapsed": 294.668,
+        "fitness": 0.8839874944494859,
+        "objective_reached": true,
+        "optimizer": {
+          "converged": false,
+          "evaluations": 10423,
+          "passes": 1
+        },
+        "prestige": 3
+      },
+      "search_fitness": 0.8846041789544191,
+      "source": {
+        "actions": 744,
+        "elapsed": 296.668,
+        "fitness": 0.8846041789544191,
+        "objective_reached": true,
+        "prestige": 3
+      }
+    },
+    {
+      "final_budget": 11.421560999999997,
+      "final_interrupted": false,
+      "final_seconds": 4.4045866,
+      "id": 2,
+      "optimized": {
+        "actions": 743,
+        "elapsed": 294.668,
+        "fitness": 0.8839874876107727,
+        "objective_reached": true,
+        "optimizer": {
+          "converged": false,
+          "evaluations": 10423,
+          "passes": 1
+        },
+        "prestige": 3
+      },
+      "search_fitness": 0.8846041721689948,
+      "source": {
+        "actions": 744,
+        "elapsed": 296.668,
+        "fitness": 0.8846041721689948,
+        "objective_reached": true,
+        "prestige": 3
+      }
+    }
+  ],
+  "evaluated": 6145,
+  "last_rejection": "Tier order: buying States must add more income/sec than buying Universities at 0 owned.",
+  "passes": 192,
+  "pipeline": "extended",
+  "rejected": 177,
+  "search_benchmark_task_seconds": 0.0,
+  "search_budget_seconds": 40.0,
+  "search_finalists": 768,
+  "search_optimization_task_seconds": 0.0,
+  "search_wall": 40.0169317,
+  "seed": 0,
+  "stop": "Time budget",
+  "total_wall": 53.0085349,
+  "workers": 31
+}

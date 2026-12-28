@@ -138,7 +138,7 @@ TEST(EconomyDesignTest, DefaultExperienceProducesCompletedCandidatesWithinSearch
 		EXPECT_EQ(candidate.Source.Result.Stop, GE::SimulationStop::ObjectiveReached);
 		EXPECT_EQ(candidate.Optimized->Result.Stop, GE::SimulationStop::ObjectiveReached);
 		EXPECT_TRUE(candidate.Source.Economy.Click && candidate.Source.Economy.Prestige);
-		EXPECT_EQ(candidate.Source.Inputs.Strategy, GE::StrategyKind::PrestigeCycles);
+		EXPECT_EQ(candidate.Source.Inputs.Strategy, GE::StrategyKind::ExtendedOpportunist);
 	}
 }
 

@@ -22,18 +22,26 @@ def main():
     parser.add_argument("--cases", nargs="+", required=True, help="Matched feature-mask:variation pairs")
     parser.add_argument("--mode", choices=("forward-pass", "hill-climb"), default="forward-pass")
     parser.add_argument("--passes", type=int, default=1, help="Maximum completed passes; zero means convergence")
+    parser.add_argument("--inputs", type=Path, default=INPUTS, help="Directory containing economy input snapshots")
+    parser.add_argument("--policies", nargs=2, default=("prestige-threshold", "bundle-prestige"),
+                        choices=("prestige-threshold", "bundle", "bundle-prestige",
+                                 "extended-bundle", "extended-bundle-prestige"))
     args = parser.parse_args()
     if args.passes < 0:
         parser.error("--passes must be nonnegative")
     if not args.executable.is_file():
         parser.error("executable does not exist")
+    if not args.inputs.is_dir():
+        parser.error("input directory does not exist")
+    if args.policies[0] == args.policies[1]:
+        parser.error("policies must differ")
     cases = []
     for case in args.cases:
         try:
             mask, variation = map(int, case.split(":"))
         except ValueError:
             parser.error(f"invalid case: {case}")
-        if mask not in (3, 7) or not 0 <= variation <= 12 or (mask, variation) in cases:
+        if not 0 <= mask <= 7 or not 0 <= variation <= 12 or (mask, variation) in cases:
             parser.error(f"unsupported or duplicate case: {case}")
         cases.append((mask, variation))
     args.output.mkdir(parents=True, exist_ok=False)
@@ -47,27 +55,29 @@ def main():
         "logical_processors": os.cpu_count(),
         "executable_sha256": hashlib.sha256(args.executable.read_bytes()).hexdigest(),
         "input_sha256": {
-            str(path.relative_to(INPUTS)).replace("\\", "/"): hashlib.sha256(path.read_bytes()).hexdigest()
-            for path in sorted(INPUTS.rglob("*.txt"))
+            str(path.relative_to(args.inputs)).replace("\\", "/"): hashlib.sha256(path.read_bytes()).hexdigest()
+            for path in sorted(args.inputs.rglob("*.txt"))
         },
         "cases": cases,
+        "policies": args.policies,
         "optimizer": {"mode": args.mode, "max_passes": args.passes, "workers": 31, "restarts": 0},
     }
     (args.output / "metadata.json").write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
     failures = 0
     for index, (mask, variation) in enumerate(cases):
-        policies = ("prestige-threshold", "bundle-prestige")
+        policies = args.policies
         if index % 2:
             policies = policies[::-1]
         for policy in policies:
             print(f"Starting mask {mask}, variation {variation}, {policy}", flush=True)
-            env = dict(os.environ, PICK_ID=str(variation), PICK_STRATEGY="opportunist",
+            env = {key: value for key, value in os.environ.items() if not key.startswith("EXPERIMENT_")}
+            env.update(PICK_ID=str(variation), PICK_STRATEGY="opportunist",
                        EXPERIMENT_POLICY=policy, EXPERIMENT_OPTIMIZE="1", EXPERIMENT_TRACE="1",
                        EXPERIMENT_OPTIMIZER_MODE=args.mode, EXPERIMENT_OPTIMIZER_PASSES=str(args.passes))
             with tempfile.TemporaryDirectory(prefix="economy-optimizer-") as temp:
                 output = Path(temp) / "result.json"
                 started = time.perf_counter()
-                run = subprocess.run([str(args.executable.resolve()), str(INPUTS), str(output), str(mask)],
+                run = subprocess.run([str(args.executable.resolve()), str(args.inputs.resolve()), str(output), str(mask)],
                                      env=env, capture_output=True, text=True)
                 record = {
                     "mask": mask, "variation": variation, "policy": policy, "exit_code": run.returncode,

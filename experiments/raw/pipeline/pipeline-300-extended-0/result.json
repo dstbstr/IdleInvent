@@ -1,0 +1,97 @@
+{
+  "budget_seconds": 300.0,
+  "cases": [
+    {
+      "final_budget": 33.32422703333333,
+      "final_interrupted": false,
+      "final_seconds": 4.6777813,
+      "id": 0,
+      "optimized": {
+        "actions": 758,
+        "elapsed": 311.002,
+        "fitness": 0.8866105388515697,
+        "objective_reached": true,
+        "optimizer": {
+          "converged": false,
+          "evaluations": 10633,
+          "passes": 1
+        },
+        "prestige": 3
+      },
+      "search_fitness": 0.8869703970800048,
+      "source": {
+        "actions": 759,
+        "elapsed": 314.335,
+        "fitness": 0.8869703970800048,
+        "objective_reached": true,
+        "prestige": 3
+      }
+    },
+    {
+      "final_budget": 47.62311545,
+      "final_interrupted": false,
+      "final_seconds": 4.6023178,
+      "id": 1,
+      "optimized": {
+        "actions": 758,
+        "elapsed": 311.002,
+        "fitness": 0.8866102445855701,
+        "objective_reached": true,
+        "optimizer": {
+          "converged": false,
+          "evaluations": 10633,
+          "passes": 1
+        },
+        "prestige": 3
+      },
+      "search_fitness": 0.8869701064066373,
+      "source": {
+        "actions": 759,
+        "elapsed": 314.335,
+        "fitness": 0.8869701064066373,
+        "objective_reached": true,
+        "prestige": 3
+      }
+    },
+    {
+      "final_budget": 90.58340609999999,
+      "final_interrupted": false,
+      "final_seconds": 4.6094731,
+      "id": 2,
+      "optimized": {
+        "actions": 758,
+        "elapsed": 311.002,
+        "fitness": 0.8866063985017907,
+        "objective_reached": true,
+        "optimizer": {
+          "converged": false,
+          "evaluations": 10633,
+          "passes": 1
+        },
+        "prestige": 3
+      },
+      "search_fitness": 0.8869663072788917,
+      "source": {
+        "actions": 759,
+        "elapsed": 314.335,
+        "fitness": 0.8869663072788917,
+        "objective_reached": true,
+        "prestige": 3
+      }
+    }
+  ],
+  "evaluated": 29761,
+  "last_rejection": "Tier order: buying Schools must add more income/sec than buying Classrooms at 0 owned.",
+  "passes": 930,
+  "pipeline": "extended",
+  "rejected": 1098,
+  "search_benchmark_task_seconds": 0.0,
+  "search_budget_seconds": 200.0,
+  "search_finalists": 3720,
+  "search_optimization_task_seconds": 0.0,
+  "search_wall": 200.0108398,
+  "seed": 0,
+  "stop": "Time budget",
+  "total_wall": 214.0554396,
+  "workers": 31
+}

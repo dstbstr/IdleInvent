@@ -26,7 +26,75 @@ namespace {
 	GenerationSettings Settings() {
 		return {.Seed = 42, .Starts = 2, .Variations = 3, .Keep = 3, .Finalists = 3, .VaryIncome = false,
 			.MutationPercent = 30, .Strategy = GE::StrategyKind::Greedy, .LookaheadDepth = 1,
-			.MaxPasses = 3, .StalledPasses = 3, .OptimizerPasses = 1, .SearchSeconds = 30, .OptimizerSeconds = 10, .Workers = 1};
+			.MaxPasses = 3, .StalledPasses = 3, .OptimizerPasses = 1, .SearchSeconds = 30, .OptimizerSeconds = 10, .Workers = 1,
+			.DeferredOptimization = false};
+	}
+
+	FitnessTargets Targets();
+
+	TEST(GenerationTest, DeferredSearchOptimizesOnlyRetainedCandidatesAndRescoresThem) {
+		auto settings = Settings();
+		settings.DeferredOptimization = true;
+		settings.Strategy = GE::StrategyKind::ExtendedOpportunist;
+		settings.MaxPasses = 3;
+		settings.Keep = 2;
+		settings.OptimizerRestarts = 0;
+		auto targets = Targets();
+		auto result = GenerateEconomies(Example(), targets, settings);
+		ASSERT_TRUE(result) << result.error();
+		ASSERT_FALSE(result->Candidates.empty());
+		EXPECT_EQ(result->Diagnostics.Benchmark.Started, 0u);
+		EXPECT_GE(result->Diagnostics.Optimization.Started, result->Candidates.size());
+		EXPECT_LE(result->Diagnostics.Optimization.Started, static_cast<size_t>(settings.Keep));
+		EXPECT_GT(result->Diagnostics.Forwarded, result->Diagnostics.Optimization.Started);
+		for(auto& candidate : result->Candidates) {
+			ASSERT_TRUE(candidate.Optimized);
+			auto score = EvaluateFitness(*candidate.Optimized, targets, &candidate.Source);
+			ASSERT_TRUE(score) << score.error();
+			EXPECT_DOUBLE_EQ(candidate.Fitness.Score, score->Score);
+			EXPECT_LE(candidate.Optimized->Result.Elapsed, candidate.Source.Result.Elapsed);
+		}
+		EXPECT_TRUE(std::is_sorted(result->Candidates.begin(), result->Candidates.end(),
+			[](const auto& a, const auto& b) { return a.Fitness.Score > b.Fitness.Score; }));
+	}
+
+	TEST(GenerationTest, DeferredSearchCanRetainScreenedCandidatesWhenCancelledDuringFinalization) {
+		auto settings = Settings();
+		settings.DeferredOptimization = true;
+		settings.Keep = 3;
+		settings.MaxPasses = 1;
+		std::stop_source stop;
+		auto result = GenerateEconomies(Example(), Targets(), settings, stop.get_token(), [&](const auto& progress) {
+			if(progress.Diagnostics.Finalization.Completed == 1) stop.request_stop();
+		});
+		ASSERT_TRUE(result);
+		EXPECT_EQ(result->Stop, "Cancelled");
+		ASSERT_GT(result->Candidates.size(), 1u);
+		EXPECT_EQ(result->Diagnostics.Finalization.Completed, 1u);
+		EXPECT_EQ(result->Diagnostics.FinalizationQueued, result->Candidates.size());
+		for(auto& candidate : result->Candidates) EXPECT_FALSE(candidate.Optimized);
+	}
+
+	TEST(GenerationTest, DeferredFinalizationUsesSeparateBudgetAfterSearchExpires) {
+		auto settings = Settings();
+		settings.DeferredOptimization = true;
+		settings.Keep = 1;
+		settings.MaxPasses = 20;
+		settings.SearchSeconds = 0.2;
+		settings.OptimizerSeconds = 2;
+		bool delayed = false;
+		auto result = GenerateEconomies(Example(), Targets(), settings, {}, [&](const auto& progress) {
+			if(progress.Passes == 1 && !delayed) {
+				delayed = true;
+				std::this_thread::sleep_for(std::chrono::milliseconds(250));
+			}
+		});
+		ASSERT_TRUE(result) << result.error();
+		EXPECT_EQ(result->Stop, "Time budget");
+		ASSERT_FALSE(result->Candidates.empty());
+		EXPECT_TRUE(result->Candidates.front().Optimized);
+		EXPECT_EQ(result->Diagnostics.Finalization.Started, 1u);
+		EXPECT_EQ(result->Diagnostics.Optimization.Started, 1u);
 	}
 
 	FitnessTargets Targets() {

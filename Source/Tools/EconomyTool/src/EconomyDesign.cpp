@@ -123,8 +123,8 @@ namespace EconomyTool {
 		search.MaximumPrestigeBonus = std::lerp(1.0, 4.0, prestige);
 		search.MinimumFirstPrestige = std::min(100.0, design.Goal / 100);
 		search.MaximumFirstPrestige = std::max(search.MinimumFirstPrestige, std::min(design.Goal / 2, 100000.0));
-		search.Strategy = GE::StrategyKind::Opportunist;
-		search.IntelligentFinalists = true;
+		search.Strategy = GE::StrategyKind::ExtendedOpportunist;
+		search.DeferredOptimization = true;
 		search.Keep = design.Candidates;
 		search.Finalists = std::max(search.Finalists, design.Candidates);
 		search.SearchSeconds = design.SearchTimeSeconds;

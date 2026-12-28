@@ -12,7 +12,7 @@ namespace EconomyTool {
 		int Starts{4}, Variations{8}, Keep{1}, Finalists{4};
 		bool VaryIncome{false}, VaryCosts{true};
 		double MutationPercent{10};
-		GE::StrategyKind Strategy{GE::StrategyKind::Greedy};
+		GE::StrategyKind Strategy{GE::StrategyKind::ExtendedOpportunist};
 		int LookaheadDepth{1};
 		int MaxPasses{50}, StalledPasses{10}, OptimizerPasses{5};
 		double SearchSeconds{60}, OptimizerSeconds{15};
@@ -34,6 +34,7 @@ namespace EconomyTool {
 		bool VaryClickIncome{false}, VaryClickCosts{false};
 		std::optional<double> TargetMatch;
 		bool IntelligentFinalists{false};
+		bool DeferredOptimization{true};
 		bool VariesPrestige() const { return VaryPrestigeRequirement || VaryPrestigeBonus; }
 		bool operator==(const GenerationSettings&) const = default;
 	};
@@ -71,13 +72,14 @@ namespace EconomyTool {
 
 	struct GenerationDiagnostics {
 		GenerationStage Screening, Benchmark, Optimization, Finalization;
-		size_t Forwarded{}, Duplicates{}, Filtered{};
+		size_t Forwarded{}, Duplicates{}, Filtered{}, FinalizationQueued{};
 		double WallSeconds{};
 		double ScreeningWallSeconds{}, FinalizationWallSeconds{};
 		GE::SolverProfile Solver;
 	};
 
 	struct GenerationResult {
+		bool DeferredOptimization{};
 		std::optional<double> BaselineScore;
 		std::vector<GenerationCandidate> Candidates;
 		size_t Passes{}, Evaluated{}, Rejected{};

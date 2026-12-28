@@ -204,6 +204,56 @@ namespace {
 		EXPECT_EQ(result->Actions.front().GeneratorIndex, 1u);
 	}
 
+	TEST(EventSimulationTest, ExperimentalGlobalBundlePaysForEveryMissingGeneratorInReverseOrder) {
+		Economy economy{.Generators = {
+			{.Name = "A", .OutputResource = "food", .Income = Curve{"x"}, .Costs = {{"food", Curve{"1"}}}, .Thresholds = {{10, 100, 1, true}}},
+			{.Name = "B", .OutputResource = "food", .Income = Curve{"x"}, .Costs = {{"food", Curve{"1"}}}},
+			{.Name = "C", .OutputResource = "food", .Income = Curve{"x"}, .Costs = {{"food", Curve{"1"}}}},
+			{.Name = "D", .OutputResource = "food", .Income = Curve{"x"}, .Costs = {{"food", Curve{"1"}}}},
+			{.Name = "E", .OutputResource = "food", .Income = Curve{"x"}, .Costs = {{"food", Curve{"1"}}}}
+		}};
+		SimulationState state{.Generators = {{5, ZeroTime}, {10, ZeroTime}, {5, ZeroTime}, {25, ZeroTime}, {25, ZeroTime}}};
+		state.Resources.AddBalance("food", 10000);
+		SimulationOptions options{.Goal = SimulationGoal::ResourceBalance, .TimeLimit = OneSecond * 100,
+			.MaxActions = 10, .Targets = {{"food", 1000000000}}};
+		auto result = Experimental::RunExtendedBundleOpportunist(economy, state, options, false);
+		ASSERT_TRUE(result) << result.error();
+		ASSERT_EQ(result->Actions.size(), 10u);
+		for(size_t i = 0; i < 10; ++i) EXPECT_EQ(result->Actions[i].GeneratorIndex, i < 5 ? 2u : 0u);
+		options.MaxActions = 9;
+		result = Experimental::RunExtendedBundleOpportunist(economy, state, options, false);
+		ASSERT_TRUE(result) << result.error();
+		ASSERT_FALSE(result->Actions.empty());
+		EXPECT_EQ(result->Actions[0].GeneratorIndex, 0u);
+		options.MaxActions = 10;
+		economy.Generators[0].Costs["food"] = Curve{"1 + 25 * C_Count"};
+		result = Experimental::RunExtendedBundleOpportunist(economy, state, options, false);
+		ASSERT_TRUE(result) << result.error();
+		ASSERT_FALSE(result->Actions.empty());
+		EXPECT_EQ(result->Actions[0].GeneratorIndex, 1u);
+	}
+
+	TEST(EventSimulationTest, ExperimentalClickBundleAccountsForUpgradeCostsAndThresholds) {
+		Economy economy{.Generators = {{.Name = "Farm", .OutputResource = "food", .Income = Curve{"x"},
+			.Costs = {{"food", Curve{"1"}}}}},
+			.Click = ClickRule{"food", "1 + x", "food", "1", {{5, 100}}, {}}};
+		SimulationState state{.Generators = {{1, ZeroTime}}};
+		state.Resources.AddBalance("food", 1000);
+		SimulationOptions options{.Goal = SimulationGoal::ResourceBalance, .TimeLimit = OneSecond * 100,
+			.MaxActions = 5, .Targets = {{"food", 1000000}}, .Clicking = ClickMode::ThreePerSecond};
+		auto result = Experimental::RunExtendedBundleOpportunist(economy, state, options, false);
+		ASSERT_TRUE(result) << result.error();
+		ASSERT_EQ(result->Actions.size(), 5u);
+		for(auto& action : result->Actions) EXPECT_EQ(action.GeneratorIndex, 2u);
+		economy.Click->Cost = "1 + 100000 * x";
+		result = Experimental::RunExtendedBundleOpportunist(economy, state, options, false);
+		ASSERT_TRUE(result) << result.error();
+		ASSERT_FALSE(result->Actions.empty());
+		EXPECT_EQ(result->Actions[0].GeneratorIndex, 2u);
+		ASSERT_GE(result->Actions.size(), 2u);
+		EXPECT_EQ(result->Actions[1].GeneratorIndex, 0u);
+	}
+
 	TEST(EventSimulationTest, ExperimentalMilestoneHandlesThresholdKindsAndRestartsProgress) {
 		for(auto kind : {0, 1, 2, 3}) {
 			for(auto delta : {-0.01, 0.01}) {

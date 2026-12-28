@@ -17,6 +17,8 @@ python ..\experiments\rerun-ranking.py --executable out\build\clang-profile\Tool
 
 The output file must not already exist. Use `--workers 1` for uncontended simulation timings or specify `--masks 0 7` for selected configurations; mask bits are milestones=1, prestige=2, clicking=4. Select `--policy prestige-threshold`, `milestone`, `milestone-prestige`, `bundle` or `bundle-prestige` for the experimental [reset](prestige-threshold.md), [milestone credit](milestone-credit.md) and [bundle](milestone-bundles.md) heuristics; the default is unchanged Opportunist. Each result includes runtime, candidate fitness and measurements, error status, rankings, baseline changes, executable and input hashes. Whole-run wall time includes process startup and scoring; summed simulation invocation times include preparation but exclude scoring, and overlap under parallel execution.
 
+`--policy extended-bundle` and `extended-bundle-prestige` also consider click-upgrade and all-generator milestones. Global plans buy missing generators in reverse index order and estimate total cost along that order; click plans include costs through the next income or cost threshold. The frozen feature pool has neither global nor click thresholds, so it cannot measure the new plans' effectiveness.
+
 ## Results
 
 On the original unchanged strategy, all 104 matched rows reproduced archived fitness, measurements, completion time and action count, both with one worker and eight. The archived eight-worker run took 0.693 s wall time; the single-worker run took 4.105 s. These include startup and are not a controlled performance study. The rerun does not compare action identities because historical reference and Opportunist traces were not saved.

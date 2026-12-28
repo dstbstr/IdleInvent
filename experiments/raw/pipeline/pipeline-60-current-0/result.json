@@ -1,0 +1,18 @@
+{
+  "budget_seconds": 60.0,
+  "cases": [],
+  "evaluated": 33,
+  "last_rejection": "Tier order: buying Classrooms must add more income/sec than buying Students at 0 owned.",
+  "passes": 1,
+  "pipeline": "current",
+  "rejected": 5,
+  "search_benchmark_task_seconds": 93.29532340000002,
+  "search_budget_seconds": 60.0,
+  "search_finalists": 5,
+  "search_optimization_task_seconds": 1.8580298,
+  "search_wall": 60.0015919,
+  "seed": 0,
+  "stop": "Time budget",
+  "total_wall": 60.0023181,
+  "workers": 31
+}

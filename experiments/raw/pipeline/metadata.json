@@ -1,0 +1,20 @@
+{
+  "revision": "f6d0f3f929244af28f7b6e471a77fc0fa2cbf193",
+  "worktree_dirty": true,
+  "platform": "Windows-11-10.0.26300-SP0",
+  "logical_processors": 32,
+  "search_executable_sha256": "3ec484aae241b71abf39a971264ec6ce3353e0bd79fdaf0a12c259fc7fbdb3ca",
+  "base_generation_sha256": "d53e2deabfdc2335e29178d2b8c75e42d30c4c752157ce1555acecf6145b5682",
+  "experimental_generation_sha256": "f367f5c54ad9e5bfc716bc8a15c576dd57feae3a7cd81e0203b976d8e06fe772",
+  "search_runner_sha256": "2f5065f7f41f9be247aaf31ffceb69d6168d10ce18ad3bb1fdeb21d0beeba5c8",
+  "pipeline_patch_sha256": "e46b314d9250276cd024db61efc906e89cbd714427898c0b98dcefb9dcd0fd81",
+  "settings": "EconomyDesign: 1B goal, 5-minute target, 3 candidates, prestige/milestones/click/wait/consistency all 50, target match off, Auto workers; seed 0 or 1; standard default four finalists; experimental search uses 2/3 total budget and splits remaining time across retained finalists.",
+  "reference_executable_sha256": "4a9972554e273d09e5413ad39a1ac47aba7ab3843e7b878e16e76a6fdf78d404",
+  "reference_limits": {
+    "benchmark_seconds": 60,
+    "optimizer_seconds": 15,
+    "workers": 31,
+    "optimizer": "BestNeighbor, one pass, no restarts",
+    "note": "Common evaluator runs after search; its cost is excluded from all search budgets."
+  }
+}

@@ -129,7 +129,7 @@ TEST_F(AnalysisRpcTest, ClickShareProfilesScoreNormalizedRunsAndGeneration) {
 	params["settings"]["target_match"] = 0.5;
 	generated = Call("generation.run", params);
 	ASSERT_TRUE(generated.contains("result")) << generated.dump();
-	EXPECT_EQ(generated["result"]["stop"], "Target match");
+	EXPECT_EQ(generated["result"]["stop"], "Screening target match");
 	ASSERT_FALSE(generated["result"]["candidates"].empty());
 	EXPECT_EQ(generated["result"]["candidates"][0]["magnitudes"].size(), 1u);
 	params["settings"]["target_match"] = 101;
@@ -869,12 +869,12 @@ TEST_F(AnalysisRpcTest, GeneratesPlayableVariationsWithRescorableRuns) {
 	EXPECT_EQ(result["evaluated"], 13);
 	EXPECT_EQ(result["workers"], std::min(2u, std::max(1u, std::thread::hardware_concurrency())));
 	EXPECT_GT(result["optimizer_evaluations"], 0);
-	EXPECT_EQ(result["optimizer_completed_passes"], 5);
+	EXPECT_EQ(result["optimizer_completed_passes"], result["diagnostics"]["finalization"]["completed"]);
 	auto& stats = result["diagnostics"];
 	EXPECT_EQ(stats["screening"]["started"], result["evaluated"]);
 	EXPECT_EQ(stats["screening"]["completed"].get<size_t>(), stats["forwarded"].get<size_t>()
 		+ stats["duplicates"].get<size_t>() + stats["filtered"].get<size_t>());
-	EXPECT_EQ(stats["finalization"]["started"], stats["forwarded"]);
+	EXPECT_EQ(stats["finalization"]["started"], stats["finalization_queued"]);
 	EXPECT_EQ(stats["finalists_not_started"], 0);
 	EXPECT_GT(stats["wall_seconds"].get<double>(), 0);
 	EXPECT_EQ(stats["solver"]["search"]["calls"], 0);
@@ -896,6 +896,24 @@ TEST_F(AnalysisRpcTest, GeneratesPlayableVariationsWithRescorableRuns) {
 		ASSERT_TRUE(score.contains("result")) << score.dump();
 		EXPECT_DOUBLE_EQ(score["result"]["score"].get<double>(), candidate["score"].get<double>());
 		EXPECT_EQ(score["result"]["comparison_run_id"], candidate["source_run_id"]);
+		auto variation = candidate["variation_id"].get<size_t>();
+		auto scenario = candidate["scenario_id"].get<size_t>();
+		auto source = Ui::ScenarioFiles(Directory / "economies", variation).ListRuns(1, scenario)
+			.at(candidate["source_run_id"].get<size_t>()).Value;
+		ASSERT_TRUE(source);
+		EXPECT_EQ(source->Inputs.Strategy, GE::StrategyKind::ExtendedOpportunist);
+		auto repeated = Call("simulation.run", {{"root", Path("economies")}, {"economy_id", 1},
+			{"variation_id", variation}, {"scenario_id", scenario}, {"strategy", "extended_opportunist"}});
+		ASSERT_TRUE(repeated.contains("result")) << repeated.dump();
+		auto repeatedRun = Ui::ScenarioFiles(Directory / "economies", variation).ListRuns(1, scenario)
+			.at(repeated["result"]["run_id"].get<size_t>()).Value;
+		ASSERT_TRUE(repeatedRun);
+		EXPECT_EQ(repeatedRun->Result.Elapsed, source->Result.Elapsed);
+		ASSERT_EQ(repeatedRun->Result.Actions.size(), source->Result.Actions.size());
+		for(size_t i = 0; i < source->Result.Actions.size(); ++i) {
+			EXPECT_EQ(repeatedRun->Result.Actions[i].GeneratorIndex, source->Result.Actions[i].GeneratorIndex);
+			EXPECT_EQ(repeatedRun->Result.Actions[i].Elapsed, source->Result.Actions[i].Elapsed);
+		}
 		auto replay = Call("simulation.run", {{"root", Path("economies")}, {"economy_id", candidate["economy_id"]},
 			{"variation_id", candidate["variation_id"]}, {"scenario_id", candidate["scenario_id"]}, {"strategy", "lookahead"}, {"lookahead_depth", 1}});
 		EXPECT_TRUE(replay.contains("result")) << replay.dump();

@@ -122,7 +122,7 @@ def main():
     parser.add_argument("--executable", type=Path, required=True, help="Built EconomyRankingExperiment executable")
     parser.add_argument("--output", type=Path, required=True, help="New JSON result file; existing files are not overwritten")
     parser.add_argument("--workers", type=int, default=min(8, os.cpu_count() or 1))
-    parser.add_argument("--policy", choices=("baseline", "prestige-threshold", "milestone", "milestone-prestige", "bundle", "bundle-prestige"), default="baseline")
+    parser.add_argument("--policy", choices=("baseline", "prestige-threshold", "milestone", "milestone-prestige", "bundle", "bundle-prestige", "extended-bundle", "extended-bundle-prestige"), default="baseline")
     parser.add_argument("--masks", type=int, nargs="+", default=list(range(8)), choices=range(8))
     args = parser.parse_args()
     if args.workers < 1:
