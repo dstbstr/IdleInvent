@@ -1,0 +1,159 @@
+{
+  "profile": "Prestige - Four Resets and Balanced Cycles",
+  "targets": {
+    "accelerating_stretches": {
+      "maximum": 100.0,
+      "minimum": 100.0,
+      "penalty_distance": 100.0,
+      "weight": 0
+    },
+    "completion_time": {
+      "maximum": 1800.0,
+      "minimum": 300.0,
+      "penalty_distance": 1800.0,
+      "weight": 0
+    },
+    "final_wait": {
+      "maximum": 30.0,
+      "minimum": 30.0,
+      "penalty_distance": 30.0,
+      "unit": "seconds",
+      "weight": 0
+    },
+    "maximum_wait": {
+      "maximum": 30.0,
+      "minimum": 0.0,
+      "penalty_distance": 30.0,
+      "weight": 0
+    },
+    "optimization_gain": {
+      "maximum": 100.0,
+      "minimum": 0.0,
+      "penalty_distance": 100.0,
+      "weight": 0
+    },
+    "prestige_count": {
+      "maximum": 4.0,
+      "minimum": 4.0,
+      "penalty_distance": 1.0,
+      "weight": 2
+    },
+    "prestige_cycle": {
+      "maximum": 150.0,
+      "minimum": 50.0,
+      "penalty_distance": 50.0,
+      "weight": 1
+    },
+    "progression_phase": {
+      "maximum": 150.0,
+      "minimum": 50.0,
+      "penalty_distance": 50.0,
+      "weight": 1
+    },
+    "purchase_wait": {
+      "maximum": 10.0,
+      "minimum": 0.5,
+      "penalty_distance": 10.0,
+      "weight": 0
+    },
+    "streak_length": {
+      "maximum": 5.0,
+      "minimum": 1.0,
+      "penalty_distance": 5.0,
+      "weight": 0
+    }
+  },
+  "existing_profiles_preserved": true,
+  "results": [
+    {
+      "run_id": 1,
+      "score": 0.669830721571123,
+      "resets": 3.0,
+      "cycle_shares": [
+        21.973094170403588,
+        17.937219730941703,
+        15.695067264573991,
+        44.39461883408072
+      ],
+      "era_shares": [
+        49.327354260089685,
+        13.004484304932735,
+        12.556053811659194,
+        0.0,
+        25.112107623318387
+      ]
+    },
+    {
+      "run_id": 2,
+      "score": 0.9096904215272607,
+      "resets": 4.0,
+      "cycle_shares": [
+        18.144329896907216,
+        15.257731958762887,
+        14.639175257731958,
+        11.958762886597938,
+        40.0
+      ],
+      "era_shares": [
+        52.577319587628864,
+        10.927835051546392,
+        5.979381443298969,
+        5.154639175257732,
+        25.36082474226804
+      ]
+    },
+    {
+      "run_id": 3,
+      "score": 0.6328602516560887,
+      "resets": 3.0,
+      "cycle_shares": [
+        19.130434782608695,
+        15.652173913043478,
+        14.130434782608695,
+        51.08695652173913
+      ],
+      "era_shares": [
+        51.30434782608695,
+        4.130434782608695,
+        8.478260869565217,
+        4.3478260869565215,
+        31.73913043478261
+      ]
+    },
+    {
+      "run_id": 4,
+      "score": 0.6316543674843873,
+      "resets": 3.0,
+      "cycle_shares": [
+        18.9247311827957,
+        15.483870967741936,
+        15.053763440860216,
+        50.53763440860215
+      ],
+      "era_shares": [
+        53.54838709677419,
+        1.7204301075268817,
+        9.03225806451613,
+        4.301075268817204,
+        31.397849462365592
+      ]
+    },
+    {
+      "run_id": 5,
+      "score": 0.5371342754694222,
+      "resets": 2.0,
+      "cycle_shares": [
+        21.002386634844868,
+        17.183770883054894,
+        61.81384248210024
+      ],
+      "era_shares": [
+        48.44868735083532,
+        2.6252983293556085,
+        14.081145584725537,
+        0.0,
+        34.84486873508353
+      ]
+    }
+  ]
+}

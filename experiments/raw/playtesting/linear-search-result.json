@@ -1,0 +1,136 @@
+{
+  "done": true,
+  "job_id": 1,
+  "progress": {
+    "best_score": 0.7918061861547516,
+    "evaluated": 12801,
+    "kept": 3,
+    "passes": 100,
+    "rejected": 2136
+  },
+  "result": {
+    "baseline_score": 0.44111393647426345,
+    "candidates": [
+      {
+        "economy_id": 8,
+        "magnitudes": [
+          0.8700839593042606,
+          0.9450128371078846,
+          0.4863909857886365,
+          1.3786473567038795,
+          0.3358437595049632
+        ],
+        "optimized_run_id": 2,
+        "payout_intervals_seconds": [],
+        "save_error": "",
+        "scenario_id": 1,
+        "score": 0.7918061861547516,
+        "shapes": [
+          {
+            "family": "exponential",
+            "parameter": 1.1636846372235252
+          },
+          {
+            "family": "exponential",
+            "parameter": 1.0600899594956825
+          },
+          {
+            "family": "exponential",
+            "parameter": 1.1013992632953669
+          },
+          {
+            "family": "exponential",
+            "parameter": 1.036223058001092
+          },
+          {
+            "family": "exponential",
+            "parameter": 1.2720082614587915
+          }
+        ],
+        "source_run_id": 1,
+        "variation_id": 1
+      },
+      {
+        "economy_id": 8,
+        "magnitudes": [
+          0.8700839593042606,
+          0.9450128371078846,
+          0.4863909857886365,
+          1.3786473567038795,
+          0.3358437595049632
+        ],
+        "optimized_run_id": 2,
+        "payout_intervals_seconds": [],
+        "save_error": "",
+        "scenario_id": 1,
+        "score": 0.7915123861670771,
+        "shapes": [
+          {
+            "family": "exponential",
+            "parameter": 1.1636846372235252
+          },
+          {
+            "family": "exponential",
+            "parameter": 1.0600899594956825
+          },
+          {
+            "family": "exponential",
+            "parameter": 1.1013992632953669
+          },
+          null,
+          {
+            "family": "exponential",
+            "parameter": 1.2720082614587915
+          }
+        ],
+        "source_run_id": 1,
+        "variation_id": 2
+      },
+      {
+        "economy_id": 8,
+        "magnitudes": [
+          0.8700839593042606,
+          1.0366115384467116,
+          0.4863909857886365,
+          1.3278344566684002,
+          0.3358437595049632
+        ],
+        "optimized_run_id": 2,
+        "payout_intervals_seconds": [],
+        "save_error": "",
+        "scenario_id": 1,
+        "score": 0.7910030094655465,
+        "shapes": [
+          {
+            "family": "exponential",
+            "parameter": 1.1636846372235252
+          },
+          {
+            "family": "exponential",
+            "parameter": 1.0600899594956825
+          },
+          {
+            "family": "exponential",
+            "parameter": 1.1013992632953669
+          },
+          null,
+          {
+            "family": "exponential",
+            "parameter": 1.2720082614587915
+          }
+        ],
+        "source_run_id": 1,
+        "variation_id": 3
+      }
+    ],
+    "evaluated": 12801,
+    "last_rejection": "Growth family order: States clicks cost must grow faster than its income.",
+    "optimizer_completed_passes": 562,
+    "optimizer_evaluations": 385720,
+    "passes": 100,
+    "rejected": 2136,
+    "stop": "Pass limit",
+    "workers": 31
+  },
+  "state": "completed"
+}

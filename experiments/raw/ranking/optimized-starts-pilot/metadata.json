@@ -1,0 +1,47 @@
+{
+  "revision": "f3fe36c7c2d06ffa40bf3bb22652e01b619e3c75",
+  "worktree_dirty": true,
+  "platform": "Windows-11-10.0.26300-SP0",
+  "logical_processors": 32,
+  "executable_sha256": "a5c3c588f07af5cb81830a1860ee8d3dfd57b18f66234bc88c44a7fb7ffa9a7d",
+  "input_sha256": {
+    "8/variations/1/economy.txt": "9ae405a33939a90600c0da17f5051edb3ef679c32a1e4234ad2f89a304cd4845",
+    "8/variations/10/economy.txt": "0ae66417959c11975e40af15183c133f698fdcf8f74be37c40abb9f3e92d16c6",
+    "8/variations/11/economy.txt": "ae24d50d163e1bd08f570155fb871d80448e353142e1c6a6e849a034f1fee283",
+    "8/variations/12/economy.txt": "219b0bee175028d47898c6de4908ea230831f00b7ae1e1bdd899c7a36f183c6b",
+    "8/variations/2/economy.txt": "97be37ea5623156cf9903de3850f606a1f7a6d17091da926c325ef0b87b29453",
+    "8/variations/3/economy.txt": "603cd38919c27124b7971bce4590d9a64af7da12c3746509e5084054f6027206",
+    "8/variations/4/economy.txt": "c795a79030118cb38f13ab22a90c1ee566a326bc15c94b066f00261a6d9f4a9f",
+    "8/variations/5/economy.txt": "c8c794e8b7240fec2a86ce58d69a9871f18dfc5a9a88ebf52b36175d53185eaf",
+    "8/variations/6/economy.txt": "50464559cc902e98f2b2055eab8f6aeb88627dcdcde7a37bcc427f62b2d802ae",
+    "8/variations/7/economy.txt": "d0246f9374e13fdf2638c9c17231416699a52eb08caa224d07d918940d0bb70c",
+    "8/variations/8/economy.txt": "21474c54315f7769df2372c0ed0aa83a2fac4a9fd184bfc6a4c493e81b73188c",
+    "8/variations/9/economy.txt": "a5212b1603547328fdef9ca7b56f76f3ed51ab6571f8de52ee14b4da58176366",
+    "economy_8.txt": "41449cc584f7533fda3220769c4d7ea7bf08a29451df8fef6fb0fe425a8b480e",
+    "economy_9.txt": "798d3f592fb438c0e5606e9f102a752ac7dc421b1da77478e7e73e005af27624"
+  },
+  "cases": [
+    [
+      7,
+      11
+    ],
+    [
+      3,
+      9
+    ],
+    [
+      7,
+      0
+    ],
+    [
+      3,
+      10
+    ]
+  ],
+  "optimizer": {
+    "mode": "ForwardPass",
+    "max_passes": 1,
+    "workers": 31,
+    "restarts": 0
+  }
+}

@@ -1,0 +1,11 @@
+h:"Click Academy - Linear - Cost 6"
+g:"Students" "clicks" "1 * x" 1000
+c:"clicks" "(10 * 1.15 ^ (x + 0) + 0) * 1.943409478773456"
+g:"Classrooms" "clicks" "10 * x" 1000
+c:"clicks" "(100 * 1.15 ^ (x + 0) + 0) * 2.0932382358088706"
+g:"Schools" "clicks" "100 * x" 1000
+c:"clicks" "(1500 * 1.15 ^ (x + 0) + 0) * 1.2092387173569445"
+g:"Universities" "clicks" "1000 * x" 1000
+c:"clicks" "(25000 * 1.15 ^ (x + 0) + 0) * 0.6340602253924656"
+g:"States" "clicks" "10000 * x" 1000
+c:"clicks" "(400000 * 1.15 ^ (x + 0) + 0) * 0.3320542918908466"

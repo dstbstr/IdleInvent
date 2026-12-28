@@ -1,0 +1,32 @@
+[
+  {
+    "compute_seconds": 23.4024481,
+    "variation_id": 15,
+    "reset_times": [],
+    "scenario_id": 2,
+    "wall_seconds": 23.4475741,
+    "run": {
+      "action_count": 181,
+      "elapsed_seconds": 197.0,
+      "prestige_level": 0,
+      "purchase_count": 181,
+      "run_id": 2,
+      "stop": "objective_reached"
+    }
+  },
+  {
+    "compute_seconds": 13.8507412,
+    "variation_id": 16,
+    "reset_times": [],
+    "scenario_id": 2,
+    "wall_seconds": 13.8827728,
+    "run": {
+      "action_count": 148,
+      "elapsed_seconds": 407.0,
+      "prestige_level": 0,
+      "purchase_count": 148,
+      "run_id": 2,
+      "stop": "objective_reached"
+    }
+  }
+]

@@ -1,0 +1,13 @@
+{
+  "before_seconds": 0.796197,
+  "after_seconds": 0.403337,
+  "identical_traces": true,
+  "rollouts": "1794",
+  "click": {
+    "click_requests": "184740",
+    "click_parses": "6",
+    "click_evaluations": "5166",
+    "click_hits": "179574"
+  },
+  "speedup": 1.974024203085757
+}

@@ -1,0 +1,38 @@
+{
+  "variation_id": 17,
+  "scenario_id": 1,
+  "prestige_run": {
+    "action_count": 185,
+    "elapsed_seconds": 446.0,
+    "prestige_level": 3,
+    "purchase_count": 182,
+    "run_id": 1,
+    "stop": "objective_reached"
+  },
+  "control_scenario_id": 2,
+  "control_run": {
+    "action_count": 145,
+    "elapsed_seconds": 767.0,
+    "prestige_level": 0,
+    "purchase_count": 145,
+    "run_id": 1,
+    "stop": "objective_reached"
+  },
+  "reset_seconds": [
+    98.0,
+    178.0,
+    248.0
+  ],
+  "compute_seconds": 2.263498,
+  "playlist": {
+    "items": [
+      {
+        "economy_id": 8,
+        "item_id": 24,
+        "scenario_id": 1,
+        "started": false,
+        "variation_id": 17
+      }
+    ]
+  }
+}

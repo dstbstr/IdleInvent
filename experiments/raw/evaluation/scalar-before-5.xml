@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites tests="1" failures="0" disabled="0" errors="0" time="0.363" timestamp="2026-12-27T16:58:30.071" name="AllTests">
+  <testsuite name="EventSimulationTest" tests="1" failures="0" disabled="0" skipped="0" errors="0" time="0.363" timestamp="2026-12-27T16:58:30.071">
+    <testcase name="ClickBenchmarkFixedWork" file="Source/EconomyLibTest/src/Simulation/EventSimulation.test.cpp" line="131" status="run" result="completed" time="0.363" timestamp="2026-12-27T16:58:30.071" classname="EventSimulationTest">
+      <properties>
+        <property name="seconds" value="0.363044"/>
+        <property name="trace" value="53001:210;0@3334;0@6334;0@9334;0@11667;0@14334;3@22334;0@24001;0@25668;0@27001;0@28001;0@29668;0@30001;0@31001;0@32001;0@33001;0@34001;1@35001;0@36001;1@37001;0@37001;1@38001;1@39001;1@40001;1@41001;1@42001;1@42001;1@43001;1@44001;2@45001;2@46001;2@47001;2@48001;2@49001;1@50001;4@50001;4@50001;4@50001;4@50001;4@50001;2@50001;4@50001;4@50001;1@51001;4@51001;4@51001;4@51001;4@51001;0@51001;4@51001;4@51001;0@51001"/>
+        <property name="rollouts" value="1794"/>
+        <property name="click_requests" value="184740"/>
+        <property name="click_parses" value="6"/>
+        <property name="click_evaluations" value="5166"/>
+        <property name="click_hits" value="179574"/>
+      </properties>
+    </testcase>
+  </testsuite>
+</testsuites>

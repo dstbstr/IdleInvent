@@ -1,0 +1,714 @@
+{
+  "request": {
+    "root": "<local economy data root>",
+    "economy_id": 8,
+    "scenario_id": 1,
+    "profiles_path": "<local EconomyTool data>\\fitness_profiles.json",
+    "profile": "Accelerating Stretches - 30s Wait",
+    "settings": {
+      "seed": 20261223,
+      "starts": 12,
+      "variations": 12,
+      "keep": 4,
+      "finalists": 8,
+      "mutation_percent": 40,
+      "strategy": "opportunist",
+      "vary_income": false,
+      "vary_costs": true,
+      "vary_shapes": false,
+      "vary_intervals": false,
+      "workers": 8,
+      "max_passes": 80,
+      "stalled_passes": 25,
+      "search_seconds": 180,
+      "optimizer": "forward_pass",
+      "optimizer_passes": 3,
+      "optimizer_restarts": 1,
+      "optimizer_seconds": 3
+    }
+  },
+  "targets": {
+    "accelerating_stretches": {
+      "minimum": 100,
+      "maximum": 100,
+      "weight": 3,
+      "penalty_distance": 100
+    },
+    "completion_time": {
+      "maximum": 1800.0,
+      "minimum": 300.0,
+      "penalty_distance": 1800.0,
+      "weight": 0
+    },
+    "final_wait": {
+      "maximum": 30.0,
+      "minimum": 30.0,
+      "penalty_distance": 30.0,
+      "unit": "seconds",
+      "weight": 0
+    },
+    "maximum_wait": {
+      "minimum": 0,
+      "maximum": 30,
+      "weight": 1,
+      "penalty_distance": 30
+    },
+    "optimization_gain": {
+      "maximum": 100.0,
+      "minimum": 0.0,
+      "penalty_distance": 100.0,
+      "weight": 0
+    },
+    "purchase_wait": {
+      "maximum": 10.0,
+      "minimum": 0.5,
+      "penalty_distance": 10.0,
+      "weight": 0
+    },
+    "streak_length": {
+      "maximum": 5.0,
+      "minimum": 1.0,
+      "penalty_distance": 5.0,
+      "weight": 0
+    }
+  },
+  "original_hashes": {
+    "<local EconomyTool data>\\economies\\economy_8.txt": "41449cc584f7533fda3220769c4d7ea7bf08a29451df8fef6fb0fe425a8b480e",
+    "<local EconomyTool data>\\economies\\8\\1\\scenario.json": "9f1358148990bec170860f2aef7d4eb7dad1f015346857593530f9322eae2174"
+  },
+  "result": {
+    "baseline_score": 0.5597658045376676,
+    "candidates": [
+      {
+        "economy_id": 8,
+        "magnitudes": [
+          1.9707025260852022,
+          1.8078587789624352,
+          1.4013252845473372,
+          0.6990383561160539,
+          0.4218707418787739
+        ],
+        "optimized_run_id": 2,
+        "payout_intervals_seconds": [],
+        "save_error": "",
+        "scenario_id": 1,
+        "score": 0.8025540275049116,
+        "shapes": [],
+        "source_run_id": 1,
+        "variation_id": 2
+      },
+      {
+        "economy_id": 8,
+        "magnitudes": [
+          2.2117633505978134,
+          1.8078587789624352,
+          1.4406476445338436,
+          0.6990383561160539,
+          0.4218707418787739
+        ],
+        "optimized_run_id": 2,
+        "payout_intervals_seconds": [],
+        "save_error": "",
+        "scenario_id": 1,
+        "score": 0.8025540275049116,
+        "shapes": [],
+        "source_run_id": 1,
+        "variation_id": 3
+      },
+      {
+        "economy_id": 8,
+        "magnitudes": [
+          1.9707025260852022,
+          1.8078587789624352,
+          1.4013252845473372,
+          0.6990383561160539,
+          0.4044772138952137
+        ],
+        "optimized_run_id": 2,
+        "payout_intervals_seconds": [],
+        "save_error": "",
+        "scenario_id": 1,
+        "score": 0.8025540275049116,
+        "shapes": [],
+        "source_run_id": 1,
+        "variation_id": 4
+      },
+      {
+        "economy_id": 8,
+        "magnitudes": [
+          1.9707025260852022,
+          1.784671704776124,
+          1.4013252845473372,
+          0.6990383561160539,
+          0.4218707418787739
+        ],
+        "optimized_run_id": 2,
+        "payout_intervals_seconds": [],
+        "save_error": "",
+        "scenario_id": 1,
+        "score": 0.8025540275049116,
+        "shapes": [],
+        "source_run_id": 1,
+        "variation_id": 5
+      }
+    ],
+    "evaluated": 5905,
+    "last_rejection": "",
+    "optimizer_completed_passes": 987,
+    "optimizer_evaluations": 284945,
+    "passes": 41,
+    "rejected": 0,
+    "stop": "No improvement",
+    "workers": 8
+  },
+  "evaluated": [
+    {
+      "variation": 2,
+      "source": {
+        "comparison_run_id": 2,
+        "metrics": {
+          "accelerating_stretches": {
+            "average": 61.794871794871796,
+            "contribution": 0.5426716141001855,
+            "maximum": null,
+            "minimum": null,
+            "penalty": 0.2764378478664193,
+            "weight_fraction": 0.75
+          },
+          "completion_time": {
+            "average": 360.0,
+            "contribution": 0.0,
+            "maximum": null,
+            "minimum": null,
+            "penalty": 0.0,
+            "weight_fraction": 0.0
+          },
+          "final_wait": {
+            "average": 27.0,
+            "contribution": 0.0,
+            "maximum": null,
+            "minimum": null,
+            "penalty": 0.09090909090909091,
+            "unit": "seconds",
+            "weight_fraction": 0.0
+          },
+          "maximum_wait": {
+            "average": 30.0,
+            "contribution": 0.25,
+            "maximum": null,
+            "minimum": null,
+            "penalty": 0.0,
+            "weight_fraction": 0.25
+          },
+          "optimization_gain": {
+            "average": 0.278551532033422,
+            "contribution": 0.0,
+            "maximum": null,
+            "minimum": null,
+            "penalty": 0.0,
+            "weight_fraction": 0.0
+          },
+          "purchase_wait": {
+            "average": 12.333333333333334,
+            "contribution": 0.0,
+            "maximum": 30.0,
+            "minimum": 1.0,
+            "penalty": 0.15931411583585497,
+            "weight_fraction": 0.0
+          },
+          "streak_length": {
+            "average": 3.857142857142857,
+            "contribution": 0.0,
+            "maximum": 6.0,
+            "minimum": 1.0,
+            "penalty": 0.047619047619047616,
+            "weight_fraction": 0.0
+          }
+        },
+        "objective_reached": true,
+        "objective_type": "resource_balance",
+        "purchase_count": 27,
+        "score": 0.7926716141001855,
+        "unreadable_runs": []
+      },
+      "optimized": {
+        "comparison_run_id": 1,
+        "metrics": {
+          "accelerating_stretches": {
+            "average": 64.26666666666667,
+            "contribution": 0.5525540275049116,
+            "maximum": null,
+            "minimum": null,
+            "penalty": 0.2632612966601179,
+            "weight_fraction": 0.75
+          },
+          "completion_time": {
+            "average": 359.0,
+            "contribution": 0.0,
+            "maximum": null,
+            "minimum": null,
+            "penalty": 0.0,
+            "weight_fraction": 0.0
+          },
+          "final_wait": {
+            "average": 27.0,
+            "contribution": 0.0,
+            "maximum": null,
+            "minimum": null,
+            "penalty": 0.09090909090909091,
+            "unit": "seconds",
+            "weight_fraction": 0.0
+          },
+          "maximum_wait": {
+            "average": 30.0,
+            "contribution": 0.25,
+            "maximum": null,
+            "minimum": null,
+            "penalty": 0.0,
+            "weight_fraction": 0.25
+          },
+          "optimization_gain": {
+            "average": 0.278551532033422,
+            "contribution": 0.0,
+            "maximum": null,
+            "minimum": null,
+            "penalty": 0.0,
+            "weight_fraction": 0.0
+          },
+          "purchase_wait": {
+            "average": 12.76923076923077,
+            "contribution": 0.0,
+            "maximum": 30.0,
+            "minimum": 6.0,
+            "penalty": 0.16493283132079117,
+            "weight_fraction": 0.0
+          },
+          "streak_length": {
+            "average": 5.2,
+            "contribution": 0.0,
+            "maximum": 7.0,
+            "minimum": 3.0,
+            "penalty": 0.09047619047619046,
+            "weight_fraction": 0.0
+          }
+        },
+        "objective_reached": true,
+        "objective_type": "resource_balance",
+        "purchase_count": 26,
+        "score": 0.8025540275049116,
+        "unreadable_runs": []
+      }
+    },
+    {
+      "variation": 3,
+      "source": {
+        "comparison_run_id": 2,
+        "metrics": {
+          "accelerating_stretches": {
+            "average": 64.26666666666667,
+            "contribution": 0.5525540275049116,
+            "maximum": null,
+            "minimum": null,
+            "penalty": 0.2632612966601179,
+            "weight_fraction": 0.75
+          },
+          "completion_time": {
+            "average": 369.0,
+            "contribution": 0.0,
+            "maximum": null,
+            "minimum": null,
+            "penalty": 0.0,
+            "weight_fraction": 0.0
+          },
+          "final_wait": {
+            "average": 27.0,
+            "contribution": 0.0,
+            "maximum": null,
+            "minimum": null,
+            "penalty": 0.09090909090909091,
+            "unit": "seconds",
+            "weight_fraction": 0.0
+          },
+          "maximum_wait": {
+            "average": 30.0,
+            "contribution": 0.25,
+            "maximum": null,
+            "minimum": null,
+            "penalty": 0.0,
+            "weight_fraction": 0.25
+          },
+          "optimization_gain": {
+            "average": 0.0,
+            "contribution": 0.0,
+            "maximum": null,
+            "minimum": null,
+            "penalty": 0.0,
+            "weight_fraction": 0.0
+          },
+          "purchase_wait": {
+            "average": 13.153846153846153,
+            "contribution": 0.0,
+            "maximum": 30.0,
+            "minimum": 6.0,
+            "penalty": 0.17830887061656292,
+            "weight_fraction": 0.0
+          },
+          "streak_length": {
+            "average": 5.2,
+            "contribution": 0.0,
+            "maximum": 7.0,
+            "minimum": 3.0,
+            "penalty": 0.09047619047619046,
+            "weight_fraction": 0.0
+          }
+        },
+        "objective_reached": true,
+        "objective_type": "resource_balance",
+        "purchase_count": 26,
+        "score": 0.8025540275049116,
+        "unreadable_runs": []
+      },
+      "optimized": {
+        "comparison_run_id": 1,
+        "metrics": {
+          "accelerating_stretches": {
+            "average": 64.26666666666667,
+            "contribution": 0.5525540275049116,
+            "maximum": null,
+            "minimum": null,
+            "penalty": 0.2632612966601179,
+            "weight_fraction": 0.75
+          },
+          "completion_time": {
+            "average": 369.0,
+            "contribution": 0.0,
+            "maximum": null,
+            "minimum": null,
+            "penalty": 0.0,
+            "weight_fraction": 0.0
+          },
+          "final_wait": {
+            "average": 27.0,
+            "contribution": 0.0,
+            "maximum": null,
+            "minimum": null,
+            "penalty": 0.09090909090909091,
+            "unit": "seconds",
+            "weight_fraction": 0.0
+          },
+          "maximum_wait": {
+            "average": 30.0,
+            "contribution": 0.25,
+            "maximum": null,
+            "minimum": null,
+            "penalty": 0.0,
+            "weight_fraction": 0.25
+          },
+          "optimization_gain": {
+            "average": 0.0,
+            "contribution": 0.0,
+            "maximum": null,
+            "minimum": null,
+            "penalty": 0.0,
+            "weight_fraction": 0.0
+          },
+          "purchase_wait": {
+            "average": 13.153846153846153,
+            "contribution": 0.0,
+            "maximum": 30.0,
+            "minimum": 6.0,
+            "penalty": 0.17830887061656292,
+            "weight_fraction": 0.0
+          },
+          "streak_length": {
+            "average": 5.2,
+            "contribution": 0.0,
+            "maximum": 7.0,
+            "minimum": 3.0,
+            "penalty": 0.09047619047619046,
+            "weight_fraction": 0.0
+          }
+        },
+        "objective_reached": true,
+        "objective_type": "resource_balance",
+        "purchase_count": 26,
+        "score": 0.8025540275049116,
+        "unreadable_runs": []
+      }
+    },
+    {
+      "variation": 4,
+      "source": {
+        "comparison_run_id": 2,
+        "metrics": {
+          "accelerating_stretches": {
+            "average": 61.794871794871796,
+            "contribution": 0.5426716141001855,
+            "maximum": null,
+            "minimum": null,
+            "penalty": 0.2764378478664193,
+            "weight_fraction": 0.75
+          },
+          "completion_time": {
+            "average": 358.0,
+            "contribution": 0.0,
+            "maximum": null,
+            "minimum": null,
+            "penalty": 0.0,
+            "weight_fraction": 0.0
+          },
+          "final_wait": {
+            "average": 28.0,
+            "contribution": 0.0,
+            "maximum": null,
+            "minimum": null,
+            "penalty": 0.0625,
+            "unit": "seconds",
+            "weight_fraction": 0.0
+          },
+          "maximum_wait": {
+            "average": 30.0,
+            "contribution": 0.25,
+            "maximum": null,
+            "minimum": null,
+            "penalty": 0.0,
+            "weight_fraction": 0.25
+          },
+          "optimization_gain": {
+            "average": 0.2801120448179262,
+            "contribution": 0.0,
+            "maximum": null,
+            "minimum": null,
+            "penalty": 0.0,
+            "weight_fraction": 0.0
+          },
+          "purchase_wait": {
+            "average": 12.222222222222221,
+            "contribution": 0.0,
+            "maximum": 30.0,
+            "minimum": 1.0,
+            "penalty": 0.1559384791268849,
+            "weight_fraction": 0.0
+          },
+          "streak_length": {
+            "average": 3.857142857142857,
+            "contribution": 0.0,
+            "maximum": 6.0,
+            "minimum": 1.0,
+            "penalty": 0.047619047619047616,
+            "weight_fraction": 0.0
+          }
+        },
+        "objective_reached": true,
+        "objective_type": "resource_balance",
+        "purchase_count": 27,
+        "score": 0.7926716141001855,
+        "unreadable_runs": []
+      },
+      "optimized": {
+        "comparison_run_id": 1,
+        "metrics": {
+          "accelerating_stretches": {
+            "average": 64.26666666666667,
+            "contribution": 0.5525540275049116,
+            "maximum": null,
+            "minimum": null,
+            "penalty": 0.2632612966601179,
+            "weight_fraction": 0.75
+          },
+          "completion_time": {
+            "average": 357.0,
+            "contribution": 0.0,
+            "maximum": null,
+            "minimum": null,
+            "penalty": 0.0,
+            "weight_fraction": 0.0
+          },
+          "final_wait": {
+            "average": 27.0,
+            "contribution": 0.0,
+            "maximum": null,
+            "minimum": null,
+            "penalty": 0.09090909090909091,
+            "unit": "seconds",
+            "weight_fraction": 0.0
+          },
+          "maximum_wait": {
+            "average": 30.0,
+            "contribution": 0.25,
+            "maximum": null,
+            "minimum": null,
+            "penalty": 0.0,
+            "weight_fraction": 0.25
+          },
+          "optimization_gain": {
+            "average": 0.2801120448179262,
+            "contribution": 0.0,
+            "maximum": null,
+            "minimum": null,
+            "penalty": 0.0,
+            "weight_fraction": 0.0
+          },
+          "purchase_wait": {
+            "average": 12.692307692307692,
+            "contribution": 0.0,
+            "maximum": 30.0,
+            "minimum": 6.0,
+            "penalty": 0.16142736243070688,
+            "weight_fraction": 0.0
+          },
+          "streak_length": {
+            "average": 5.2,
+            "contribution": 0.0,
+            "maximum": 7.0,
+            "minimum": 3.0,
+            "penalty": 0.09047619047619046,
+            "weight_fraction": 0.0
+          }
+        },
+        "objective_reached": true,
+        "objective_type": "resource_balance",
+        "purchase_count": 26,
+        "score": 0.8025540275049116,
+        "unreadable_runs": []
+      }
+    },
+    {
+      "variation": 5,
+      "source": {
+        "comparison_run_id": 2,
+        "metrics": {
+          "accelerating_stretches": {
+            "average": 61.794871794871796,
+            "contribution": 0.5426716141001855,
+            "maximum": null,
+            "minimum": null,
+            "penalty": 0.2764378478664193,
+            "weight_fraction": 0.75
+          },
+          "completion_time": {
+            "average": 359.0,
+            "contribution": 0.0,
+            "maximum": null,
+            "minimum": null,
+            "penalty": 0.0,
+            "weight_fraction": 0.0
+          },
+          "final_wait": {
+            "average": 27.0,
+            "contribution": 0.0,
+            "maximum": null,
+            "minimum": null,
+            "penalty": 0.09090909090909091,
+            "unit": "seconds",
+            "weight_fraction": 0.0
+          },
+          "maximum_wait": {
+            "average": 30.0,
+            "contribution": 0.25,
+            "maximum": null,
+            "minimum": null,
+            "penalty": 0.0,
+            "weight_fraction": 0.25
+          },
+          "optimization_gain": {
+            "average": 0.27932960893854997,
+            "contribution": 0.0,
+            "maximum": null,
+            "minimum": null,
+            "penalty": 0.0,
+            "weight_fraction": 0.0
+          },
+          "purchase_wait": {
+            "average": 12.296296296296296,
+            "contribution": 0.0,
+            "maximum": 30.0,
+            "minimum": 1.0,
+            "penalty": 0.15931411583585497,
+            "weight_fraction": 0.0
+          },
+          "streak_length": {
+            "average": 3.857142857142857,
+            "contribution": 0.0,
+            "maximum": 6.0,
+            "minimum": 1.0,
+            "penalty": 0.047619047619047616,
+            "weight_fraction": 0.0
+          }
+        },
+        "objective_reached": true,
+        "objective_type": "resource_balance",
+        "purchase_count": 27,
+        "score": 0.7926716141001855,
+        "unreadable_runs": []
+      },
+      "optimized": {
+        "comparison_run_id": 1,
+        "metrics": {
+          "accelerating_stretches": {
+            "average": 64.26666666666667,
+            "contribution": 0.5525540275049116,
+            "maximum": null,
+            "minimum": null,
+            "penalty": 0.2632612966601179,
+            "weight_fraction": 0.75
+          },
+          "completion_time": {
+            "average": 358.0,
+            "contribution": 0.0,
+            "maximum": null,
+            "minimum": null,
+            "penalty": 0.0,
+            "weight_fraction": 0.0
+          },
+          "final_wait": {
+            "average": 27.0,
+            "contribution": 0.0,
+            "maximum": null,
+            "minimum": null,
+            "penalty": 0.09090909090909091,
+            "unit": "seconds",
+            "weight_fraction": 0.0
+          },
+          "maximum_wait": {
+            "average": 30.0,
+            "contribution": 0.25,
+            "maximum": null,
+            "minimum": null,
+            "penalty": 0.0,
+            "weight_fraction": 0.25
+          },
+          "optimization_gain": {
+            "average": 0.27932960893854997,
+            "contribution": 0.0,
+            "maximum": null,
+            "minimum": null,
+            "penalty": 0.0,
+            "weight_fraction": 0.0
+          },
+          "purchase_wait": {
+            "average": 12.73076923076923,
+            "contribution": 0.0,
+            "maximum": 30.0,
+            "minimum": 6.0,
+            "penalty": 0.16493283132079117,
+            "weight_fraction": 0.0
+          },
+          "streak_length": {
+            "average": 5.2,
+            "contribution": 0.0,
+            "maximum": 7.0,
+            "minimum": 3.0,
+            "penalty": 0.09047619047619046,
+            "weight_fraction": 0.0
+          }
+        },
+        "objective_reached": true,
+        "objective_type": "resource_balance",
+        "purchase_count": 26,
+        "score": 0.8025540275049116,
+        "unreadable_runs": []
+      }
+    }
+  ]
+}

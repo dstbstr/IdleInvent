@@ -1,0 +1,35 @@
+[
+  {
+    "variation": 16,
+    "scenario": 5,
+    "compute_seconds": 5.4884645,
+    "reset_seconds": [
+      88
+    ],
+    "result": {
+      "action_count": 158,
+      "elapsed_seconds": 286.0,
+      "prestige_level": 1,
+      "purchase_count": 157,
+      "run_id": 4,
+      "stop": "objective_reached"
+    }
+  },
+  {
+    "variation": 17,
+    "scenario": 1,
+    "compute_seconds": 8.2751158,
+    "reset_seconds": [
+      88,
+      160
+    ],
+    "result": {
+      "action_count": 168,
+      "elapsed_seconds": 419.0,
+      "prestige_level": 2,
+      "purchase_count": 166,
+      "run_id": 5,
+      "stop": "objective_reached"
+    }
+  }
+]

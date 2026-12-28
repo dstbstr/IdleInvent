@@ -1,0 +1,32 @@
+{
+  "status": "Heuristic research only; A-star not implemented",
+  "assumptions": [
+    "One resource and a resource-balance goal",
+    "Each income and cost curve depends only on its own integer ownership count",
+    "Finite nonnegative costs and nondecreasing finite total income over the reachable count range",
+    "Fixed effective payout intervals; no speed changes or cross-generator effects"
+  ],
+  "relaxation": [
+    "Keep gross balance G without purchase deductions. Each generator type has its own cumulative spend S_i, giving a private wallet G-S_i. All wallets receive shared production.",
+    "Buy each type as early as its private wallet affords it, allowing each type separately to use all remaining action slots. Ignore overall action/event stops in the relaxation.",
+    "For synchronized clocks at zero progress and common intervals, produce exact shared payouts each tick.",
+    "For mixed intervals, precredit one full payout of existing production and one full marginal payout at every purchase; accrue each income continuously at its fixed rate thereafter. Stop immediately when gross goal balance is reached."
+  ],
+  "proof_sketch": [
+    "At the first hypothetical real purchase that gets ahead of the relaxed count for type i, the two have bought the same preceding i purchases, hence equal own-type spending. Relaxed gross receipts dominate real gross receipts, and the private wallet ignores other-type spending, so the relaxed purchase must already have been affordable: contradiction.",
+    "Synchronized nondecreasing income preserves receipt dominance at every shared tick. For mixed clocks, a nonnegative income increment dI over duration t yields at most dI*(1+t/T) in discrete payouts, covered by an immediate dI credit plus continuous production dI/T. Decompose monotone total income into nonnegative purchase increments.",
+    "Gross relaxed balance ignores spending and dominates the real wallet; its goal arrival is therefore a lower bound under these assumptions. Finite toy enumeration is a counterexample check, not the proof."
+  ],
+  "production_requirements": [
+    "Validate dependency, interval and monotonicity assumptions, not just a few sampled counts; use a safe weaker bound for unsupported economies.",
+    "Use conservative numerical rounding/error handling so bounds never overestimate.",
+    "Cache count-based income/cost values across nodes; reported warm timings reuse those tables and repeat root evaluations, not a full A-star workload.",
+    "Treat heuristic as admissible but not established consistent; reopen improved states. State identity must include balances, payout phases and remaining action/event budgets, not counts alone.",
+    "Retain time/node limits and separate best-found results from optimality certificates over the purchase model."
+  ],
+  "evidence": [
+    "Clang and MSVC agree on all five root bounds.",
+    "48 small single-resource cases, including mixed intervals and partial payout progress; 12240 exhaustively enumerated purchase sequences; no lower bound exceeded the exact toy optimum.",
+    "Benchmark results in astar-heuristic-results.json and astar-heuristic-results-msvc.json."
+  ]
+}

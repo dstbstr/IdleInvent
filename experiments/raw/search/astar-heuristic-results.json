@@ -1,0 +1,62 @@
+{
+  "cases": [
+    {
+      "cached_microseconds": 1.2609000000000001,
+      "cold_microseconds": 159.6,
+      "continuous_bound_seconds": 30.092796900731972,
+      "economy": 4,
+      "known_best_seconds": 73.0,
+      "no_spending_bound_seconds": 27.0,
+      "separate_wallet_bound_seconds": 48.0,
+      "synchronized": true,
+      "variation": 1
+    },
+    {
+      "cached_microseconds": 1.2566,
+      "cold_microseconds": 145.3,
+      "continuous_bound_seconds": 30.173754195626426,
+      "economy": 4,
+      "known_best_seconds": 73.0,
+      "no_spending_bound_seconds": 27.0,
+      "separate_wallet_bound_seconds": 48.0,
+      "synchronized": true,
+      "variation": 3
+    },
+    {
+      "cached_microseconds": 2.4229000000000003,
+      "cold_microseconds": 224.8,
+      "continuous_bound_seconds": 75.64041799803782,
+      "economy": 4,
+      "known_best_seconds": 129.676,
+      "separate_wallet_bound_seconds": 75.64041799803782,
+      "synchronized": false,
+      "variation": 68
+    },
+    {
+      "cached_microseconds": 1.3702,
+      "cold_microseconds": 113.2,
+      "continuous_bound_seconds": 47.13401477494679,
+      "economy": 4,
+      "known_best_seconds": 93.0,
+      "no_spending_bound_seconds": 37.0,
+      "separate_wallet_bound_seconds": 65.0,
+      "synchronized": true,
+      "variation": 83
+    },
+    {
+      "cached_microseconds": 2.6774,
+      "cold_microseconds": 382.1,
+      "continuous_bound_seconds": 111.85758129538128,
+      "economy": 8,
+      "known_best_seconds": 230.0,
+      "no_spending_bound_seconds": 49.0,
+      "separate_wallet_bound_seconds": 128.0,
+      "synchronized": true,
+      "variation": 1
+    }
+  ],
+  "enumerated_purchase_sequences": 12240,
+  "exhaustive_toy_cases": 48,
+  "overestimates": 0,
+  "scope": "Research only: own-count monotone income, fixed intervals, nonnegative own-resource costs"
+}

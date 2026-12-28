@@ -1,0 +1,7726 @@
+{
+  "mask": 7,
+  "variation": 0,
+  "policy": "prestige-threshold",
+  "exit_code": 0,
+  "process_wall_seconds": 14.125113599933684,
+  "stdout": "Completed candidate 0\n",
+  "stderr": "",
+  "result": {
+    "feature_mask": 7,
+    "rows": [
+      {
+        "actions": 941,
+        "contributions": [
+          0.3198247676854165,
+          0.16081679670389348,
+          0.15207845626172906,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.16666666666666666,
+          0.16666666666666666,
+          0.0,
+          0.0
+        ],
+        "elapsed_seconds": 127.334,
+        "forced_seconds": 51.671,
+        "measurements": [
+          {
+            "penalty": 0.040525696943750404,
+            "value": 0.11813062098501069
+          },
+          {
+            "penalty": 0.035099219776639136,
+            "value": 2.0086021505376346
+          },
+          {
+            "penalty": 0.08752926242962569,
+            "value": 127.334
+          },
+          {
+            "penalty": null,
+            "value": null
+          },
+          {
+            "penalty": 0.4,
+            "value": 10.0
+          },
+          {
+            "penalty": 0.4873626373626374,
+            "value": 4.930332261521972
+          },
+          {
+            "penalty": 0.0,
+            "value": 10.0
+          },
+          {
+            "penalty": 0.016352255682473452,
+            "value": 100.0
+          },
+          {
+            "penalty": 0.75,
+            "value": 7.0
+          },
+          {
+            "penalty": 0.04267141497527567,
+            "value": 100.0
+          },
+          {
+            "penalty": 0.9761962802084447,
+            "value": 440.1024078407966
+          },
+          {
+            "penalty": 0.0,
+            "value": 1.667
+          },
+          {
+            "penalty": 0.0,
+            "value": 10.0
+          },
+          {
+            "penalty": 0.14511944168336055,
+            "value": 60.68599809887266
+          },
+          {
+            "penalty": 0.017105212873327242,
+            "value": 2.853881151426554
+          }
+        ],
+        "prestige_level": 7,
+        "score": 0.9660533539843723,
+        "seconds": 0.0302486,
+        "strategy": "opportunist",
+        "trace": [
+          {
+            "index": 0,
+            "seconds": 2.0
+          },
+          {
+            "index": 6,
+            "seconds": 3.0
+          },
+          {
+            "index": 6,
+            "seconds": 4.334
+          },
+          {
+            "index": 0,
+            "seconds": 6.0
+          },
+          {
+            "index": 6,
+            "seconds": 7.0
+          },
+          {
+            "index": 6,
+            "seconds": 8.667
+          },
+          {
+            "index": 6,
+            "seconds": 10.0
+          },
+          {
+            "index": 0,
+            "seconds": 11.334
+          },
+          {
+            "index": 0,
+            "seconds": 12.334
+          },
+          {
+            "index": 0,
+            "seconds": 13.0
+          },
+          {
+            "index": 0,
+            "seconds": 14.0
+          },
+          {
+            "index": 0,
+            "seconds": 15.0
+          },
+          {
+            "index": 0,
+            "seconds": 16.0
+          },
+          {
+            "index": 0,
+            "seconds": 17.0
+          },
+          {
+            "index": 0,
+            "seconds": 18.0
+          },
+          {
+            "index": 0,
+            "seconds": 18.0
+          },
+          {
+            "index": 0,
+            "seconds": 19.0
+          },
+          {
+            "index": 5,
+            "seconds": 20.0
+          },
+          {
+            "index": 0,
+            "seconds": 20.667
+          },
+          {
+            "index": 6,
+            "seconds": 21.0
+          },
+          {
+            "index": 6,
+            "seconds": 21.334
+          },
+          {
+            "index": 0,
+            "seconds": 22.0
+          },
+          {
+            "index": 6,
+            "seconds": 22.334
+          },
+          {
+            "index": 0,
+            "seconds": 22.667
+          },
+          {
+            "index": 0,
+            "seconds": 23.0
+          },
+          {
+            "index": 0,
+            "seconds": 23.667
+          },
+          {
+            "index": 0,
+            "seconds": 24.0
+          },
+          {
+            "index": 0,
+            "seconds": 24.0
+          },
+          {
+            "index": 1,
+            "seconds": 25.0
+          },
+          {
+            "index": 0,
+            "seconds": 25.667
+          },
+          {
+            "index": 0,
+            "seconds": 26.0
+          },
+          {
+            "index": 0,
+            "seconds": 26.0
+          },
+          {
+            "index": 0,
+            "seconds": 26.0
+          },
+          {
+            "index": 0,
+            "seconds": 27.0
+          },
+          {
+            "index": 0,
+            "seconds": 27.0
+          },
+          {
+            "index": 0,
+            "seconds": 27.0
+          },
+          {
+            "index": 1,
+            "seconds": 27.0
+          },
+          {
+            "index": 6,
+            "seconds": 27.0
+          },
+          {
+            "index": 0,
+            "seconds": 28.0
+          },
+          {
+            "index": 1,
+            "seconds": 28.0
+          },
+          {
+            "index": 0,
+            "seconds": 28.0
+          },
+          {
+            "index": 6,
+            "seconds": 28.0
+          },
+          {
+            "index": 6,
+            "seconds": 28.0
+          },
+          {
+            "index": 6,
+            "seconds": 28.0
+          },
+          {
+            "index": 6,
+            "seconds": 28.0
+          },
+          {
+            "index": 1,
+            "seconds": 29.0
+          },
+          {
+            "index": 1,
+            "seconds": 29.0
+          },
+          {
+            "index": 1,
+            "seconds": 29.0
+          },
+          {
+            "index": 1,
+            "seconds": 30.0
+          },
+          {
+            "index": 1,
+            "seconds": 30.0
+          },
+          {
+            "index": 1,
+            "seconds": 30.0
+          },
+          {
+            "index": 5,
+            "seconds": 31.0
+          },
+          {
+            "index": 0,
+            "seconds": 31.334
+          },
+          {
+            "index": 6,
+            "seconds": 31.667
+          },
+          {
+            "index": 6,
+            "seconds": 32.0
+          },
+          {
+            "index": 0,
+            "seconds": 32.0
+          },
+          {
+            "index": 6,
+            "seconds": 32.334
+          },
+          {
+            "index": 6,
+            "seconds": 32.667
+          },
+          {
+            "index": 6,
+            "seconds": 33.0
+          },
+          {
+            "index": 0,
+            "seconds": 33.0
+          },
+          {
+            "index": 0,
+            "seconds": 33.334
+          },
+          {
+            "index": 0,
+            "seconds": 33.667
+          },
+          {
+            "index": 0,
+            "seconds": 34.0
+          },
+          {
+            "index": 0,
+            "seconds": 34.0
+          },
+          {
+            "index": 0,
+            "seconds": 34.0
+          },
+          {
+            "index": 0,
+            "seconds": 34.334
+          },
+          {
+            "index": 0,
+            "seconds": 34.667
+          },
+          {
+            "index": 0,
+            "seconds": 35.0
+          },
+          {
+            "index": 0,
+            "seconds": 35.0
+          },
+          {
+            "index": 0,
+            "seconds": 35.0
+          },
+          {
+            "index": 1,
+            "seconds": 35.0
+          },
+          {
+            "index": 0,
+            "seconds": 35.0
+          },
+          {
+            "index": 0,
+            "seconds": 35.0
+          },
+          {
+            "index": 1,
+            "seconds": 36.0
+          },
+          {
+            "index": 1,
+            "seconds": 36.0
+          },
+          {
+            "index": 0,
+            "seconds": 36.0
+          },
+          {
+            "index": 1,
+            "seconds": 36.0
+          },
+          {
+            "index": 1,
+            "seconds": 36.0
+          },
+          {
+            "index": 1,
+            "seconds": 37.0
+          },
+          {
+            "index": 1,
+            "seconds": 37.0
+          },
+          {
+            "index": 1,
+            "seconds": 37.0
+          },
+          {
+            "index": 1,
+            "seconds": 37.0
+          },
+          {
+            "index": 1,
+            "seconds": 37.0
+          },
+          {
+            "index": 1,
+            "seconds": 38.0
+          },
+          {
+            "index": 1,
+            "seconds": 38.0
+          },
+          {
+            "index": 1,
+            "seconds": 38.0
+          },
+          {
+            "index": 1,
+            "seconds": 38.0
+          },
+          {
+            "index": 1,
+            "seconds": 38.0
+          },
+          {
+            "index": 1,
+            "seconds": 38.0
+          },
+          {
+            "index": 1,
+            "seconds": 38.0
+          },
+          {
+            "index": 6,
+            "seconds": 38.0
+          },
+          {
+            "index": 6,
+            "seconds": 38.334
+          },
+          {
+            "index": 2,
+            "seconds": 39.0
+          },
+          {
+            "index": 1,
+            "seconds": 39.0
+          },
+          {
+            "index": 0,
+            "seconds": 39.0
+          },
+          {
+            "index": 2,
+            "seconds": 39.0
+          },
+          {
+            "index": 6,
+            "seconds": 39.0
+          },
+          {
+            "index": 6,
+            "seconds": 39.0
+          },
+          {
+            "index": 1,
+            "seconds": 39.0
+          },
+          {
+            "index": 0,
+            "seconds": 39.0
+          },
+          {
+            "index": 6,
+            "seconds": 39.0
+          },
+          {
+            "index": 6,
+            "seconds": 39.0
+          },
+          {
+            "index": 0,
+            "seconds": 39.0
+          },
+          {
+            "index": 6,
+            "seconds": 39.0
+          },
+          {
+            "index": 6,
+            "seconds": 39.0
+          },
+          {
+            "index": 6,
+            "seconds": 39.0
+          },
+          {
+            "index": 0,
+            "seconds": 39.0
+          },
+          {
+            "index": 2,
+            "seconds": 40.0
+          },
+          {
+            "index": 1,
+            "seconds": 40.0
+          },
+          {
+            "index": 2,
+            "seconds": 40.0
+          },
+          {
+            "index": 2,
+            "seconds": 40.0
+          },
+          {
+            "index": 5,
+            "seconds": 41.0
+          },
+          {
+            "index": 0,
+            "seconds": 41.334
+          },
+          {
+            "index": 6,
+            "seconds": 41.667
+          },
+          {
+            "index": 6,
+            "seconds": 42.0
+          },
+          {
+            "index": 0,
+            "seconds": 42.0
+          },
+          {
+            "index": 6,
+            "seconds": 42.0
+          },
+          {
+            "index": 6,
+            "seconds": 42.334
+          },
+          {
+            "index": 6,
+            "seconds": 42.667
+          },
+          {
+            "index": 0,
+            "seconds": 42.667
+          },
+          {
+            "index": 0,
+            "seconds": 43.0
+          },
+          {
+            "index": 0,
+            "seconds": 43.0
+          },
+          {
+            "index": 0,
+            "seconds": 43.0
+          },
+          {
+            "index": 0,
+            "seconds": 43.334
+          },
+          {
+            "index": 0,
+            "seconds": 43.667
+          },
+          {
+            "index": 0,
+            "seconds": 44.0
+          },
+          {
+            "index": 0,
+            "seconds": 44.0
+          },
+          {
+            "index": 0,
+            "seconds": 44.0
+          },
+          {
+            "index": 0,
+            "seconds": 44.0
+          },
+          {
+            "index": 0,
+            "seconds": 44.334
+          },
+          {
+            "index": 1,
+            "seconds": 45.0
+          },
+          {
+            "index": 0,
+            "seconds": 45.0
+          },
+          {
+            "index": 1,
+            "seconds": 45.0
+          },
+          {
+            "index": 0,
+            "seconds": 45.0
+          },
+          {
+            "index": 1,
+            "seconds": 45.0
+          },
+          {
+            "index": 0,
+            "seconds": 45.0
+          },
+          {
+            "index": 1,
+            "seconds": 45.0
+          },
+          {
+            "index": 1,
+            "seconds": 46.0
+          },
+          {
+            "index": 1,
+            "seconds": 46.0
+          },
+          {
+            "index": 1,
+            "seconds": 46.0
+          },
+          {
+            "index": 1,
+            "seconds": 46.0
+          },
+          {
+            "index": 1,
+            "seconds": 46.0
+          },
+          {
+            "index": 1,
+            "seconds": 47.0
+          },
+          {
+            "index": 1,
+            "seconds": 47.0
+          },
+          {
+            "index": 1,
+            "seconds": 47.0
+          },
+          {
+            "index": 1,
+            "seconds": 47.0
+          },
+          {
+            "index": 1,
+            "seconds": 47.0
+          },
+          {
+            "index": 6,
+            "seconds": 47.0
+          },
+          {
+            "index": 0,
+            "seconds": 47.0
+          },
+          {
+            "index": 6,
+            "seconds": 47.0
+          },
+          {
+            "index": 6,
+            "seconds": 47.0
+          },
+          {
+            "index": 1,
+            "seconds": 48.0
+          },
+          {
+            "index": 1,
+            "seconds": 48.0
+          },
+          {
+            "index": 1,
+            "seconds": 48.0
+          },
+          {
+            "index": 2,
+            "seconds": 48.0
+          },
+          {
+            "index": 1,
+            "seconds": 48.0
+          },
+          {
+            "index": 2,
+            "seconds": 48.0
+          },
+          {
+            "index": 6,
+            "seconds": 48.0
+          },
+          {
+            "index": 0,
+            "seconds": 48.0
+          },
+          {
+            "index": 1,
+            "seconds": 48.0
+          },
+          {
+            "index": 6,
+            "seconds": 48.0
+          },
+          {
+            "index": 6,
+            "seconds": 48.0
+          },
+          {
+            "index": 0,
+            "seconds": 48.0
+          },
+          {
+            "index": 6,
+            "seconds": 48.0
+          },
+          {
+            "index": 6,
+            "seconds": 48.0
+          },
+          {
+            "index": 6,
+            "seconds": 48.0
+          },
+          {
+            "index": 6,
+            "seconds": 48.0
+          },
+          {
+            "index": 2,
+            "seconds": 49.0
+          },
+          {
+            "index": 1,
+            "seconds": 49.0
+          },
+          {
+            "index": 2,
+            "seconds": 49.0
+          },
+          {
+            "index": 2,
+            "seconds": 49.0
+          },
+          {
+            "index": 2,
+            "seconds": 49.0
+          },
+          {
+            "index": 2,
+            "seconds": 50.0
+          },
+          {
+            "index": 2,
+            "seconds": 50.0
+          },
+          {
+            "index": 2,
+            "seconds": 50.0
+          },
+          {
+            "index": 2,
+            "seconds": 50.0
+          },
+          {
+            "index": 2,
+            "seconds": 50.0
+          },
+          {
+            "index": 2,
+            "seconds": 51.0
+          },
+          {
+            "index": 2,
+            "seconds": 51.0
+          },
+          {
+            "index": 2,
+            "seconds": 51.0
+          },
+          {
+            "index": 2,
+            "seconds": 51.0
+          },
+          {
+            "index": 2,
+            "seconds": 51.0
+          },
+          {
+            "index": 2,
+            "seconds": 51.0
+          },
+          {
+            "index": 1,
+            "seconds": 51.0
+          },
+          {
+            "index": 0,
+            "seconds": 51.0
+          },
+          {
+            "index": 6,
+            "seconds": 51.0
+          },
+          {
+            "index": 1,
+            "seconds": 51.0
+          },
+          {
+            "index": 0,
+            "seconds": 51.0
+          },
+          {
+            "index": 6,
+            "seconds": 51.0
+          },
+          {
+            "index": 6,
+            "seconds": 51.0
+          },
+          {
+            "index": 5,
+            "seconds": 52.0
+          },
+          {
+            "index": 0,
+            "seconds": 52.334
+          },
+          {
+            "index": 6,
+            "seconds": 52.667
+          },
+          {
+            "index": 6,
+            "seconds": 52.667
+          },
+          {
+            "index": 0,
+            "seconds": 53.0
+          },
+          {
+            "index": 6,
+            "seconds": 53.0
+          },
+          {
+            "index": 6,
+            "seconds": 53.0
+          },
+          {
+            "index": 6,
+            "seconds": 53.334
+          },
+          {
+            "index": 0,
+            "seconds": 53.334
+          },
+          {
+            "index": 0,
+            "seconds": 53.667
+          },
+          {
+            "index": 0,
+            "seconds": 53.667
+          },
+          {
+            "index": 0,
+            "seconds": 54.0
+          },
+          {
+            "index": 1,
+            "seconds": 54.0
+          },
+          {
+            "index": 0,
+            "seconds": 54.0
+          },
+          {
+            "index": 0,
+            "seconds": 54.0
+          },
+          {
+            "index": 0,
+            "seconds": 54.334
+          },
+          {
+            "index": 0,
+            "seconds": 54.667
+          },
+          {
+            "index": 0,
+            "seconds": 55.0
+          },
+          {
+            "index": 0,
+            "seconds": 55.0
+          },
+          {
+            "index": 0,
+            "seconds": 55.0
+          },
+          {
+            "index": 0,
+            "seconds": 55.0
+          },
+          {
+            "index": 1,
+            "seconds": 55.0
+          },
+          {
+            "index": 0,
+            "seconds": 55.0
+          },
+          {
+            "index": 1,
+            "seconds": 55.0
+          },
+          {
+            "index": 0,
+            "seconds": 55.0
+          },
+          {
+            "index": 1,
+            "seconds": 55.0
+          },
+          {
+            "index": 1,
+            "seconds": 55.667
+          },
+          {
+            "index": 1,
+            "seconds": 56.0
+          },
+          {
+            "index": 1,
+            "seconds": 56.0
+          },
+          {
+            "index": 1,
+            "seconds": 56.0
+          },
+          {
+            "index": 1,
+            "seconds": 56.0
+          },
+          {
+            "index": 1,
+            "seconds": 56.0
+          },
+          {
+            "index": 1,
+            "seconds": 56.0
+          },
+          {
+            "index": 1,
+            "seconds": 56.0
+          },
+          {
+            "index": 6,
+            "seconds": 56.0
+          },
+          {
+            "index": 0,
+            "seconds": 56.0
+          },
+          {
+            "index": 6,
+            "seconds": 56.0
+          },
+          {
+            "index": 6,
+            "seconds": 56.0
+          },
+          {
+            "index": 1,
+            "seconds": 57.0
+          },
+          {
+            "index": 1,
+            "seconds": 57.0
+          },
+          {
+            "index": 1,
+            "seconds": 57.0
+          },
+          {
+            "index": 1,
+            "seconds": 57.0
+          },
+          {
+            "index": 1,
+            "seconds": 57.0
+          },
+          {
+            "index": 2,
+            "seconds": 57.0
+          },
+          {
+            "index": 1,
+            "seconds": 57.0
+          },
+          {
+            "index": 2,
+            "seconds": 57.0
+          },
+          {
+            "index": 6,
+            "seconds": 57.0
+          },
+          {
+            "index": 0,
+            "seconds": 57.0
+          },
+          {
+            "index": 1,
+            "seconds": 57.0
+          },
+          {
+            "index": 6,
+            "seconds": 57.0
+          },
+          {
+            "index": 6,
+            "seconds": 57.0
+          },
+          {
+            "index": 0,
+            "seconds": 57.0
+          },
+          {
+            "index": 6,
+            "seconds": 57.334
+          },
+          {
+            "index": 2,
+            "seconds": 58.0
+          },
+          {
+            "index": 1,
+            "seconds": 58.0
+          },
+          {
+            "index": 2,
+            "seconds": 58.0
+          },
+          {
+            "index": 2,
+            "seconds": 58.0
+          },
+          {
+            "index": 2,
+            "seconds": 58.0
+          },
+          {
+            "index": 2,
+            "seconds": 58.0
+          },
+          {
+            "index": 6,
+            "seconds": 58.0
+          },
+          {
+            "index": 6,
+            "seconds": 58.0
+          },
+          {
+            "index": 0,
+            "seconds": 58.0
+          },
+          {
+            "index": 2,
+            "seconds": 59.0
+          },
+          {
+            "index": 2,
+            "seconds": 59.0
+          },
+          {
+            "index": 2,
+            "seconds": 59.0
+          },
+          {
+            "index": 2,
+            "seconds": 59.0
+          },
+          {
+            "index": 2,
+            "seconds": 59.0
+          },
+          {
+            "index": 2,
+            "seconds": 59.0
+          },
+          {
+            "index": 2,
+            "seconds": 60.0
+          },
+          {
+            "index": 2,
+            "seconds": 60.0
+          },
+          {
+            "index": 2,
+            "seconds": 60.0
+          },
+          {
+            "index": 2,
+            "seconds": 60.0
+          },
+          {
+            "index": 2,
+            "seconds": 60.0
+          },
+          {
+            "index": 1,
+            "seconds": 60.0
+          },
+          {
+            "index": 3,
+            "seconds": 60.0
+          },
+          {
+            "index": 6,
+            "seconds": 60.0
+          },
+          {
+            "index": 6,
+            "seconds": 60.0
+          },
+          {
+            "index": 0,
+            "seconds": 60.0
+          },
+          {
+            "index": 1,
+            "seconds": 60.0
+          },
+          {
+            "index": 6,
+            "seconds": 60.0
+          },
+          {
+            "index": 6,
+            "seconds": 60.0
+          },
+          {
+            "index": 6,
+            "seconds": 60.0
+          },
+          {
+            "index": 0,
+            "seconds": 60.0
+          },
+          {
+            "index": 1,
+            "seconds": 60.0
+          },
+          {
+            "index": 6,
+            "seconds": 60.0
+          },
+          {
+            "index": 6,
+            "seconds": 60.0
+          },
+          {
+            "index": 1,
+            "seconds": 60.0
+          },
+          {
+            "index": 1,
+            "seconds": 60.0
+          },
+          {
+            "index": 1,
+            "seconds": 60.667
+          },
+          {
+            "index": 1,
+            "seconds": 61.0
+          },
+          {
+            "index": 1,
+            "seconds": 61.0
+          },
+          {
+            "index": 2,
+            "seconds": 61.0
+          },
+          {
+            "index": 3,
+            "seconds": 61.0
+          },
+          {
+            "index": 1,
+            "seconds": 61.0
+          },
+          {
+            "index": 2,
+            "seconds": 61.0
+          },
+          {
+            "index": 3,
+            "seconds": 61.0
+          },
+          {
+            "index": 1,
+            "seconds": 61.0
+          },
+          {
+            "index": 2,
+            "seconds": 61.0
+          },
+          {
+            "index": 0,
+            "seconds": 61.0
+          },
+          {
+            "index": 0,
+            "seconds": 61.0
+          },
+          {
+            "index": 0,
+            "seconds": 61.0
+          },
+          {
+            "index": 0,
+            "seconds": 61.0
+          },
+          {
+            "index": 0,
+            "seconds": 61.0
+          },
+          {
+            "index": 0,
+            "seconds": 61.0
+          },
+          {
+            "index": 0,
+            "seconds": 61.0
+          },
+          {
+            "index": 6,
+            "seconds": 61.0
+          },
+          {
+            "index": 0,
+            "seconds": 61.0
+          },
+          {
+            "index": 1,
+            "seconds": 61.0
+          },
+          {
+            "index": 6,
+            "seconds": 61.0
+          },
+          {
+            "index": 6,
+            "seconds": 61.0
+          },
+          {
+            "index": 0,
+            "seconds": 61.0
+          },
+          {
+            "index": 1,
+            "seconds": 61.0
+          },
+          {
+            "index": 6,
+            "seconds": 61.0
+          },
+          {
+            "index": 6,
+            "seconds": 61.0
+          },
+          {
+            "index": 3,
+            "seconds": 62.0
+          },
+          {
+            "index": 3,
+            "seconds": 62.0
+          },
+          {
+            "index": 3,
+            "seconds": 62.0
+          },
+          {
+            "index": 3,
+            "seconds": 62.0
+          },
+          {
+            "index": 3,
+            "seconds": 63.0
+          },
+          {
+            "index": 3,
+            "seconds": 63.0
+          },
+          {
+            "index": 3,
+            "seconds": 63.0
+          },
+          {
+            "index": 3,
+            "seconds": 63.0
+          },
+          {
+            "index": 5,
+            "seconds": 64.0
+          },
+          {
+            "index": 0,
+            "seconds": 64.334
+          },
+          {
+            "index": 6,
+            "seconds": 64.334
+          },
+          {
+            "index": 6,
+            "seconds": 64.667
+          },
+          {
+            "index": 0,
+            "seconds": 64.667
+          },
+          {
+            "index": 6,
+            "seconds": 65.0
+          },
+          {
+            "index": 6,
+            "seconds": 65.0
+          },
+          {
+            "index": 6,
+            "seconds": 65.0
+          },
+          {
+            "index": 0,
+            "seconds": 65.0
+          },
+          {
+            "index": 0,
+            "seconds": 65.334
+          },
+          {
+            "index": 0,
+            "seconds": 65.334
+          },
+          {
+            "index": 0,
+            "seconds": 65.667
+          },
+          {
+            "index": 0,
+            "seconds": 65.667
+          },
+          {
+            "index": 1,
+            "seconds": 66.0
+          },
+          {
+            "index": 1,
+            "seconds": 66.0
+          },
+          {
+            "index": 0,
+            "seconds": 66.0
+          },
+          {
+            "index": 0,
+            "seconds": 66.0
+          },
+          {
+            "index": 0,
+            "seconds": 66.0
+          },
+          {
+            "index": 0,
+            "seconds": 66.334
+          },
+          {
+            "index": 0,
+            "seconds": 66.667
+          },
+          {
+            "index": 0,
+            "seconds": 67.0
+          },
+          {
+            "index": 0,
+            "seconds": 67.0
+          },
+          {
+            "index": 0,
+            "seconds": 67.0
+          },
+          {
+            "index": 1,
+            "seconds": 67.0
+          },
+          {
+            "index": 0,
+            "seconds": 67.0
+          },
+          {
+            "index": 1,
+            "seconds": 67.0
+          },
+          {
+            "index": 1,
+            "seconds": 67.0
+          },
+          {
+            "index": 1,
+            "seconds": 67.0
+          },
+          {
+            "index": 1,
+            "seconds": 67.0
+          },
+          {
+            "index": 6,
+            "seconds": 67.0
+          },
+          {
+            "index": 0,
+            "seconds": 67.0
+          },
+          {
+            "index": 6,
+            "seconds": 67.0
+          },
+          {
+            "index": 6,
+            "seconds": 67.334
+          },
+          {
+            "index": 1,
+            "seconds": 68.0
+          },
+          {
+            "index": 1,
+            "seconds": 68.0
+          },
+          {
+            "index": 1,
+            "seconds": 68.0
+          },
+          {
+            "index": 1,
+            "seconds": 68.0
+          },
+          {
+            "index": 1,
+            "seconds": 68.0
+          },
+          {
+            "index": 1,
+            "seconds": 68.0
+          },
+          {
+            "index": 1,
+            "seconds": 68.0
+          },
+          {
+            "index": 1,
+            "seconds": 68.0
+          },
+          {
+            "index": 6,
+            "seconds": 68.0
+          },
+          {
+            "index": 0,
+            "seconds": 68.0
+          },
+          {
+            "index": 6,
+            "seconds": 68.0
+          },
+          {
+            "index": 6,
+            "seconds": 68.0
+          },
+          {
+            "index": 1,
+            "seconds": 69.0
+          },
+          {
+            "index": 1,
+            "seconds": 69.0
+          },
+          {
+            "index": 2,
+            "seconds": 69.0
+          },
+          {
+            "index": 1,
+            "seconds": 69.0
+          },
+          {
+            "index": 2,
+            "seconds": 69.0
+          },
+          {
+            "index": 1,
+            "seconds": 69.0
+          },
+          {
+            "index": 2,
+            "seconds": 69.0
+          },
+          {
+            "index": 0,
+            "seconds": 69.0
+          },
+          {
+            "index": 1,
+            "seconds": 69.0
+          },
+          {
+            "index": 6,
+            "seconds": 69.0
+          },
+          {
+            "index": 2,
+            "seconds": 69.0
+          },
+          {
+            "index": 2,
+            "seconds": 70.0
+          },
+          {
+            "index": 2,
+            "seconds": 70.0
+          },
+          {
+            "index": 2,
+            "seconds": 70.0
+          },
+          {
+            "index": 2,
+            "seconds": 70.0
+          },
+          {
+            "index": 2,
+            "seconds": 70.0
+          },
+          {
+            "index": 2,
+            "seconds": 70.0
+          },
+          {
+            "index": 2,
+            "seconds": 71.0
+          },
+          {
+            "index": 2,
+            "seconds": 71.0
+          },
+          {
+            "index": 2,
+            "seconds": 71.0
+          },
+          {
+            "index": 2,
+            "seconds": 71.0
+          },
+          {
+            "index": 2,
+            "seconds": 71.0
+          },
+          {
+            "index": 2,
+            "seconds": 71.0
+          },
+          {
+            "index": 2,
+            "seconds": 71.0
+          },
+          {
+            "index": 6,
+            "seconds": 71.0
+          },
+          {
+            "index": 2,
+            "seconds": 71.0
+          },
+          {
+            "index": 6,
+            "seconds": 71.0
+          },
+          {
+            "index": 1,
+            "seconds": 71.0
+          },
+          {
+            "index": 0,
+            "seconds": 71.0
+          },
+          {
+            "index": 6,
+            "seconds": 71.0
+          },
+          {
+            "index": 6,
+            "seconds": 71.0
+          },
+          {
+            "index": 1,
+            "seconds": 71.0
+          },
+          {
+            "index": 0,
+            "seconds": 71.0
+          },
+          {
+            "index": 6,
+            "seconds": 71.0
+          },
+          {
+            "index": 6,
+            "seconds": 71.0
+          },
+          {
+            "index": 6,
+            "seconds": 71.0
+          },
+          {
+            "index": 1,
+            "seconds": 71.0
+          },
+          {
+            "index": 0,
+            "seconds": 71.0
+          },
+          {
+            "index": 6,
+            "seconds": 71.0
+          },
+          {
+            "index": 6,
+            "seconds": 71.0
+          },
+          {
+            "index": 3,
+            "seconds": 72.0
+          },
+          {
+            "index": 2,
+            "seconds": 72.0
+          },
+          {
+            "index": 3,
+            "seconds": 72.0
+          },
+          {
+            "index": 2,
+            "seconds": 72.0
+          },
+          {
+            "index": 3,
+            "seconds": 72.0
+          },
+          {
+            "index": 2,
+            "seconds": 72.0
+          },
+          {
+            "index": 1,
+            "seconds": 72.0
+          },
+          {
+            "index": 1,
+            "seconds": 72.0
+          },
+          {
+            "index": 1,
+            "seconds": 72.0
+          },
+          {
+            "index": 1,
+            "seconds": 72.0
+          },
+          {
+            "index": 1,
+            "seconds": 72.0
+          },
+          {
+            "index": 1,
+            "seconds": 72.0
+          },
+          {
+            "index": 1,
+            "seconds": 72.0
+          },
+          {
+            "index": 0,
+            "seconds": 72.0
+          },
+          {
+            "index": 0,
+            "seconds": 72.0
+          },
+          {
+            "index": 0,
+            "seconds": 72.0
+          },
+          {
+            "index": 0,
+            "seconds": 72.0
+          },
+          {
+            "index": 0,
+            "seconds": 72.0
+          },
+          {
+            "index": 0,
+            "seconds": 72.0
+          },
+          {
+            "index": 0,
+            "seconds": 72.0
+          },
+          {
+            "index": 6,
+            "seconds": 72.0
+          },
+          {
+            "index": 0,
+            "seconds": 72.0
+          },
+          {
+            "index": 6,
+            "seconds": 72.334
+          },
+          {
+            "index": 3,
+            "seconds": 73.0
+          },
+          {
+            "index": 3,
+            "seconds": 73.0
+          },
+          {
+            "index": 3,
+            "seconds": 73.0
+          },
+          {
+            "index": 3,
+            "seconds": 73.0
+          },
+          {
+            "index": 3,
+            "seconds": 73.0
+          },
+          {
+            "index": 1,
+            "seconds": 73.0
+          },
+          {
+            "index": 3,
+            "seconds": 74.0
+          },
+          {
+            "index": 3,
+            "seconds": 74.0
+          },
+          {
+            "index": 3,
+            "seconds": 74.0
+          },
+          {
+            "index": 3,
+            "seconds": 74.0
+          },
+          {
+            "index": 3,
+            "seconds": 74.0
+          },
+          {
+            "index": 3,
+            "seconds": 75.0
+          },
+          {
+            "index": 3,
+            "seconds": 75.0
+          },
+          {
+            "index": 3,
+            "seconds": 75.0
+          },
+          {
+            "index": 3,
+            "seconds": 75.0
+          },
+          {
+            "index": 4,
+            "seconds": 75.0
+          },
+          {
+            "index": 2,
+            "seconds": 75.0
+          },
+          {
+            "index": 6,
+            "seconds": 75.0
+          },
+          {
+            "index": 1,
+            "seconds": 75.0
+          },
+          {
+            "index": 0,
+            "seconds": 75.0
+          },
+          {
+            "index": 6,
+            "seconds": 75.0
+          },
+          {
+            "index": 6,
+            "seconds": 75.0
+          },
+          {
+            "index": 2,
+            "seconds": 75.0
+          },
+          {
+            "index": 6,
+            "seconds": 75.0
+          },
+          {
+            "index": 0,
+            "seconds": 75.0
+          },
+          {
+            "index": 1,
+            "seconds": 75.0
+          },
+          {
+            "index": 3,
+            "seconds": 76.0
+          },
+          {
+            "index": 4,
+            "seconds": 76.0
+          },
+          {
+            "index": 3,
+            "seconds": 76.0
+          },
+          {
+            "index": 4,
+            "seconds": 76.0
+          },
+          {
+            "index": 6,
+            "seconds": 76.0
+          },
+          {
+            "index": 2,
+            "seconds": 76.0
+          },
+          {
+            "index": 2,
+            "seconds": 76.0
+          },
+          {
+            "index": 2,
+            "seconds": 76.0
+          },
+          {
+            "index": 2,
+            "seconds": 76.0
+          },
+          {
+            "index": 2,
+            "seconds": 76.0
+          },
+          {
+            "index": 6,
+            "seconds": 76.0
+          },
+          {
+            "index": 2,
+            "seconds": 77.0
+          },
+          {
+            "index": 2,
+            "seconds": 77.0
+          },
+          {
+            "index": 3,
+            "seconds": 77.0
+          },
+          {
+            "index": 2,
+            "seconds": 77.0
+          },
+          {
+            "index": 0,
+            "seconds": 77.0
+          },
+          {
+            "index": 1,
+            "seconds": 77.0
+          },
+          {
+            "index": 6,
+            "seconds": 77.0
+          },
+          {
+            "index": 4,
+            "seconds": 77.0
+          },
+          {
+            "index": 4,
+            "seconds": 77.0
+          },
+          {
+            "index": 4,
+            "seconds": 78.0
+          },
+          {
+            "index": 4,
+            "seconds": 78.0
+          },
+          {
+            "index": 4,
+            "seconds": 78.0
+          },
+          {
+            "index": 4,
+            "seconds": 78.0
+          },
+          {
+            "index": 4,
+            "seconds": 79.0
+          },
+          {
+            "index": 4,
+            "seconds": 79.0
+          },
+          {
+            "index": 4,
+            "seconds": 79.0
+          },
+          {
+            "index": 5,
+            "seconds": 80.0
+          },
+          {
+            "index": 0,
+            "seconds": 80.334
+          },
+          {
+            "index": 6,
+            "seconds": 80.334
+          },
+          {
+            "index": 6,
+            "seconds": 80.667
+          },
+          {
+            "index": 0,
+            "seconds": 80.667
+          },
+          {
+            "index": 6,
+            "seconds": 80.667
+          },
+          {
+            "index": 6,
+            "seconds": 81.0
+          },
+          {
+            "index": 1,
+            "seconds": 81.334
+          },
+          {
+            "index": 6,
+            "seconds": 81.334
+          },
+          {
+            "index": 0,
+            "seconds": 81.667
+          },
+          {
+            "index": 0,
+            "seconds": 81.667
+          },
+          {
+            "index": 0,
+            "seconds": 81.667
+          },
+          {
+            "index": 0,
+            "seconds": 82.0
+          },
+          {
+            "index": 0,
+            "seconds": 82.0
+          },
+          {
+            "index": 1,
+            "seconds": 82.0
+          },
+          {
+            "index": 0,
+            "seconds": 82.0
+          },
+          {
+            "index": 0,
+            "seconds": 82.0
+          },
+          {
+            "index": 0,
+            "seconds": 82.0
+          },
+          {
+            "index": 0,
+            "seconds": 82.334
+          },
+          {
+            "index": 0,
+            "seconds": 82.334
+          },
+          {
+            "index": 0,
+            "seconds": 82.334
+          },
+          {
+            "index": 0,
+            "seconds": 82.334
+          },
+          {
+            "index": 0,
+            "seconds": 82.334
+          },
+          {
+            "index": 6,
+            "seconds": 82.334
+          },
+          {
+            "index": 6,
+            "seconds": 82.334
+          },
+          {
+            "index": 6,
+            "seconds": 82.667
+          },
+          {
+            "index": 1,
+            "seconds": 83.0
+          },
+          {
+            "index": 0,
+            "seconds": 83.0
+          },
+          {
+            "index": 1,
+            "seconds": 83.0
+          },
+          {
+            "index": 1,
+            "seconds": 83.0
+          },
+          {
+            "index": 1,
+            "seconds": 83.0
+          },
+          {
+            "index": 1,
+            "seconds": 83.0
+          },
+          {
+            "index": 1,
+            "seconds": 83.0
+          },
+          {
+            "index": 1,
+            "seconds": 83.0
+          },
+          {
+            "index": 1,
+            "seconds": 83.334
+          },
+          {
+            "index": 1,
+            "seconds": 83.334
+          },
+          {
+            "index": 1,
+            "seconds": 83.334
+          },
+          {
+            "index": 1,
+            "seconds": 83.334
+          },
+          {
+            "index": 1,
+            "seconds": 83.334
+          },
+          {
+            "index": 1,
+            "seconds": 83.334
+          },
+          {
+            "index": 0,
+            "seconds": 83.334
+          },
+          {
+            "index": 6,
+            "seconds": 83.334
+          },
+          {
+            "index": 0,
+            "seconds": 83.334
+          },
+          {
+            "index": 6,
+            "seconds": 83.334
+          },
+          {
+            "index": 6,
+            "seconds": 83.334
+          },
+          {
+            "index": 0,
+            "seconds": 83.334
+          },
+          {
+            "index": 1,
+            "seconds": 84.0
+          },
+          {
+            "index": 1,
+            "seconds": 84.0
+          },
+          {
+            "index": 2,
+            "seconds": 84.334
+          },
+          {
+            "index": 1,
+            "seconds": 84.334
+          },
+          {
+            "index": 2,
+            "seconds": 84.334
+          },
+          {
+            "index": 1,
+            "seconds": 84.334
+          },
+          {
+            "index": 2,
+            "seconds": 84.334
+          },
+          {
+            "index": 1,
+            "seconds": 84.334
+          },
+          {
+            "index": 6,
+            "seconds": 84.334
+          },
+          {
+            "index": 2,
+            "seconds": 84.334
+          },
+          {
+            "index": 2,
+            "seconds": 84.334
+          },
+          {
+            "index": 2,
+            "seconds": 84.334
+          },
+          {
+            "index": 6,
+            "seconds": 84.334
+          },
+          {
+            "index": 6,
+            "seconds": 84.334
+          },
+          {
+            "index": 0,
+            "seconds": 84.334
+          },
+          {
+            "index": 2,
+            "seconds": 85.334
+          },
+          {
+            "index": 2,
+            "seconds": 85.334
+          },
+          {
+            "index": 2,
+            "seconds": 85.334
+          },
+          {
+            "index": 2,
+            "seconds": 85.334
+          },
+          {
+            "index": 2,
+            "seconds": 85.334
+          },
+          {
+            "index": 2,
+            "seconds": 85.334
+          },
+          {
+            "index": 2,
+            "seconds": 85.334
+          },
+          {
+            "index": 1,
+            "seconds": 85.334
+          },
+          {
+            "index": 6,
+            "seconds": 85.334
+          },
+          {
+            "index": 6,
+            "seconds": 85.334
+          },
+          {
+            "index": 0,
+            "seconds": 85.334
+          },
+          {
+            "index": 1,
+            "seconds": 85.334
+          },
+          {
+            "index": 2,
+            "seconds": 86.334
+          },
+          {
+            "index": 2,
+            "seconds": 86.334
+          },
+          {
+            "index": 2,
+            "seconds": 86.334
+          },
+          {
+            "index": 2,
+            "seconds": 86.334
+          },
+          {
+            "index": 2,
+            "seconds": 86.334
+          },
+          {
+            "index": 3,
+            "seconds": 86.334
+          },
+          {
+            "index": 2,
+            "seconds": 86.334
+          },
+          {
+            "index": 3,
+            "seconds": 86.334
+          },
+          {
+            "index": 6,
+            "seconds": 86.334
+          },
+          {
+            "index": 6,
+            "seconds": 86.334
+          },
+          {
+            "index": 6,
+            "seconds": 86.334
+          },
+          {
+            "index": 0,
+            "seconds": 86.334
+          },
+          {
+            "index": 1,
+            "seconds": 86.334
+          },
+          {
+            "index": 6,
+            "seconds": 86.334
+          },
+          {
+            "index": 6,
+            "seconds": 86.334
+          },
+          {
+            "index": 1,
+            "seconds": 86.334
+          },
+          {
+            "index": 1,
+            "seconds": 86.334
+          },
+          {
+            "index": 1,
+            "seconds": 86.334
+          },
+          {
+            "index": 1,
+            "seconds": 86.334
+          },
+          {
+            "index": 1,
+            "seconds": 87.0
+          },
+          {
+            "index": 1,
+            "seconds": 87.334
+          },
+          {
+            "index": 2,
+            "seconds": 87.334
+          },
+          {
+            "index": 3,
+            "seconds": 87.334
+          },
+          {
+            "index": 1,
+            "seconds": 87.334
+          },
+          {
+            "index": 2,
+            "seconds": 87.334
+          },
+          {
+            "index": 0,
+            "seconds": 87.334
+          },
+          {
+            "index": 0,
+            "seconds": 87.334
+          },
+          {
+            "index": 0,
+            "seconds": 87.334
+          },
+          {
+            "index": 0,
+            "seconds": 87.334
+          },
+          {
+            "index": 0,
+            "seconds": 87.334
+          },
+          {
+            "index": 0,
+            "seconds": 87.334
+          },
+          {
+            "index": 0,
+            "seconds": 87.334
+          },
+          {
+            "index": 3,
+            "seconds": 87.334
+          },
+          {
+            "index": 3,
+            "seconds": 87.334
+          },
+          {
+            "index": 3,
+            "seconds": 87.334
+          },
+          {
+            "index": 3,
+            "seconds": 87.334
+          },
+          {
+            "index": 6,
+            "seconds": 87.334
+          },
+          {
+            "index": 0,
+            "seconds": 87.334
+          },
+          {
+            "index": 6,
+            "seconds": 87.334
+          },
+          {
+            "index": 3,
+            "seconds": 88.334
+          },
+          {
+            "index": 3,
+            "seconds": 88.334
+          },
+          {
+            "index": 3,
+            "seconds": 88.334
+          },
+          {
+            "index": 3,
+            "seconds": 88.334
+          },
+          {
+            "index": 3,
+            "seconds": 88.334
+          },
+          {
+            "index": 3,
+            "seconds": 89.334
+          },
+          {
+            "index": 3,
+            "seconds": 89.334
+          },
+          {
+            "index": 3,
+            "seconds": 89.334
+          },
+          {
+            "index": 3,
+            "seconds": 89.334
+          },
+          {
+            "index": 3,
+            "seconds": 89.334
+          },
+          {
+            "index": 1,
+            "seconds": 89.334
+          },
+          {
+            "index": 4,
+            "seconds": 89.334
+          },
+          {
+            "index": 3,
+            "seconds": 89.334
+          },
+          {
+            "index": 6,
+            "seconds": 89.334
+          },
+          {
+            "index": 0,
+            "seconds": 89.334
+          },
+          {
+            "index": 6,
+            "seconds": 89.334
+          },
+          {
+            "index": 6,
+            "seconds": 89.334
+          },
+          {
+            "index": 6,
+            "seconds": 89.334
+          },
+          {
+            "index": 0,
+            "seconds": 89.334
+          },
+          {
+            "index": 1,
+            "seconds": 90.0
+          },
+          {
+            "index": 2,
+            "seconds": 90.334
+          },
+          {
+            "index": 4,
+            "seconds": 90.334
+          },
+          {
+            "index": 3,
+            "seconds": 90.334
+          },
+          {
+            "index": 2,
+            "seconds": 90.334
+          },
+          {
+            "index": 1,
+            "seconds": 90.334
+          },
+          {
+            "index": 4,
+            "seconds": 90.334
+          },
+          {
+            "index": 6,
+            "seconds": 90.334
+          },
+          {
+            "index": 3,
+            "seconds": 90.334
+          },
+          {
+            "index": 2,
+            "seconds": 90.334
+          },
+          {
+            "index": 2,
+            "seconds": 90.334
+          },
+          {
+            "index": 2,
+            "seconds": 90.334
+          },
+          {
+            "index": 2,
+            "seconds": 90.334
+          },
+          {
+            "index": 2,
+            "seconds": 90.334
+          },
+          {
+            "index": 2,
+            "seconds": 90.334
+          },
+          {
+            "index": 2,
+            "seconds": 90.334
+          },
+          {
+            "index": 6,
+            "seconds": 90.334
+          },
+          {
+            "index": 0,
+            "seconds": 90.334
+          },
+          {
+            "index": 1,
+            "seconds": 90.334
+          },
+          {
+            "index": 6,
+            "seconds": 90.334
+          },
+          {
+            "index": 6,
+            "seconds": 90.334
+          },
+          {
+            "index": 6,
+            "seconds": 90.334
+          },
+          {
+            "index": 1,
+            "seconds": 90.334
+          },
+          {
+            "index": 0,
+            "seconds": 90.334
+          },
+          {
+            "index": 6,
+            "seconds": 90.334
+          },
+          {
+            "index": 2,
+            "seconds": 91.334
+          },
+          {
+            "index": 4,
+            "seconds": 91.334
+          },
+          {
+            "index": 4,
+            "seconds": 91.334
+          },
+          {
+            "index": 4,
+            "seconds": 91.334
+          },
+          {
+            "index": 4,
+            "seconds": 91.334
+          },
+          {
+            "index": 4,
+            "seconds": 92.334
+          },
+          {
+            "index": 4,
+            "seconds": 92.334
+          },
+          {
+            "index": 4,
+            "seconds": 92.334
+          },
+          {
+            "index": 4,
+            "seconds": 92.334
+          },
+          {
+            "index": 4,
+            "seconds": 93.334
+          },
+          {
+            "index": 4,
+            "seconds": 93.334
+          },
+          {
+            "index": 4,
+            "seconds": 93.334
+          },
+          {
+            "index": 4,
+            "seconds": 93.334
+          },
+          {
+            "index": 4,
+            "seconds": 93.334
+          },
+          {
+            "index": 3,
+            "seconds": 93.334
+          },
+          {
+            "index": 2,
+            "seconds": 93.334
+          },
+          {
+            "index": 3,
+            "seconds": 93.334
+          },
+          {
+            "index": 4,
+            "seconds": 94.334
+          },
+          {
+            "index": 4,
+            "seconds": 94.334
+          },
+          {
+            "index": 6,
+            "seconds": 94.334
+          },
+          {
+            "index": 4,
+            "seconds": 94.334
+          },
+          {
+            "index": 2,
+            "seconds": 94.334
+          },
+          {
+            "index": 0,
+            "seconds": 94.334
+          },
+          {
+            "index": 1,
+            "seconds": 94.334
+          },
+          {
+            "index": 6,
+            "seconds": 94.334
+          },
+          {
+            "index": 3,
+            "seconds": 94.334
+          },
+          {
+            "index": 6,
+            "seconds": 94.334
+          },
+          {
+            "index": 6,
+            "seconds": 94.334
+          },
+          {
+            "index": 2,
+            "seconds": 94.334
+          },
+          {
+            "index": 0,
+            "seconds": 94.334
+          },
+          {
+            "index": 1,
+            "seconds": 94.334
+          },
+          {
+            "index": 6,
+            "seconds": 94.334
+          },
+          {
+            "index": 3,
+            "seconds": 94.334
+          },
+          {
+            "index": 3,
+            "seconds": 94.334
+          },
+          {
+            "index": 3,
+            "seconds": 94.334
+          },
+          {
+            "index": 3,
+            "seconds": 94.334
+          },
+          {
+            "index": 3,
+            "seconds": 94.334
+          },
+          {
+            "index": 3,
+            "seconds": 95.334
+          },
+          {
+            "index": 3,
+            "seconds": 95.334
+          },
+          {
+            "index": 4,
+            "seconds": 95.334
+          },
+          {
+            "index": 3,
+            "seconds": 95.334
+          },
+          {
+            "index": 6,
+            "seconds": 95.334
+          },
+          {
+            "index": 4,
+            "seconds": 95.334
+          },
+          {
+            "index": 2,
+            "seconds": 95.334
+          },
+          {
+            "index": 0,
+            "seconds": 95.334
+          },
+          {
+            "index": 1,
+            "seconds": 95.334
+          },
+          {
+            "index": 6,
+            "seconds": 95.334
+          },
+          {
+            "index": 6,
+            "seconds": 95.334
+          },
+          {
+            "index": 3,
+            "seconds": 95.334
+          },
+          {
+            "index": 4,
+            "seconds": 95.334
+          },
+          {
+            "index": 6,
+            "seconds": 95.334
+          },
+          {
+            "index": 2,
+            "seconds": 95.334
+          },
+          {
+            "index": 0,
+            "seconds": 95.334
+          },
+          {
+            "index": 1,
+            "seconds": 95.334
+          },
+          {
+            "index": 6,
+            "seconds": 95.334
+          },
+          {
+            "index": 6,
+            "seconds": 95.334
+          },
+          {
+            "index": 2,
+            "seconds": 95.334
+          },
+          {
+            "index": 0,
+            "seconds": 95.334
+          },
+          {
+            "index": 1,
+            "seconds": 95.334
+          },
+          {
+            "index": 6,
+            "seconds": 95.334
+          },
+          {
+            "index": 3,
+            "seconds": 96.334
+          },
+          {
+            "index": 4,
+            "seconds": 96.334
+          },
+          {
+            "index": 6,
+            "seconds": 96.334
+          },
+          {
+            "index": 3,
+            "seconds": 96.334
+          },
+          {
+            "index": 4,
+            "seconds": 96.334
+          },
+          {
+            "index": 4,
+            "seconds": 97.334
+          },
+          {
+            "index": 4,
+            "seconds": 97.334
+          },
+          {
+            "index": 4,
+            "seconds": 97.334
+          },
+          {
+            "index": 4,
+            "seconds": 98.334
+          },
+          {
+            "index": 4,
+            "seconds": 98.334
+          },
+          {
+            "index": 4,
+            "seconds": 98.334
+          },
+          {
+            "index": 6,
+            "seconds": 98.334
+          },
+          {
+            "index": 2,
+            "seconds": 98.334
+          },
+          {
+            "index": 0,
+            "seconds": 98.334
+          },
+          {
+            "index": 1,
+            "seconds": 98.334
+          },
+          {
+            "index": 6,
+            "seconds": 98.334
+          },
+          {
+            "index": 3,
+            "seconds": 98.334
+          },
+          {
+            "index": 5,
+            "seconds": 99.334
+          },
+          {
+            "index": 0,
+            "seconds": 99.668
+          },
+          {
+            "index": 6,
+            "seconds": 99.668
+          },
+          {
+            "index": 6,
+            "seconds": 99.668
+          },
+          {
+            "index": 0,
+            "seconds": 100.001
+          },
+          {
+            "index": 6,
+            "seconds": 100.001
+          },
+          {
+            "index": 6,
+            "seconds": 100.001
+          },
+          {
+            "index": 1,
+            "seconds": 100.334
+          },
+          {
+            "index": 6,
+            "seconds": 100.668
+          },
+          {
+            "index": 0,
+            "seconds": 100.668
+          },
+          {
+            "index": 0,
+            "seconds": 100.668
+          },
+          {
+            "index": 0,
+            "seconds": 101.001
+          },
+          {
+            "index": 0,
+            "seconds": 101.001
+          },
+          {
+            "index": 0,
+            "seconds": 101.001
+          },
+          {
+            "index": 1,
+            "seconds": 101.334
+          },
+          {
+            "index": 0,
+            "seconds": 101.334
+          },
+          {
+            "index": 0,
+            "seconds": 101.334
+          },
+          {
+            "index": 0,
+            "seconds": 101.334
+          },
+          {
+            "index": 0,
+            "seconds": 101.334
+          },
+          {
+            "index": 0,
+            "seconds": 101.334
+          },
+          {
+            "index": 0,
+            "seconds": 101.334
+          },
+          {
+            "index": 0,
+            "seconds": 101.334
+          },
+          {
+            "index": 0,
+            "seconds": 101.334
+          },
+          {
+            "index": 6,
+            "seconds": 101.334
+          },
+          {
+            "index": 6,
+            "seconds": 101.334
+          },
+          {
+            "index": 0,
+            "seconds": 101.668
+          },
+          {
+            "index": 6,
+            "seconds": 102.001
+          },
+          {
+            "index": 6,
+            "seconds": 102.001
+          },
+          {
+            "index": 1,
+            "seconds": 102.334
+          },
+          {
+            "index": 2,
+            "seconds": 102.334
+          },
+          {
+            "index": 1,
+            "seconds": 102.334
+          },
+          {
+            "index": 1,
+            "seconds": 102.334
+          },
+          {
+            "index": 1,
+            "seconds": 102.334
+          },
+          {
+            "index": 1,
+            "seconds": 102.334
+          },
+          {
+            "index": 0,
+            "seconds": 102.668
+          },
+          {
+            "index": 1,
+            "seconds": 103.334
+          },
+          {
+            "index": 1,
+            "seconds": 103.334
+          },
+          {
+            "index": 1,
+            "seconds": 103.334
+          },
+          {
+            "index": 1,
+            "seconds": 103.334
+          },
+          {
+            "index": 1,
+            "seconds": 103.334
+          },
+          {
+            "index": 1,
+            "seconds": 103.334
+          },
+          {
+            "index": 1,
+            "seconds": 103.334
+          },
+          {
+            "index": 1,
+            "seconds": 103.334
+          },
+          {
+            "index": 1,
+            "seconds": 103.334
+          },
+          {
+            "index": 1,
+            "seconds": 103.334
+          },
+          {
+            "index": 1,
+            "seconds": 103.334
+          },
+          {
+            "index": 0,
+            "seconds": 103.334
+          },
+          {
+            "index": 6,
+            "seconds": 103.334
+          },
+          {
+            "index": 6,
+            "seconds": 103.334
+          },
+          {
+            "index": 0,
+            "seconds": 103.334
+          },
+          {
+            "index": 6,
+            "seconds": 103.334
+          },
+          {
+            "index": 6,
+            "seconds": 103.334
+          },
+          {
+            "index": 6,
+            "seconds": 103.668
+          },
+          {
+            "index": 2,
+            "seconds": 104.334
+          },
+          {
+            "index": 1,
+            "seconds": 104.334
+          },
+          {
+            "index": 2,
+            "seconds": 104.334
+          },
+          {
+            "index": 1,
+            "seconds": 104.334
+          },
+          {
+            "index": 2,
+            "seconds": 104.334
+          },
+          {
+            "index": 2,
+            "seconds": 104.334
+          },
+          {
+            "index": 2,
+            "seconds": 104.334
+          },
+          {
+            "index": 2,
+            "seconds": 104.334
+          },
+          {
+            "index": 2,
+            "seconds": 104.334
+          },
+          {
+            "index": 0,
+            "seconds": 104.334
+          },
+          {
+            "index": 1,
+            "seconds": 104.334
+          },
+          {
+            "index": 6,
+            "seconds": 104.334
+          },
+          {
+            "index": 6,
+            "seconds": 104.334
+          },
+          {
+            "index": 0,
+            "seconds": 104.334
+          },
+          {
+            "index": 6,
+            "seconds": 104.334
+          },
+          {
+            "index": 6,
+            "seconds": 104.334
+          },
+          {
+            "index": 6,
+            "seconds": 104.334
+          },
+          {
+            "index": 0,
+            "seconds": 104.334
+          },
+          {
+            "index": 2,
+            "seconds": 105.334
+          },
+          {
+            "index": 2,
+            "seconds": 105.334
+          },
+          {
+            "index": 2,
+            "seconds": 105.334
+          },
+          {
+            "index": 2,
+            "seconds": 105.334
+          },
+          {
+            "index": 2,
+            "seconds": 105.334
+          },
+          {
+            "index": 2,
+            "seconds": 105.334
+          },
+          {
+            "index": 2,
+            "seconds": 105.334
+          },
+          {
+            "index": 2,
+            "seconds": 105.668
+          },
+          {
+            "index": 2,
+            "seconds": 106.334
+          },
+          {
+            "index": 2,
+            "seconds": 106.334
+          },
+          {
+            "index": 3,
+            "seconds": 106.334
+          },
+          {
+            "index": 2,
+            "seconds": 106.334
+          },
+          {
+            "index": 1,
+            "seconds": 106.334
+          },
+          {
+            "index": 3,
+            "seconds": 106.334
+          },
+          {
+            "index": 2,
+            "seconds": 106.334
+          },
+          {
+            "index": 1,
+            "seconds": 106.334
+          },
+          {
+            "index": 3,
+            "seconds": 106.334
+          },
+          {
+            "index": 6,
+            "seconds": 106.334
+          },
+          {
+            "index": 6,
+            "seconds": 106.334
+          },
+          {
+            "index": 2,
+            "seconds": 106.334
+          },
+          {
+            "index": 1,
+            "seconds": 106.334
+          },
+          {
+            "index": 1,
+            "seconds": 106.334
+          },
+          {
+            "index": 1,
+            "seconds": 106.334
+          },
+          {
+            "index": 1,
+            "seconds": 106.334
+          },
+          {
+            "index": 1,
+            "seconds": 106.334
+          },
+          {
+            "index": 1,
+            "seconds": 106.334
+          },
+          {
+            "index": 0,
+            "seconds": 106.334
+          },
+          {
+            "index": 0,
+            "seconds": 106.334
+          },
+          {
+            "index": 0,
+            "seconds": 106.668
+          },
+          {
+            "index": 0,
+            "seconds": 107.001
+          },
+          {
+            "index": 0,
+            "seconds": 107.001
+          },
+          {
+            "index": 0,
+            "seconds": 107.334
+          },
+          {
+            "index": 1,
+            "seconds": 107.334
+          },
+          {
+            "index": 0,
+            "seconds": 107.334
+          },
+          {
+            "index": 3,
+            "seconds": 107.334
+          },
+          {
+            "index": 3,
+            "seconds": 107.334
+          },
+          {
+            "index": 3,
+            "seconds": 107.334
+          },
+          {
+            "index": 3,
+            "seconds": 107.334
+          },
+          {
+            "index": 3,
+            "seconds": 107.334
+          },
+          {
+            "index": 3,
+            "seconds": 107.334
+          },
+          {
+            "index": 3,
+            "seconds": 108.334
+          },
+          {
+            "index": 3,
+            "seconds": 108.334
+          },
+          {
+            "index": 3,
+            "seconds": 108.334
+          },
+          {
+            "index": 3,
+            "seconds": 108.334
+          },
+          {
+            "index": 3,
+            "seconds": 108.334
+          },
+          {
+            "index": 3,
+            "seconds": 108.334
+          },
+          {
+            "index": 6,
+            "seconds": 108.334
+          },
+          {
+            "index": 0,
+            "seconds": 108.334
+          },
+          {
+            "index": 6,
+            "seconds": 108.334
+          },
+          {
+            "index": 6,
+            "seconds": 108.334
+          },
+          {
+            "index": 0,
+            "seconds": 108.334
+          },
+          {
+            "index": 6,
+            "seconds": 108.334
+          },
+          {
+            "index": 6,
+            "seconds": 108.334
+          },
+          {
+            "index": 3,
+            "seconds": 109.334
+          },
+          {
+            "index": 3,
+            "seconds": 109.334
+          },
+          {
+            "index": 1,
+            "seconds": 109.334
+          },
+          {
+            "index": 4,
+            "seconds": 109.334
+          },
+          {
+            "index": 3,
+            "seconds": 109.334
+          },
+          {
+            "index": 2,
+            "seconds": 109.334
+          },
+          {
+            "index": 1,
+            "seconds": 109.334
+          },
+          {
+            "index": 4,
+            "seconds": 109.334
+          },
+          {
+            "index": 3,
+            "seconds": 109.334
+          },
+          {
+            "index": 2,
+            "seconds": 109.334
+          },
+          {
+            "index": 6,
+            "seconds": 109.334
+          },
+          {
+            "index": 0,
+            "seconds": 109.334
+          },
+          {
+            "index": 1,
+            "seconds": 109.334
+          },
+          {
+            "index": 6,
+            "seconds": 109.334
+          },
+          {
+            "index": 2,
+            "seconds": 109.334
+          },
+          {
+            "index": 2,
+            "seconds": 110.334
+          },
+          {
+            "index": 2,
+            "seconds": 110.334
+          },
+          {
+            "index": 2,
+            "seconds": 110.334
+          },
+          {
+            "index": 2,
+            "seconds": 110.334
+          },
+          {
+            "index": 2,
+            "seconds": 110.334
+          },
+          {
+            "index": 2,
+            "seconds": 110.334
+          },
+          {
+            "index": 4,
+            "seconds": 110.334
+          },
+          {
+            "index": 3,
+            "seconds": 110.334
+          },
+          {
+            "index": 6,
+            "seconds": 110.334
+          },
+          {
+            "index": 2,
+            "seconds": 110.334
+          },
+          {
+            "index": 0,
+            "seconds": 110.334
+          },
+          {
+            "index": 1,
+            "seconds": 110.334
+          },
+          {
+            "index": 6,
+            "seconds": 110.334
+          },
+          {
+            "index": 4,
+            "seconds": 110.334
+          },
+          {
+            "index": 4,
+            "seconds": 110.334
+          },
+          {
+            "index": 4,
+            "seconds": 111.334
+          },
+          {
+            "index": 4,
+            "seconds": 111.334
+          },
+          {
+            "index": 4,
+            "seconds": 111.334
+          },
+          {
+            "index": 4,
+            "seconds": 111.334
+          },
+          {
+            "index": 4,
+            "seconds": 111.334
+          },
+          {
+            "index": 4,
+            "seconds": 112.334
+          },
+          {
+            "index": 4,
+            "seconds": 112.334
+          },
+          {
+            "index": 4,
+            "seconds": 112.334
+          },
+          {
+            "index": 4,
+            "seconds": 112.334
+          },
+          {
+            "index": 4,
+            "seconds": 112.334
+          },
+          {
+            "index": 4,
+            "seconds": 112.334
+          },
+          {
+            "index": 3,
+            "seconds": 112.334
+          },
+          {
+            "index": 6,
+            "seconds": 112.334
+          },
+          {
+            "index": 6,
+            "seconds": 112.334
+          },
+          {
+            "index": 2,
+            "seconds": 112.334
+          },
+          {
+            "index": 1,
+            "seconds": 112.334
+          },
+          {
+            "index": 0,
+            "seconds": 112.334
+          },
+          {
+            "index": 6,
+            "seconds": 112.334
+          },
+          {
+            "index": 4,
+            "seconds": 113.334
+          },
+          {
+            "index": 4,
+            "seconds": 113.334
+          },
+          {
+            "index": 3,
+            "seconds": 113.334
+          },
+          {
+            "index": 6,
+            "seconds": 113.334
+          },
+          {
+            "index": 4,
+            "seconds": 113.334
+          },
+          {
+            "index": 2,
+            "seconds": 113.334
+          },
+          {
+            "index": 1,
+            "seconds": 113.334
+          },
+          {
+            "index": 0,
+            "seconds": 113.334
+          },
+          {
+            "index": 6,
+            "seconds": 113.334
+          },
+          {
+            "index": 3,
+            "seconds": 113.334
+          },
+          {
+            "index": 6,
+            "seconds": 113.334
+          },
+          {
+            "index": 4,
+            "seconds": 113.334
+          },
+          {
+            "index": 6,
+            "seconds": 113.334
+          },
+          {
+            "index": 2,
+            "seconds": 113.334
+          },
+          {
+            "index": 0,
+            "seconds": 113.334
+          },
+          {
+            "index": 1,
+            "seconds": 113.334
+          },
+          {
+            "index": 6,
+            "seconds": 113.334
+          },
+          {
+            "index": 3,
+            "seconds": 113.334
+          },
+          {
+            "index": 3,
+            "seconds": 113.334
+          },
+          {
+            "index": 3,
+            "seconds": 114.334
+          },
+          {
+            "index": 3,
+            "seconds": 114.334
+          },
+          {
+            "index": 3,
+            "seconds": 114.334
+          },
+          {
+            "index": 3,
+            "seconds": 114.334
+          },
+          {
+            "index": 3,
+            "seconds": 114.334
+          },
+          {
+            "index": 3,
+            "seconds": 114.334
+          },
+          {
+            "index": 6,
+            "seconds": 114.334
+          },
+          {
+            "index": 4,
+            "seconds": 114.334
+          },
+          {
+            "index": 2,
+            "seconds": 114.334
+          },
+          {
+            "index": 0,
+            "seconds": 114.334
+          },
+          {
+            "index": 1,
+            "seconds": 114.334
+          },
+          {
+            "index": 6,
+            "seconds": 114.334
+          },
+          {
+            "index": 6,
+            "seconds": 114.334
+          },
+          {
+            "index": 3,
+            "seconds": 114.334
+          },
+          {
+            "index": 4,
+            "seconds": 114.334
+          },
+          {
+            "index": 6,
+            "seconds": 114.334
+          },
+          {
+            "index": 2,
+            "seconds": 114.334
+          },
+          {
+            "index": 1,
+            "seconds": 114.334
+          },
+          {
+            "index": 0,
+            "seconds": 114.334
+          },
+          {
+            "index": 6,
+            "seconds": 114.334
+          },
+          {
+            "index": 3,
+            "seconds": 114.334
+          },
+          {
+            "index": 6,
+            "seconds": 114.334
+          },
+          {
+            "index": 2,
+            "seconds": 114.334
+          },
+          {
+            "index": 0,
+            "seconds": 114.334
+          },
+          {
+            "index": 1,
+            "seconds": 114.334
+          },
+          {
+            "index": 6,
+            "seconds": 114.334
+          },
+          {
+            "index": 6,
+            "seconds": 114.334
+          },
+          {
+            "index": 4,
+            "seconds": 115.334
+          },
+          {
+            "index": 3,
+            "seconds": 115.334
+          },
+          {
+            "index": 4,
+            "seconds": 115.334
+          },
+          {
+            "index": 4,
+            "seconds": 115.334
+          },
+          {
+            "index": 4,
+            "seconds": 116.334
+          },
+          {
+            "index": 4,
+            "seconds": 116.334
+          },
+          {
+            "index": 4,
+            "seconds": 116.334
+          },
+          {
+            "index": 4,
+            "seconds": 116.334
+          },
+          {
+            "index": 4,
+            "seconds": 116.334
+          },
+          {
+            "index": 6,
+            "seconds": 116.334
+          },
+          {
+            "index": 2,
+            "seconds": 116.334
+          },
+          {
+            "index": 0,
+            "seconds": 116.334
+          },
+          {
+            "index": 1,
+            "seconds": 116.334
+          },
+          {
+            "index": 6,
+            "seconds": 116.334
+          },
+          {
+            "index": 3,
+            "seconds": 116.334
+          },
+          {
+            "index": 6,
+            "seconds": 116.334
+          },
+          {
+            "index": 4,
+            "seconds": 117.334
+          }
+        ],
+        "variation": 0
+      },
+      {
+        "actions": 940,
+        "contributions": [
+          0.31982146808237,
+          0.16081679670389348,
+          0.15200140246627342,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.16666666666666666,
+          0.16666666666666666,
+          0.0,
+          0.0
+        ],
+        "elapsed_seconds": 126.334,
+        "forced_seconds": 50.004,
+        "measurements": [
+          {
+            "penalty": 0.040535595752890057,
+            "value": 0.11718542336548766
+          },
+          {
+            "penalty": 0.035099219776639136,
+            "value": 2.0064516129032257
+          },
+          {
+            "penalty": 0.08799158520235946,
+            "value": 126.334
+          },
+          {
+            "penalty": null,
+            "value": null
+          },
+          {
+            "penalty": 0.4,
+            "value": 10.0
+          },
+          {
+            "penalty": 0.48758361587097965,
+            "value": 4.84620886981402
+          },
+          {
+            "penalty": 0.0,
+            "value": 10.0
+          },
+          {
+            "penalty": 0.006639524917349852,
+            "value": 100.0
+          },
+          {
+            "penalty": 0.75,
+            "value": 7.0
+          },
+          {
+            "penalty": 0.044154311633526504,
+            "value": 100.0
+          },
+          {
+            "penalty": 0.9763655466115106,
+            "value": 443.11111814713377
+          },
+          {
+            "penalty": 0.0,
+            "value": 1.667
+          },
+          {
+            "penalty": 0.0,
+            "value": 10.0
+          },
+          {
+            "penalty": 0.15809987476813742,
+            "value": 59.00171548294487
+          },
+          {
+            "penalty": 0.017105212873327242,
+            "value": 2.853881151426554
+          }
+        ],
+        "optimizer_converged": false,
+        "optimizer_evaluations": 13181,
+        "optimizer_passes": 1,
+        "optimizer_seconds": 13.9766114,
+        "prestige_level": 7,
+        "replay_verified": true,
+        "score": 0.9659730005858702,
+        "seconds": 14.0551119,
+        "strategy": "optimized",
+        "trace": [
+          {
+            "index": 0,
+            "seconds": 2.0
+          },
+          {
+            "index": 6,
+            "seconds": 3.0
+          },
+          {
+            "index": 0,
+            "seconds": 4.667
+          },
+          {
+            "index": 6,
+            "seconds": 6.0
+          },
+          {
+            "index": 6,
+            "seconds": 7.0
+          },
+          {
+            "index": 6,
+            "seconds": 8.667
+          },
+          {
+            "index": 0,
+            "seconds": 10.0
+          },
+          {
+            "index": 0,
+            "seconds": 11.0
+          },
+          {
+            "index": 0,
+            "seconds": 12.0
+          },
+          {
+            "index": 0,
+            "seconds": 13.0
+          },
+          {
+            "index": 0,
+            "seconds": 14.0
+          },
+          {
+            "index": 0,
+            "seconds": 15.0
+          },
+          {
+            "index": 0,
+            "seconds": 16.0
+          },
+          {
+            "index": 0,
+            "seconds": 17.0
+          },
+          {
+            "index": 0,
+            "seconds": 17.334
+          },
+          {
+            "index": 0,
+            "seconds": 18.0
+          },
+          {
+            "index": 5,
+            "seconds": 19.0
+          },
+          {
+            "index": 0,
+            "seconds": 19.667
+          },
+          {
+            "index": 6,
+            "seconds": 20.0
+          },
+          {
+            "index": 6,
+            "seconds": 20.334
+          },
+          {
+            "index": 0,
+            "seconds": 21.0
+          },
+          {
+            "index": 6,
+            "seconds": 21.334
+          },
+          {
+            "index": 0,
+            "seconds": 21.667
+          },
+          {
+            "index": 0,
+            "seconds": 22.0
+          },
+          {
+            "index": 0,
+            "seconds": 22.667
+          },
+          {
+            "index": 0,
+            "seconds": 23.0
+          },
+          {
+            "index": 0,
+            "seconds": 23.0
+          },
+          {
+            "index": 1,
+            "seconds": 24.0
+          },
+          {
+            "index": 0,
+            "seconds": 24.667
+          },
+          {
+            "index": 0,
+            "seconds": 25.0
+          },
+          {
+            "index": 0,
+            "seconds": 25.0
+          },
+          {
+            "index": 0,
+            "seconds": 25.0
+          },
+          {
+            "index": 0,
+            "seconds": 26.0
+          },
+          {
+            "index": 0,
+            "seconds": 26.0
+          },
+          {
+            "index": 0,
+            "seconds": 26.0
+          },
+          {
+            "index": 1,
+            "seconds": 26.0
+          },
+          {
+            "index": 6,
+            "seconds": 26.0
+          },
+          {
+            "index": 0,
+            "seconds": 27.0
+          },
+          {
+            "index": 1,
+            "seconds": 27.0
+          },
+          {
+            "index": 0,
+            "seconds": 27.0
+          },
+          {
+            "index": 6,
+            "seconds": 27.0
+          },
+          {
+            "index": 6,
+            "seconds": 27.0
+          },
+          {
+            "index": 6,
+            "seconds": 27.0
+          },
+          {
+            "index": 6,
+            "seconds": 27.0
+          },
+          {
+            "index": 1,
+            "seconds": 28.0
+          },
+          {
+            "index": 1,
+            "seconds": 28.0
+          },
+          {
+            "index": 1,
+            "seconds": 28.0
+          },
+          {
+            "index": 1,
+            "seconds": 29.0
+          },
+          {
+            "index": 1,
+            "seconds": 29.0
+          },
+          {
+            "index": 1,
+            "seconds": 29.0
+          },
+          {
+            "index": 5,
+            "seconds": 30.0
+          },
+          {
+            "index": 0,
+            "seconds": 30.334
+          },
+          {
+            "index": 6,
+            "seconds": 30.667
+          },
+          {
+            "index": 6,
+            "seconds": 31.0
+          },
+          {
+            "index": 0,
+            "seconds": 31.0
+          },
+          {
+            "index": 6,
+            "seconds": 31.334
+          },
+          {
+            "index": 6,
+            "seconds": 31.667
+          },
+          {
+            "index": 6,
+            "seconds": 32.0
+          },
+          {
+            "index": 0,
+            "seconds": 32.0
+          },
+          {
+            "index": 0,
+            "seconds": 32.334
+          },
+          {
+            "index": 0,
+            "seconds": 32.667
+          },
+          {
+            "index": 0,
+            "seconds": 33.0
+          },
+          {
+            "index": 0,
+            "seconds": 33.0
+          },
+          {
+            "index": 0,
+            "seconds": 33.0
+          },
+          {
+            "index": 0,
+            "seconds": 33.334
+          },
+          {
+            "index": 0,
+            "seconds": 33.667
+          },
+          {
+            "index": 0,
+            "seconds": 34.0
+          },
+          {
+            "index": 0,
+            "seconds": 34.0
+          },
+          {
+            "index": 0,
+            "seconds": 34.0
+          },
+          {
+            "index": 1,
+            "seconds": 34.0
+          },
+          {
+            "index": 0,
+            "seconds": 34.0
+          },
+          {
+            "index": 0,
+            "seconds": 34.0
+          },
+          {
+            "index": 1,
+            "seconds": 35.0
+          },
+          {
+            "index": 1,
+            "seconds": 35.0
+          },
+          {
+            "index": 0,
+            "seconds": 35.0
+          },
+          {
+            "index": 1,
+            "seconds": 35.0
+          },
+          {
+            "index": 1,
+            "seconds": 35.0
+          },
+          {
+            "index": 1,
+            "seconds": 36.0
+          },
+          {
+            "index": 1,
+            "seconds": 36.0
+          },
+          {
+            "index": 1,
+            "seconds": 36.0
+          },
+          {
+            "index": 1,
+            "seconds": 36.0
+          },
+          {
+            "index": 1,
+            "seconds": 36.0
+          },
+          {
+            "index": 1,
+            "seconds": 37.0
+          },
+          {
+            "index": 1,
+            "seconds": 37.0
+          },
+          {
+            "index": 1,
+            "seconds": 37.0
+          },
+          {
+            "index": 1,
+            "seconds": 37.0
+          },
+          {
+            "index": 1,
+            "seconds": 37.0
+          },
+          {
+            "index": 1,
+            "seconds": 37.0
+          },
+          {
+            "index": 1,
+            "seconds": 37.0
+          },
+          {
+            "index": 6,
+            "seconds": 37.0
+          },
+          {
+            "index": 6,
+            "seconds": 37.334
+          },
+          {
+            "index": 2,
+            "seconds": 38.0
+          },
+          {
+            "index": 1,
+            "seconds": 38.0
+          },
+          {
+            "index": 0,
+            "seconds": 38.0
+          },
+          {
+            "index": 2,
+            "seconds": 38.0
+          },
+          {
+            "index": 6,
+            "seconds": 38.0
+          },
+          {
+            "index": 6,
+            "seconds": 38.0
+          },
+          {
+            "index": 1,
+            "seconds": 38.0
+          },
+          {
+            "index": 0,
+            "seconds": 38.0
+          },
+          {
+            "index": 6,
+            "seconds": 38.0
+          },
+          {
+            "index": 6,
+            "seconds": 38.0
+          },
+          {
+            "index": 0,
+            "seconds": 38.0
+          },
+          {
+            "index": 6,
+            "seconds": 38.0
+          },
+          {
+            "index": 6,
+            "seconds": 38.0
+          },
+          {
+            "index": 6,
+            "seconds": 38.0
+          },
+          {
+            "index": 0,
+            "seconds": 38.0
+          },
+          {
+            "index": 2,
+            "seconds": 39.0
+          },
+          {
+            "index": 1,
+            "seconds": 39.0
+          },
+          {
+            "index": 2,
+            "seconds": 39.0
+          },
+          {
+            "index": 2,
+            "seconds": 39.0
+          },
+          {
+            "index": 5,
+            "seconds": 40.0
+          },
+          {
+            "index": 0,
+            "seconds": 40.334
+          },
+          {
+            "index": 6,
+            "seconds": 40.667
+          },
+          {
+            "index": 6,
+            "seconds": 41.0
+          },
+          {
+            "index": 0,
+            "seconds": 41.0
+          },
+          {
+            "index": 6,
+            "seconds": 41.0
+          },
+          {
+            "index": 6,
+            "seconds": 41.334
+          },
+          {
+            "index": 6,
+            "seconds": 41.667
+          },
+          {
+            "index": 0,
+            "seconds": 41.667
+          },
+          {
+            "index": 0,
+            "seconds": 42.0
+          },
+          {
+            "index": 0,
+            "seconds": 42.0
+          },
+          {
+            "index": 0,
+            "seconds": 42.0
+          },
+          {
+            "index": 0,
+            "seconds": 42.334
+          },
+          {
+            "index": 0,
+            "seconds": 42.667
+          },
+          {
+            "index": 0,
+            "seconds": 43.0
+          },
+          {
+            "index": 0,
+            "seconds": 43.0
+          },
+          {
+            "index": 0,
+            "seconds": 43.0
+          },
+          {
+            "index": 0,
+            "seconds": 43.0
+          },
+          {
+            "index": 0,
+            "seconds": 43.334
+          },
+          {
+            "index": 1,
+            "seconds": 44.0
+          },
+          {
+            "index": 0,
+            "seconds": 44.0
+          },
+          {
+            "index": 1,
+            "seconds": 44.0
+          },
+          {
+            "index": 0,
+            "seconds": 44.0
+          },
+          {
+            "index": 1,
+            "seconds": 44.0
+          },
+          {
+            "index": 0,
+            "seconds": 44.0
+          },
+          {
+            "index": 1,
+            "seconds": 44.0
+          },
+          {
+            "index": 1,
+            "seconds": 45.0
+          },
+          {
+            "index": 1,
+            "seconds": 45.0
+          },
+          {
+            "index": 1,
+            "seconds": 45.0
+          },
+          {
+            "index": 1,
+            "seconds": 45.0
+          },
+          {
+            "index": 1,
+            "seconds": 45.0
+          },
+          {
+            "index": 1,
+            "seconds": 46.0
+          },
+          {
+            "index": 1,
+            "seconds": 46.0
+          },
+          {
+            "index": 1,
+            "seconds": 46.0
+          },
+          {
+            "index": 1,
+            "seconds": 46.0
+          },
+          {
+            "index": 1,
+            "seconds": 46.0
+          },
+          {
+            "index": 6,
+            "seconds": 46.0
+          },
+          {
+            "index": 0,
+            "seconds": 46.0
+          },
+          {
+            "index": 6,
+            "seconds": 46.0
+          },
+          {
+            "index": 6,
+            "seconds": 46.0
+          },
+          {
+            "index": 1,
+            "seconds": 47.0
+          },
+          {
+            "index": 1,
+            "seconds": 47.0
+          },
+          {
+            "index": 1,
+            "seconds": 47.0
+          },
+          {
+            "index": 2,
+            "seconds": 47.0
+          },
+          {
+            "index": 1,
+            "seconds": 47.0
+          },
+          {
+            "index": 2,
+            "seconds": 47.0
+          },
+          {
+            "index": 6,
+            "seconds": 47.0
+          },
+          {
+            "index": 0,
+            "seconds": 47.0
+          },
+          {
+            "index": 1,
+            "seconds": 47.0
+          },
+          {
+            "index": 6,
+            "seconds": 47.0
+          },
+          {
+            "index": 6,
+            "seconds": 47.0
+          },
+          {
+            "index": 0,
+            "seconds": 47.0
+          },
+          {
+            "index": 6,
+            "seconds": 47.0
+          },
+          {
+            "index": 6,
+            "seconds": 47.0
+          },
+          {
+            "index": 6,
+            "seconds": 47.0
+          },
+          {
+            "index": 6,
+            "seconds": 47.0
+          },
+          {
+            "index": 2,
+            "seconds": 48.0
+          },
+          {
+            "index": 1,
+            "seconds": 48.0
+          },
+          {
+            "index": 2,
+            "seconds": 48.0
+          },
+          {
+            "index": 2,
+            "seconds": 48.0
+          },
+          {
+            "index": 2,
+            "seconds": 48.0
+          },
+          {
+            "index": 2,
+            "seconds": 49.0
+          },
+          {
+            "index": 2,
+            "seconds": 49.0
+          },
+          {
+            "index": 2,
+            "seconds": 49.0
+          },
+          {
+            "index": 2,
+            "seconds": 49.0
+          },
+          {
+            "index": 2,
+            "seconds": 49.0
+          },
+          {
+            "index": 2,
+            "seconds": 50.0
+          },
+          {
+            "index": 2,
+            "seconds": 50.0
+          },
+          {
+            "index": 2,
+            "seconds": 50.0
+          },
+          {
+            "index": 2,
+            "seconds": 50.0
+          },
+          {
+            "index": 2,
+            "seconds": 50.0
+          },
+          {
+            "index": 2,
+            "seconds": 50.0
+          },
+          {
+            "index": 1,
+            "seconds": 50.0
+          },
+          {
+            "index": 0,
+            "seconds": 50.0
+          },
+          {
+            "index": 6,
+            "seconds": 50.0
+          },
+          {
+            "index": 1,
+            "seconds": 50.0
+          },
+          {
+            "index": 0,
+            "seconds": 50.0
+          },
+          {
+            "index": 6,
+            "seconds": 50.0
+          },
+          {
+            "index": 6,
+            "seconds": 50.0
+          },
+          {
+            "index": 5,
+            "seconds": 51.0
+          },
+          {
+            "index": 0,
+            "seconds": 51.334
+          },
+          {
+            "index": 6,
+            "seconds": 51.667
+          },
+          {
+            "index": 6,
+            "seconds": 51.667
+          },
+          {
+            "index": 0,
+            "seconds": 52.0
+          },
+          {
+            "index": 6,
+            "seconds": 52.0
+          },
+          {
+            "index": 6,
+            "seconds": 52.0
+          },
+          {
+            "index": 6,
+            "seconds": 52.334
+          },
+          {
+            "index": 0,
+            "seconds": 52.334
+          },
+          {
+            "index": 0,
+            "seconds": 52.667
+          },
+          {
+            "index": 0,
+            "seconds": 52.667
+          },
+          {
+            "index": 0,
+            "seconds": 53.0
+          },
+          {
+            "index": 1,
+            "seconds": 53.0
+          },
+          {
+            "index": 0,
+            "seconds": 53.0
+          },
+          {
+            "index": 0,
+            "seconds": 53.0
+          },
+          {
+            "index": 0,
+            "seconds": 53.334
+          },
+          {
+            "index": 0,
+            "seconds": 53.667
+          },
+          {
+            "index": 0,
+            "seconds": 54.0
+          },
+          {
+            "index": 0,
+            "seconds": 54.0
+          },
+          {
+            "index": 0,
+            "seconds": 54.0
+          },
+          {
+            "index": 0,
+            "seconds": 54.0
+          },
+          {
+            "index": 1,
+            "seconds": 54.0
+          },
+          {
+            "index": 0,
+            "seconds": 54.0
+          },
+          {
+            "index": 1,
+            "seconds": 54.0
+          },
+          {
+            "index": 0,
+            "seconds": 54.0
+          },
+          {
+            "index": 1,
+            "seconds": 54.0
+          },
+          {
+            "index": 1,
+            "seconds": 54.667
+          },
+          {
+            "index": 1,
+            "seconds": 55.0
+          },
+          {
+            "index": 1,
+            "seconds": 55.0
+          },
+          {
+            "index": 1,
+            "seconds": 55.0
+          },
+          {
+            "index": 1,
+            "seconds": 55.0
+          },
+          {
+            "index": 1,
+            "seconds": 55.0
+          },
+          {
+            "index": 1,
+            "seconds": 55.0
+          },
+          {
+            "index": 1,
+            "seconds": 55.0
+          },
+          {
+            "index": 6,
+            "seconds": 55.0
+          },
+          {
+            "index": 0,
+            "seconds": 55.0
+          },
+          {
+            "index": 6,
+            "seconds": 55.0
+          },
+          {
+            "index": 6,
+            "seconds": 55.0
+          },
+          {
+            "index": 1,
+            "seconds": 56.0
+          },
+          {
+            "index": 1,
+            "seconds": 56.0
+          },
+          {
+            "index": 1,
+            "seconds": 56.0
+          },
+          {
+            "index": 1,
+            "seconds": 56.0
+          },
+          {
+            "index": 1,
+            "seconds": 56.0
+          },
+          {
+            "index": 2,
+            "seconds": 56.0
+          },
+          {
+            "index": 1,
+            "seconds": 56.0
+          },
+          {
+            "index": 2,
+            "seconds": 56.0
+          },
+          {
+            "index": 6,
+            "seconds": 56.0
+          },
+          {
+            "index": 0,
+            "seconds": 56.0
+          },
+          {
+            "index": 1,
+            "seconds": 56.0
+          },
+          {
+            "index": 6,
+            "seconds": 56.0
+          },
+          {
+            "index": 6,
+            "seconds": 56.0
+          },
+          {
+            "index": 0,
+            "seconds": 56.0
+          },
+          {
+            "index": 6,
+            "seconds": 56.334
+          },
+          {
+            "index": 2,
+            "seconds": 57.0
+          },
+          {
+            "index": 1,
+            "seconds": 57.0
+          },
+          {
+            "index": 2,
+            "seconds": 57.0
+          },
+          {
+            "index": 2,
+            "seconds": 57.0
+          },
+          {
+            "index": 2,
+            "seconds": 57.0
+          },
+          {
+            "index": 2,
+            "seconds": 57.0
+          },
+          {
+            "index": 6,
+            "seconds": 57.0
+          },
+          {
+            "index": 6,
+            "seconds": 57.0
+          },
+          {
+            "index": 0,
+            "seconds": 57.0
+          },
+          {
+            "index": 2,
+            "seconds": 58.0
+          },
+          {
+            "index": 2,
+            "seconds": 58.0
+          },
+          {
+            "index": 2,
+            "seconds": 58.0
+          },
+          {
+            "index": 2,
+            "seconds": 58.0
+          },
+          {
+            "index": 2,
+            "seconds": 58.0
+          },
+          {
+            "index": 2,
+            "seconds": 58.0
+          },
+          {
+            "index": 2,
+            "seconds": 59.0
+          },
+          {
+            "index": 2,
+            "seconds": 59.0
+          },
+          {
+            "index": 2,
+            "seconds": 59.0
+          },
+          {
+            "index": 2,
+            "seconds": 59.0
+          },
+          {
+            "index": 2,
+            "seconds": 59.0
+          },
+          {
+            "index": 1,
+            "seconds": 59.0
+          },
+          {
+            "index": 3,
+            "seconds": 59.0
+          },
+          {
+            "index": 6,
+            "seconds": 59.0
+          },
+          {
+            "index": 6,
+            "seconds": 59.0
+          },
+          {
+            "index": 0,
+            "seconds": 59.0
+          },
+          {
+            "index": 1,
+            "seconds": 59.0
+          },
+          {
+            "index": 6,
+            "seconds": 59.0
+          },
+          {
+            "index": 6,
+            "seconds": 59.0
+          },
+          {
+            "index": 6,
+            "seconds": 59.0
+          },
+          {
+            "index": 0,
+            "seconds": 59.0
+          },
+          {
+            "index": 1,
+            "seconds": 59.0
+          },
+          {
+            "index": 6,
+            "seconds": 59.0
+          },
+          {
+            "index": 6,
+            "seconds": 59.0
+          },
+          {
+            "index": 1,
+            "seconds": 59.0
+          },
+          {
+            "index": 1,
+            "seconds": 59.0
+          },
+          {
+            "index": 1,
+            "seconds": 59.667
+          },
+          {
+            "index": 1,
+            "seconds": 60.0
+          },
+          {
+            "index": 1,
+            "seconds": 60.0
+          },
+          {
+            "index": 2,
+            "seconds": 60.0
+          },
+          {
+            "index": 3,
+            "seconds": 60.0
+          },
+          {
+            "index": 1,
+            "seconds": 60.0
+          },
+          {
+            "index": 2,
+            "seconds": 60.0
+          },
+          {
+            "index": 3,
+            "seconds": 60.0
+          },
+          {
+            "index": 1,
+            "seconds": 60.0
+          },
+          {
+            "index": 2,
+            "seconds": 60.0
+          },
+          {
+            "index": 0,
+            "seconds": 60.0
+          },
+          {
+            "index": 0,
+            "seconds": 60.0
+          },
+          {
+            "index": 0,
+            "seconds": 60.0
+          },
+          {
+            "index": 0,
+            "seconds": 60.0
+          },
+          {
+            "index": 0,
+            "seconds": 60.0
+          },
+          {
+            "index": 0,
+            "seconds": 60.0
+          },
+          {
+            "index": 0,
+            "seconds": 60.0
+          },
+          {
+            "index": 6,
+            "seconds": 60.0
+          },
+          {
+            "index": 0,
+            "seconds": 60.0
+          },
+          {
+            "index": 1,
+            "seconds": 60.0
+          },
+          {
+            "index": 6,
+            "seconds": 60.0
+          },
+          {
+            "index": 6,
+            "seconds": 60.0
+          },
+          {
+            "index": 0,
+            "seconds": 60.0
+          },
+          {
+            "index": 1,
+            "seconds": 60.0
+          },
+          {
+            "index": 6,
+            "seconds": 60.0
+          },
+          {
+            "index": 6,
+            "seconds": 60.0
+          },
+          {
+            "index": 3,
+            "seconds": 61.0
+          },
+          {
+            "index": 3,
+            "seconds": 61.0
+          },
+          {
+            "index": 3,
+            "seconds": 61.0
+          },
+          {
+            "index": 3,
+            "seconds": 61.0
+          },
+          {
+            "index": 3,
+            "seconds": 62.0
+          },
+          {
+            "index": 3,
+            "seconds": 62.0
+          },
+          {
+            "index": 3,
+            "seconds": 62.0
+          },
+          {
+            "index": 3,
+            "seconds": 62.0
+          },
+          {
+            "index": 5,
+            "seconds": 63.0
+          },
+          {
+            "index": 0,
+            "seconds": 63.334
+          },
+          {
+            "index": 6,
+            "seconds": 63.334
+          },
+          {
+            "index": 6,
+            "seconds": 63.667
+          },
+          {
+            "index": 0,
+            "seconds": 63.667
+          },
+          {
+            "index": 6,
+            "seconds": 64.0
+          },
+          {
+            "index": 6,
+            "seconds": 64.0
+          },
+          {
+            "index": 6,
+            "seconds": 64.0
+          },
+          {
+            "index": 0,
+            "seconds": 64.0
+          },
+          {
+            "index": 0,
+            "seconds": 64.334
+          },
+          {
+            "index": 0,
+            "seconds": 64.334
+          },
+          {
+            "index": 0,
+            "seconds": 64.667
+          },
+          {
+            "index": 0,
+            "seconds": 64.667
+          },
+          {
+            "index": 1,
+            "seconds": 65.0
+          },
+          {
+            "index": 1,
+            "seconds": 65.0
+          },
+          {
+            "index": 0,
+            "seconds": 65.0
+          },
+          {
+            "index": 0,
+            "seconds": 65.0
+          },
+          {
+            "index": 0,
+            "seconds": 65.0
+          },
+          {
+            "index": 0,
+            "seconds": 65.334
+          },
+          {
+            "index": 0,
+            "seconds": 65.667
+          },
+          {
+            "index": 0,
+            "seconds": 66.0
+          },
+          {
+            "index": 0,
+            "seconds": 66.0
+          },
+          {
+            "index": 0,
+            "seconds": 66.0
+          },
+          {
+            "index": 1,
+            "seconds": 66.0
+          },
+          {
+            "index": 0,
+            "seconds": 66.0
+          },
+          {
+            "index": 1,
+            "seconds": 66.0
+          },
+          {
+            "index": 1,
+            "seconds": 66.0
+          },
+          {
+            "index": 1,
+            "seconds": 66.0
+          },
+          {
+            "index": 1,
+            "seconds": 66.0
+          },
+          {
+            "index": 6,
+            "seconds": 66.0
+          },
+          {
+            "index": 0,
+            "seconds": 66.0
+          },
+          {
+            "index": 6,
+            "seconds": 66.0
+          },
+          {
+            "index": 6,
+            "seconds": 66.334
+          },
+          {
+            "index": 1,
+            "seconds": 67.0
+          },
+          {
+            "index": 1,
+            "seconds": 67.0
+          },
+          {
+            "index": 1,
+            "seconds": 67.0
+          },
+          {
+            "index": 1,
+            "seconds": 67.0
+          },
+          {
+            "index": 1,
+            "seconds": 67.0
+          },
+          {
+            "index": 1,
+            "seconds": 67.0
+          },
+          {
+            "index": 1,
+            "seconds": 67.0
+          },
+          {
+            "index": 1,
+            "seconds": 67.0
+          },
+          {
+            "index": 6,
+            "seconds": 67.0
+          },
+          {
+            "index": 0,
+            "seconds": 67.0
+          },
+          {
+            "index": 6,
+            "seconds": 67.0
+          },
+          {
+            "index": 6,
+            "seconds": 67.0
+          },
+          {
+            "index": 1,
+            "seconds": 68.0
+          },
+          {
+            "index": 1,
+            "seconds": 68.0
+          },
+          {
+            "index": 2,
+            "seconds": 68.0
+          },
+          {
+            "index": 1,
+            "seconds": 68.0
+          },
+          {
+            "index": 2,
+            "seconds": 68.0
+          },
+          {
+            "index": 1,
+            "seconds": 68.0
+          },
+          {
+            "index": 2,
+            "seconds": 68.0
+          },
+          {
+            "index": 0,
+            "seconds": 68.0
+          },
+          {
+            "index": 1,
+            "seconds": 68.0
+          },
+          {
+            "index": 6,
+            "seconds": 68.0
+          },
+          {
+            "index": 2,
+            "seconds": 68.0
+          },
+          {
+            "index": 2,
+            "seconds": 69.0
+          },
+          {
+            "index": 2,
+            "seconds": 69.0
+          },
+          {
+            "index": 2,
+            "seconds": 69.0
+          },
+          {
+            "index": 2,
+            "seconds": 69.0
+          },
+          {
+            "index": 2,
+            "seconds": 69.0
+          },
+          {
+            "index": 2,
+            "seconds": 69.0
+          },
+          {
+            "index": 2,
+            "seconds": 70.0
+          },
+          {
+            "index": 2,
+            "seconds": 70.0
+          },
+          {
+            "index": 2,
+            "seconds": 70.0
+          },
+          {
+            "index": 2,
+            "seconds": 70.0
+          },
+          {
+            "index": 2,
+            "seconds": 70.0
+          },
+          {
+            "index": 2,
+            "seconds": 70.0
+          },
+          {
+            "index": 2,
+            "seconds": 70.0
+          },
+          {
+            "index": 6,
+            "seconds": 70.0
+          },
+          {
+            "index": 2,
+            "seconds": 70.0
+          },
+          {
+            "index": 6,
+            "seconds": 70.0
+          },
+          {
+            "index": 1,
+            "seconds": 70.0
+          },
+          {
+            "index": 0,
+            "seconds": 70.0
+          },
+          {
+            "index": 6,
+            "seconds": 70.0
+          },
+          {
+            "index": 6,
+            "seconds": 70.0
+          },
+          {
+            "index": 1,
+            "seconds": 70.0
+          },
+          {
+            "index": 0,
+            "seconds": 70.0
+          },
+          {
+            "index": 6,
+            "seconds": 70.0
+          },
+          {
+            "index": 6,
+            "seconds": 70.0
+          },
+          {
+            "index": 6,
+            "seconds": 70.0
+          },
+          {
+            "index": 1,
+            "seconds": 70.0
+          },
+          {
+            "index": 0,
+            "seconds": 70.0
+          },
+          {
+            "index": 6,
+            "seconds": 70.0
+          },
+          {
+            "index": 6,
+            "seconds": 70.0
+          },
+          {
+            "index": 3,
+            "seconds": 71.0
+          },
+          {
+            "index": 2,
+            "seconds": 71.0
+          },
+          {
+            "index": 3,
+            "seconds": 71.0
+          },
+          {
+            "index": 2,
+            "seconds": 71.0
+          },
+          {
+            "index": 3,
+            "seconds": 71.0
+          },
+          {
+            "index": 2,
+            "seconds": 71.0
+          },
+          {
+            "index": 1,
+            "seconds": 71.0
+          },
+          {
+            "index": 1,
+            "seconds": 71.0
+          },
+          {
+            "index": 1,
+            "seconds": 71.0
+          },
+          {
+            "index": 1,
+            "seconds": 71.0
+          },
+          {
+            "index": 1,
+            "seconds": 71.0
+          },
+          {
+            "index": 1,
+            "seconds": 71.0
+          },
+          {
+            "index": 1,
+            "seconds": 71.0
+          },
+          {
+            "index": 0,
+            "seconds": 71.0
+          },
+          {
+            "index": 0,
+            "seconds": 71.0
+          },
+          {
+            "index": 0,
+            "seconds": 71.0
+          },
+          {
+            "index": 0,
+            "seconds": 71.0
+          },
+          {
+            "index": 0,
+            "seconds": 71.0
+          },
+          {
+            "index": 0,
+            "seconds": 71.0
+          },
+          {
+            "index": 0,
+            "seconds": 71.0
+          },
+          {
+            "index": 6,
+            "seconds": 71.0
+          },
+          {
+            "index": 0,
+            "seconds": 71.0
+          },
+          {
+            "index": 6,
+            "seconds": 71.334
+          },
+          {
+            "index": 3,
+            "seconds": 72.0
+          },
+          {
+            "index": 3,
+            "seconds": 72.0
+          },
+          {
+            "index": 3,
+            "seconds": 72.0
+          },
+          {
+            "index": 3,
+            "seconds": 72.0
+          },
+          {
+            "index": 3,
+            "seconds": 72.0
+          },
+          {
+            "index": 1,
+            "seconds": 72.0
+          },
+          {
+            "index": 3,
+            "seconds": 73.0
+          },
+          {
+            "index": 3,
+            "seconds": 73.0
+          },
+          {
+            "index": 3,
+            "seconds": 73.0
+          },
+          {
+            "index": 3,
+            "seconds": 73.0
+          },
+          {
+            "index": 3,
+            "seconds": 73.0
+          },
+          {
+            "index": 3,
+            "seconds": 74.0
+          },
+          {
+            "index": 3,
+            "seconds": 74.0
+          },
+          {
+            "index": 3,
+            "seconds": 74.0
+          },
+          {
+            "index": 3,
+            "seconds": 74.0
+          },
+          {
+            "index": 4,
+            "seconds": 74.0
+          },
+          {
+            "index": 2,
+            "seconds": 74.0
+          },
+          {
+            "index": 6,
+            "seconds": 74.0
+          },
+          {
+            "index": 1,
+            "seconds": 74.0
+          },
+          {
+            "index": 0,
+            "seconds": 74.0
+          },
+          {
+            "index": 6,
+            "seconds": 74.0
+          },
+          {
+            "index": 6,
+            "seconds": 74.0
+          },
+          {
+            "index": 2,
+            "seconds": 74.0
+          },
+          {
+            "index": 6,
+            "seconds": 74.0
+          },
+          {
+            "index": 0,
+            "seconds": 74.0
+          },
+          {
+            "index": 1,
+            "seconds": 74.0
+          },
+          {
+            "index": 3,
+            "seconds": 75.0
+          },
+          {
+            "index": 4,
+            "seconds": 75.0
+          },
+          {
+            "index": 3,
+            "seconds": 75.0
+          },
+          {
+            "index": 4,
+            "seconds": 75.0
+          },
+          {
+            "index": 6,
+            "seconds": 75.0
+          },
+          {
+            "index": 2,
+            "seconds": 75.0
+          },
+          {
+            "index": 2,
+            "seconds": 75.0
+          },
+          {
+            "index": 2,
+            "seconds": 75.0
+          },
+          {
+            "index": 2,
+            "seconds": 75.0
+          },
+          {
+            "index": 2,
+            "seconds": 75.0
+          },
+          {
+            "index": 6,
+            "seconds": 75.0
+          },
+          {
+            "index": 2,
+            "seconds": 76.0
+          },
+          {
+            "index": 2,
+            "seconds": 76.0
+          },
+          {
+            "index": 3,
+            "seconds": 76.0
+          },
+          {
+            "index": 2,
+            "seconds": 76.0
+          },
+          {
+            "index": 0,
+            "seconds": 76.0
+          },
+          {
+            "index": 1,
+            "seconds": 76.0
+          },
+          {
+            "index": 6,
+            "seconds": 76.0
+          },
+          {
+            "index": 4,
+            "seconds": 76.0
+          },
+          {
+            "index": 4,
+            "seconds": 76.0
+          },
+          {
+            "index": 4,
+            "seconds": 77.0
+          },
+          {
+            "index": 4,
+            "seconds": 77.0
+          },
+          {
+            "index": 4,
+            "seconds": 77.0
+          },
+          {
+            "index": 4,
+            "seconds": 77.0
+          },
+          {
+            "index": 4,
+            "seconds": 78.0
+          },
+          {
+            "index": 4,
+            "seconds": 78.0
+          },
+          {
+            "index": 4,
+            "seconds": 78.0
+          },
+          {
+            "index": 5,
+            "seconds": 79.0
+          },
+          {
+            "index": 0,
+            "seconds": 79.334
+          },
+          {
+            "index": 6,
+            "seconds": 79.334
+          },
+          {
+            "index": 6,
+            "seconds": 79.667
+          },
+          {
+            "index": 0,
+            "seconds": 79.667
+          },
+          {
+            "index": 6,
+            "seconds": 79.667
+          },
+          {
+            "index": 6,
+            "seconds": 80.0
+          },
+          {
+            "index": 1,
+            "seconds": 80.334
+          },
+          {
+            "index": 6,
+            "seconds": 80.334
+          },
+          {
+            "index": 0,
+            "seconds": 80.667
+          },
+          {
+            "index": 0,
+            "seconds": 80.667
+          },
+          {
+            "index": 0,
+            "seconds": 80.667
+          },
+          {
+            "index": 0,
+            "seconds": 81.0
+          },
+          {
+            "index": 0,
+            "seconds": 81.0
+          },
+          {
+            "index": 1,
+            "seconds": 81.0
+          },
+          {
+            "index": 0,
+            "seconds": 81.0
+          },
+          {
+            "index": 0,
+            "seconds": 81.0
+          },
+          {
+            "index": 0,
+            "seconds": 81.0
+          },
+          {
+            "index": 0,
+            "seconds": 81.334
+          },
+          {
+            "index": 0,
+            "seconds": 81.334
+          },
+          {
+            "index": 0,
+            "seconds": 81.334
+          },
+          {
+            "index": 0,
+            "seconds": 81.334
+          },
+          {
+            "index": 0,
+            "seconds": 81.334
+          },
+          {
+            "index": 6,
+            "seconds": 81.334
+          },
+          {
+            "index": 6,
+            "seconds": 81.334
+          },
+          {
+            "index": 6,
+            "seconds": 81.667
+          },
+          {
+            "index": 1,
+            "seconds": 82.0
+          },
+          {
+            "index": 0,
+            "seconds": 82.0
+          },
+          {
+            "index": 1,
+            "seconds": 82.0
+          },
+          {
+            "index": 1,
+            "seconds": 82.0
+          },
+          {
+            "index": 1,
+            "seconds": 82.0
+          },
+          {
+            "index": 1,
+            "seconds": 82.0
+          },
+          {
+            "index": 1,
+            "seconds": 82.0
+          },
+          {
+            "index": 1,
+            "seconds": 82.0
+          },
+          {
+            "index": 1,
+            "seconds": 82.334
+          },
+          {
+            "index": 1,
+            "seconds": 82.334
+          },
+          {
+            "index": 1,
+            "seconds": 82.334
+          },
+          {
+            "index": 1,
+            "seconds": 82.334
+          },
+          {
+            "index": 1,
+            "seconds": 82.334
+          },
+          {
+            "index": 1,
+            "seconds": 82.334
+          },
+          {
+            "index": 0,
+            "seconds": 82.334
+          },
+          {
+            "index": 6,
+            "seconds": 82.334
+          },
+          {
+            "index": 0,
+            "seconds": 82.334
+          },
+          {
+            "index": 6,
+            "seconds": 82.334
+          },
+          {
+            "index": 6,
+            "seconds": 82.334
+          },
+          {
+            "index": 0,
+            "seconds": 82.334
+          },
+          {
+            "index": 1,
+            "seconds": 83.0
+          },
+          {
+            "index": 1,
+            "seconds": 83.0
+          },
+          {
+            "index": 2,
+            "seconds": 83.334
+          },
+          {
+            "index": 1,
+            "seconds": 83.334
+          },
+          {
+            "index": 2,
+            "seconds": 83.334
+          },
+          {
+            "index": 1,
+            "seconds": 83.334
+          },
+          {
+            "index": 2,
+            "seconds": 83.334
+          },
+          {
+            "index": 1,
+            "seconds": 83.334
+          },
+          {
+            "index": 6,
+            "seconds": 83.334
+          },
+          {
+            "index": 2,
+            "seconds": 83.334
+          },
+          {
+            "index": 2,
+            "seconds": 83.334
+          },
+          {
+            "index": 2,
+            "seconds": 83.334
+          },
+          {
+            "index": 6,
+            "seconds": 83.334
+          },
+          {
+            "index": 6,
+            "seconds": 83.334
+          },
+          {
+            "index": 0,
+            "seconds": 83.334
+          },
+          {
+            "index": 2,
+            "seconds": 84.334
+          },
+          {
+            "index": 2,
+            "seconds": 84.334
+          },
+          {
+            "index": 2,
+            "seconds": 84.334
+          },
+          {
+            "index": 2,
+            "seconds": 84.334
+          },
+          {
+            "index": 2,
+            "seconds": 84.334
+          },
+          {
+            "index": 2,
+            "seconds": 84.334
+          },
+          {
+            "index": 2,
+            "seconds": 84.334
+          },
+          {
+            "index": 1,
+            "seconds": 84.334
+          },
+          {
+            "index": 6,
+            "seconds": 84.334
+          },
+          {
+            "index": 6,
+            "seconds": 84.334
+          },
+          {
+            "index": 0,
+            "seconds": 84.334
+          },
+          {
+            "index": 1,
+            "seconds": 84.334
+          },
+          {
+            "index": 2,
+            "seconds": 85.334
+          },
+          {
+            "index": 2,
+            "seconds": 85.334
+          },
+          {
+            "index": 2,
+            "seconds": 85.334
+          },
+          {
+            "index": 2,
+            "seconds": 85.334
+          },
+          {
+            "index": 2,
+            "seconds": 85.334
+          },
+          {
+            "index": 3,
+            "seconds": 85.334
+          },
+          {
+            "index": 2,
+            "seconds": 85.334
+          },
+          {
+            "index": 3,
+            "seconds": 85.334
+          },
+          {
+            "index": 6,
+            "seconds": 85.334
+          },
+          {
+            "index": 6,
+            "seconds": 85.334
+          },
+          {
+            "index": 6,
+            "seconds": 85.334
+          },
+          {
+            "index": 0,
+            "seconds": 85.334
+          },
+          {
+            "index": 1,
+            "seconds": 85.334
+          },
+          {
+            "index": 6,
+            "seconds": 85.334
+          },
+          {
+            "index": 6,
+            "seconds": 85.334
+          },
+          {
+            "index": 1,
+            "seconds": 85.334
+          },
+          {
+            "index": 1,
+            "seconds": 85.334
+          },
+          {
+            "index": 1,
+            "seconds": 85.334
+          },
+          {
+            "index": 1,
+            "seconds": 85.334
+          },
+          {
+            "index": 1,
+            "seconds": 86.0
+          },
+          {
+            "index": 1,
+            "seconds": 86.334
+          },
+          {
+            "index": 2,
+            "seconds": 86.334
+          },
+          {
+            "index": 3,
+            "seconds": 86.334
+          },
+          {
+            "index": 1,
+            "seconds": 86.334
+          },
+          {
+            "index": 2,
+            "seconds": 86.334
+          },
+          {
+            "index": 0,
+            "seconds": 86.334
+          },
+          {
+            "index": 0,
+            "seconds": 86.334
+          },
+          {
+            "index": 0,
+            "seconds": 86.334
+          },
+          {
+            "index": 0,
+            "seconds": 86.334
+          },
+          {
+            "index": 0,
+            "seconds": 86.334
+          },
+          {
+            "index": 0,
+            "seconds": 86.334
+          },
+          {
+            "index": 0,
+            "seconds": 86.334
+          },
+          {
+            "index": 3,
+            "seconds": 86.334
+          },
+          {
+            "index": 3,
+            "seconds": 86.334
+          },
+          {
+            "index": 3,
+            "seconds": 86.334
+          },
+          {
+            "index": 3,
+            "seconds": 86.334
+          },
+          {
+            "index": 6,
+            "seconds": 86.334
+          },
+          {
+            "index": 0,
+            "seconds": 86.334
+          },
+          {
+            "index": 6,
+            "seconds": 86.334
+          },
+          {
+            "index": 3,
+            "seconds": 87.334
+          },
+          {
+            "index": 3,
+            "seconds": 87.334
+          },
+          {
+            "index": 3,
+            "seconds": 87.334
+          },
+          {
+            "index": 3,
+            "seconds": 87.334
+          },
+          {
+            "index": 3,
+            "seconds": 87.334
+          },
+          {
+            "index": 3,
+            "seconds": 88.334
+          },
+          {
+            "index": 3,
+            "seconds": 88.334
+          },
+          {
+            "index": 3,
+            "seconds": 88.334
+          },
+          {
+            "index": 3,
+            "seconds": 88.334
+          },
+          {
+            "index": 3,
+            "seconds": 88.334
+          },
+          {
+            "index": 1,
+            "seconds": 88.334
+          },
+          {
+            "index": 4,
+            "seconds": 88.334
+          },
+          {
+            "index": 3,
+            "seconds": 88.334
+          },
+          {
+            "index": 6,
+            "seconds": 88.334
+          },
+          {
+            "index": 0,
+            "seconds": 88.334
+          },
+          {
+            "index": 6,
+            "seconds": 88.334
+          },
+          {
+            "index": 6,
+            "seconds": 88.334
+          },
+          {
+            "index": 6,
+            "seconds": 88.334
+          },
+          {
+            "index": 0,
+            "seconds": 88.334
+          },
+          {
+            "index": 1,
+            "seconds": 89.0
+          },
+          {
+            "index": 2,
+            "seconds": 89.334
+          },
+          {
+            "index": 4,
+            "seconds": 89.334
+          },
+          {
+            "index": 3,
+            "seconds": 89.334
+          },
+          {
+            "index": 2,
+            "seconds": 89.334
+          },
+          {
+            "index": 1,
+            "seconds": 89.334
+          },
+          {
+            "index": 4,
+            "seconds": 89.334
+          },
+          {
+            "index": 6,
+            "seconds": 89.334
+          },
+          {
+            "index": 3,
+            "seconds": 89.334
+          },
+          {
+            "index": 2,
+            "seconds": 89.334
+          },
+          {
+            "index": 2,
+            "seconds": 89.334
+          },
+          {
+            "index": 2,
+            "seconds": 89.334
+          },
+          {
+            "index": 2,
+            "seconds": 89.334
+          },
+          {
+            "index": 2,
+            "seconds": 89.334
+          },
+          {
+            "index": 2,
+            "seconds": 89.334
+          },
+          {
+            "index": 2,
+            "seconds": 89.334
+          },
+          {
+            "index": 6,
+            "seconds": 89.334
+          },
+          {
+            "index": 0,
+            "seconds": 89.334
+          },
+          {
+            "index": 1,
+            "seconds": 89.334
+          },
+          {
+            "index": 6,
+            "seconds": 89.334
+          },
+          {
+            "index": 6,
+            "seconds": 89.334
+          },
+          {
+            "index": 6,
+            "seconds": 89.334
+          },
+          {
+            "index": 1,
+            "seconds": 89.334
+          },
+          {
+            "index": 0,
+            "seconds": 89.334
+          },
+          {
+            "index": 6,
+            "seconds": 89.334
+          },
+          {
+            "index": 2,
+            "seconds": 90.334
+          },
+          {
+            "index": 4,
+            "seconds": 90.334
+          },
+          {
+            "index": 4,
+            "seconds": 90.334
+          },
+          {
+            "index": 4,
+            "seconds": 90.334
+          },
+          {
+            "index": 4,
+            "seconds": 90.334
+          },
+          {
+            "index": 4,
+            "seconds": 91.334
+          },
+          {
+            "index": 4,
+            "seconds": 91.334
+          },
+          {
+            "index": 4,
+            "seconds": 91.334
+          },
+          {
+            "index": 4,
+            "seconds": 91.334
+          },
+          {
+            "index": 4,
+            "seconds": 92.334
+          },
+          {
+            "index": 4,
+            "seconds": 92.334
+          },
+          {
+            "index": 4,
+            "seconds": 92.334
+          },
+          {
+            "index": 4,
+            "seconds": 92.334
+          },
+          {
+            "index": 4,
+            "seconds": 92.334
+          },
+          {
+            "index": 3,
+            "seconds": 92.334
+          },
+          {
+            "index": 2,
+            "seconds": 92.334
+          },
+          {
+            "index": 3,
+            "seconds": 92.334
+          },
+          {
+            "index": 4,
+            "seconds": 93.334
+          },
+          {
+            "index": 4,
+            "seconds": 93.334
+          },
+          {
+            "index": 6,
+            "seconds": 93.334
+          },
+          {
+            "index": 4,
+            "seconds": 93.334
+          },
+          {
+            "index": 2,
+            "seconds": 93.334
+          },
+          {
+            "index": 0,
+            "seconds": 93.334
+          },
+          {
+            "index": 1,
+            "seconds": 93.334
+          },
+          {
+            "index": 6,
+            "seconds": 93.334
+          },
+          {
+            "index": 3,
+            "seconds": 93.334
+          },
+          {
+            "index": 6,
+            "seconds": 93.334
+          },
+          {
+            "index": 6,
+            "seconds": 93.334
+          },
+          {
+            "index": 2,
+            "seconds": 93.334
+          },
+          {
+            "index": 0,
+            "seconds": 93.334
+          },
+          {
+            "index": 1,
+            "seconds": 93.334
+          },
+          {
+            "index": 6,
+            "seconds": 93.334
+          },
+          {
+            "index": 3,
+            "seconds": 93.334
+          },
+          {
+            "index": 3,
+            "seconds": 93.334
+          },
+          {
+            "index": 3,
+            "seconds": 93.334
+          },
+          {
+            "index": 3,
+            "seconds": 93.334
+          },
+          {
+            "index": 3,
+            "seconds": 93.334
+          },
+          {
+            "index": 3,
+            "seconds": 94.334
+          },
+          {
+            "index": 3,
+            "seconds": 94.334
+          },
+          {
+            "index": 4,
+            "seconds": 94.334
+          },
+          {
+            "index": 3,
+            "seconds": 94.334
+          },
+          {
+            "index": 6,
+            "seconds": 94.334
+          },
+          {
+            "index": 4,
+            "seconds": 94.334
+          },
+          {
+            "index": 2,
+            "seconds": 94.334
+          },
+          {
+            "index": 0,
+            "seconds": 94.334
+          },
+          {
+            "index": 1,
+            "seconds": 94.334
+          },
+          {
+            "index": 6,
+            "seconds": 94.334
+          },
+          {
+            "index": 6,
+            "seconds": 94.334
+          },
+          {
+            "index": 3,
+            "seconds": 94.334
+          },
+          {
+            "index": 4,
+            "seconds": 94.334
+          },
+          {
+            "index": 6,
+            "seconds": 94.334
+          },
+          {
+            "index": 2,
+            "seconds": 94.334
+          },
+          {
+            "index": 0,
+            "seconds": 94.334
+          },
+          {
+            "index": 1,
+            "seconds": 94.334
+          },
+          {
+            "index": 6,
+            "seconds": 94.334
+          },
+          {
+            "index": 6,
+            "seconds": 94.334
+          },
+          {
+            "index": 2,
+            "seconds": 94.334
+          },
+          {
+            "index": 0,
+            "seconds": 94.334
+          },
+          {
+            "index": 1,
+            "seconds": 94.334
+          },
+          {
+            "index": 6,
+            "seconds": 94.334
+          },
+          {
+            "index": 3,
+            "seconds": 95.334
+          },
+          {
+            "index": 4,
+            "seconds": 95.334
+          },
+          {
+            "index": 6,
+            "seconds": 95.334
+          },
+          {
+            "index": 3,
+            "seconds": 95.334
+          },
+          {
+            "index": 4,
+            "seconds": 95.334
+          },
+          {
+            "index": 4,
+            "seconds": 96.334
+          },
+          {
+            "index": 4,
+            "seconds": 96.334
+          },
+          {
+            "index": 4,
+            "seconds": 96.334
+          },
+          {
+            "index": 4,
+            "seconds": 97.334
+          },
+          {
+            "index": 4,
+            "seconds": 97.334
+          },
+          {
+            "index": 4,
+            "seconds": 97.334
+          },
+          {
+            "index": 6,
+            "seconds": 97.334
+          },
+          {
+            "index": 2,
+            "seconds": 97.334
+          },
+          {
+            "index": 0,
+            "seconds": 97.334
+          },
+          {
+            "index": 1,
+            "seconds": 97.334
+          },
+          {
+            "index": 6,
+            "seconds": 97.334
+          },
+          {
+            "index": 3,
+            "seconds": 97.334
+          },
+          {
+            "index": 5,
+            "seconds": 98.334
+          },
+          {
+            "index": 0,
+            "seconds": 98.668
+          },
+          {
+            "index": 6,
+            "seconds": 98.668
+          },
+          {
+            "index": 6,
+            "seconds": 98.668
+          },
+          {
+            "index": 0,
+            "seconds": 99.001
+          },
+          {
+            "index": 6,
+            "seconds": 99.001
+          },
+          {
+            "index": 6,
+            "seconds": 99.001
+          },
+          {
+            "index": 1,
+            "seconds": 99.334
+          },
+          {
+            "index": 6,
+            "seconds": 99.668
+          },
+          {
+            "index": 0,
+            "seconds": 99.668
+          },
+          {
+            "index": 0,
+            "seconds": 99.668
+          },
+          {
+            "index": 0,
+            "seconds": 100.001
+          },
+          {
+            "index": 0,
+            "seconds": 100.001
+          },
+          {
+            "index": 0,
+            "seconds": 100.001
+          },
+          {
+            "index": 1,
+            "seconds": 100.334
+          },
+          {
+            "index": 0,
+            "seconds": 100.334
+          },
+          {
+            "index": 0,
+            "seconds": 100.334
+          },
+          {
+            "index": 0,
+            "seconds": 100.334
+          },
+          {
+            "index": 0,
+            "seconds": 100.334
+          },
+          {
+            "index": 0,
+            "seconds": 100.334
+          },
+          {
+            "index": 0,
+            "seconds": 100.334
+          },
+          {
+            "index": 0,
+            "seconds": 100.334
+          },
+          {
+            "index": 0,
+            "seconds": 100.334
+          },
+          {
+            "index": 6,
+            "seconds": 100.334
+          },
+          {
+            "index": 6,
+            "seconds": 100.334
+          },
+          {
+            "index": 0,
+            "seconds": 100.668
+          },
+          {
+            "index": 6,
+            "seconds": 101.001
+          },
+          {
+            "index": 6,
+            "seconds": 101.001
+          },
+          {
+            "index": 1,
+            "seconds": 101.334
+          },
+          {
+            "index": 2,
+            "seconds": 101.334
+          },
+          {
+            "index": 1,
+            "seconds": 101.334
+          },
+          {
+            "index": 1,
+            "seconds": 101.334
+          },
+          {
+            "index": 1,
+            "seconds": 101.334
+          },
+          {
+            "index": 1,
+            "seconds": 101.334
+          },
+          {
+            "index": 0,
+            "seconds": 101.668
+          },
+          {
+            "index": 1,
+            "seconds": 102.334
+          },
+          {
+            "index": 1,
+            "seconds": 102.334
+          },
+          {
+            "index": 1,
+            "seconds": 102.334
+          },
+          {
+            "index": 1,
+            "seconds": 102.334
+          },
+          {
+            "index": 1,
+            "seconds": 102.334
+          },
+          {
+            "index": 1,
+            "seconds": 102.334
+          },
+          {
+            "index": 1,
+            "seconds": 102.334
+          },
+          {
+            "index": 1,
+            "seconds": 102.334
+          },
+          {
+            "index": 1,
+            "seconds": 102.334
+          },
+          {
+            "index": 1,
+            "seconds": 102.334
+          },
+          {
+            "index": 1,
+            "seconds": 102.334
+          },
+          {
+            "index": 0,
+            "seconds": 102.334
+          },
+          {
+            "index": 6,
+            "seconds": 102.334
+          },
+          {
+            "index": 6,
+            "seconds": 102.334
+          },
+          {
+            "index": 0,
+            "seconds": 102.334
+          },
+          {
+            "index": 6,
+            "seconds": 102.334
+          },
+          {
+            "index": 6,
+            "seconds": 102.334
+          },
+          {
+            "index": 6,
+            "seconds": 102.668
+          },
+          {
+            "index": 2,
+            "seconds": 103.334
+          },
+          {
+            "index": 1,
+            "seconds": 103.334
+          },
+          {
+            "index": 2,
+            "seconds": 103.334
+          },
+          {
+            "index": 1,
+            "seconds": 103.334
+          },
+          {
+            "index": 2,
+            "seconds": 103.334
+          },
+          {
+            "index": 2,
+            "seconds": 103.334
+          },
+          {
+            "index": 2,
+            "seconds": 103.334
+          },
+          {
+            "index": 2,
+            "seconds": 103.334
+          },
+          {
+            "index": 2,
+            "seconds": 103.334
+          },
+          {
+            "index": 0,
+            "seconds": 103.334
+          },
+          {
+            "index": 1,
+            "seconds": 103.334
+          },
+          {
+            "index": 6,
+            "seconds": 103.334
+          },
+          {
+            "index": 6,
+            "seconds": 103.334
+          },
+          {
+            "index": 0,
+            "seconds": 103.334
+          },
+          {
+            "index": 6,
+            "seconds": 103.334
+          },
+          {
+            "index": 6,
+            "seconds": 103.334
+          },
+          {
+            "index": 6,
+            "seconds": 103.334
+          },
+          {
+            "index": 0,
+            "seconds": 103.334
+          },
+          {
+            "index": 2,
+            "seconds": 104.334
+          },
+          {
+            "index": 2,
+            "seconds": 104.334
+          },
+          {
+            "index": 2,
+            "seconds": 104.334
+          },
+          {
+            "index": 2,
+            "seconds": 104.334
+          },
+          {
+            "index": 2,
+            "seconds": 104.334
+          },
+          {
+            "index": 2,
+            "seconds": 104.334
+          },
+          {
+            "index": 2,
+            "seconds": 104.334
+          },
+          {
+            "index": 2,
+            "seconds": 104.668
+          },
+          {
+            "index": 2,
+            "seconds": 105.334
+          },
+          {
+            "index": 2,
+            "seconds": 105.334
+          },
+          {
+            "index": 3,
+            "seconds": 105.334
+          },
+          {
+            "index": 2,
+            "seconds": 105.334
+          },
+          {
+            "index": 1,
+            "seconds": 105.334
+          },
+          {
+            "index": 3,
+            "seconds": 105.334
+          },
+          {
+            "index": 2,
+            "seconds": 105.334
+          },
+          {
+            "index": 1,
+            "seconds": 105.334
+          },
+          {
+            "index": 3,
+            "seconds": 105.334
+          },
+          {
+            "index": 6,
+            "seconds": 105.334
+          },
+          {
+            "index": 6,
+            "seconds": 105.334
+          },
+          {
+            "index": 2,
+            "seconds": 105.334
+          },
+          {
+            "index": 1,
+            "seconds": 105.334
+          },
+          {
+            "index": 1,
+            "seconds": 105.334
+          },
+          {
+            "index": 1,
+            "seconds": 105.334
+          },
+          {
+            "index": 1,
+            "seconds": 105.334
+          },
+          {
+            "index": 1,
+            "seconds": 105.334
+          },
+          {
+            "index": 1,
+            "seconds": 105.334
+          },
+          {
+            "index": 0,
+            "seconds": 105.334
+          },
+          {
+            "index": 0,
+            "seconds": 105.334
+          },
+          {
+            "index": 0,
+            "seconds": 105.668
+          },
+          {
+            "index": 0,
+            "seconds": 106.001
+          },
+          {
+            "index": 0,
+            "seconds": 106.001
+          },
+          {
+            "index": 0,
+            "seconds": 106.334
+          },
+          {
+            "index": 1,
+            "seconds": 106.334
+          },
+          {
+            "index": 0,
+            "seconds": 106.334
+          },
+          {
+            "index": 3,
+            "seconds": 106.334
+          },
+          {
+            "index": 3,
+            "seconds": 106.334
+          },
+          {
+            "index": 3,
+            "seconds": 106.334
+          },
+          {
+            "index": 3,
+            "seconds": 106.334
+          },
+          {
+            "index": 3,
+            "seconds": 106.334
+          },
+          {
+            "index": 3,
+            "seconds": 106.334
+          },
+          {
+            "index": 3,
+            "seconds": 107.334
+          },
+          {
+            "index": 3,
+            "seconds": 107.334
+          },
+          {
+            "index": 3,
+            "seconds": 107.334
+          },
+          {
+            "index": 3,
+            "seconds": 107.334
+          },
+          {
+            "index": 3,
+            "seconds": 107.334
+          },
+          {
+            "index": 3,
+            "seconds": 107.334
+          },
+          {
+            "index": 6,
+            "seconds": 107.334
+          },
+          {
+            "index": 0,
+            "seconds": 107.334
+          },
+          {
+            "index": 6,
+            "seconds": 107.334
+          },
+          {
+            "index": 6,
+            "seconds": 107.334
+          },
+          {
+            "index": 0,
+            "seconds": 107.334
+          },
+          {
+            "index": 6,
+            "seconds": 107.334
+          },
+          {
+            "index": 6,
+            "seconds": 107.334
+          },
+          {
+            "index": 3,
+            "seconds": 108.334
+          },
+          {
+            "index": 3,
+            "seconds": 108.334
+          },
+          {
+            "index": 1,
+            "seconds": 108.334
+          },
+          {
+            "index": 4,
+            "seconds": 108.334
+          },
+          {
+            "index": 3,
+            "seconds": 108.334
+          },
+          {
+            "index": 2,
+            "seconds": 108.334
+          },
+          {
+            "index": 1,
+            "seconds": 108.334
+          },
+          {
+            "index": 4,
+            "seconds": 108.334
+          },
+          {
+            "index": 3,
+            "seconds": 108.334
+          },
+          {
+            "index": 2,
+            "seconds": 108.334
+          },
+          {
+            "index": 6,
+            "seconds": 108.334
+          },
+          {
+            "index": 0,
+            "seconds": 108.334
+          },
+          {
+            "index": 1,
+            "seconds": 108.334
+          },
+          {
+            "index": 6,
+            "seconds": 108.334
+          },
+          {
+            "index": 2,
+            "seconds": 108.334
+          },
+          {
+            "index": 2,
+            "seconds": 109.334
+          },
+          {
+            "index": 2,
+            "seconds": 109.334
+          },
+          {
+            "index": 2,
+            "seconds": 109.334
+          },
+          {
+            "index": 2,
+            "seconds": 109.334
+          },
+          {
+            "index": 2,
+            "seconds": 109.334
+          },
+          {
+            "index": 2,
+            "seconds": 109.334
+          },
+          {
+            "index": 4,
+            "seconds": 109.334
+          },
+          {
+            "index": 3,
+            "seconds": 109.334
+          },
+          {
+            "index": 6,
+            "seconds": 109.334
+          },
+          {
+            "index": 2,
+            "seconds": 109.334
+          },
+          {
+            "index": 0,
+            "seconds": 109.334
+          },
+          {
+            "index": 1,
+            "seconds": 109.334
+          },
+          {
+            "index": 6,
+            "seconds": 109.334
+          },
+          {
+            "index": 4,
+            "seconds": 109.334
+          },
+          {
+            "index": 4,
+            "seconds": 109.334
+          },
+          {
+            "index": 4,
+            "seconds": 110.334
+          },
+          {
+            "index": 4,
+            "seconds": 110.334
+          },
+          {
+            "index": 4,
+            "seconds": 110.334
+          },
+          {
+            "index": 4,
+            "seconds": 110.334
+          },
+          {
+            "index": 4,
+            "seconds": 110.334
+          },
+          {
+            "index": 4,
+            "seconds": 111.334
+          },
+          {
+            "index": 4,
+            "seconds": 111.334
+          },
+          {
+            "index": 4,
+            "seconds": 111.334
+          },
+          {
+            "index": 4,
+            "seconds": 111.334
+          },
+          {
+            "index": 4,
+            "seconds": 111.334
+          },
+          {
+            "index": 4,
+            "seconds": 111.334
+          },
+          {
+            "index": 3,
+            "seconds": 111.334
+          },
+          {
+            "index": 6,
+            "seconds": 111.334
+          },
+          {
+            "index": 6,
+            "seconds": 111.334
+          },
+          {
+            "index": 2,
+            "seconds": 111.334
+          },
+          {
+            "index": 1,
+            "seconds": 111.334
+          },
+          {
+            "index": 0,
+            "seconds": 111.334
+          },
+          {
+            "index": 6,
+            "seconds": 111.334
+          },
+          {
+            "index": 4,
+            "seconds": 112.334
+          },
+          {
+            "index": 4,
+            "seconds": 112.334
+          },
+          {
+            "index": 3,
+            "seconds": 112.334
+          },
+          {
+            "index": 6,
+            "seconds": 112.334
+          },
+          {
+            "index": 4,
+            "seconds": 112.334
+          },
+          {
+            "index": 2,
+            "seconds": 112.334
+          },
+          {
+            "index": 1,
+            "seconds": 112.334
+          },
+          {
+            "index": 0,
+            "seconds": 112.334
+          },
+          {
+            "index": 6,
+            "seconds": 112.334
+          },
+          {
+            "index": 3,
+            "seconds": 112.334
+          },
+          {
+            "index": 6,
+            "seconds": 112.334
+          },
+          {
+            "index": 4,
+            "seconds": 112.334
+          },
+          {
+            "index": 6,
+            "seconds": 112.334
+          },
+          {
+            "index": 2,
+            "seconds": 112.334
+          },
+          {
+            "index": 0,
+            "seconds": 112.334
+          },
+          {
+            "index": 1,
+            "seconds": 112.334
+          },
+          {
+            "index": 6,
+            "seconds": 112.334
+          },
+          {
+            "index": 3,
+            "seconds": 112.334
+          },
+          {
+            "index": 3,
+            "seconds": 112.334
+          },
+          {
+            "index": 3,
+            "seconds": 113.334
+          },
+          {
+            "index": 3,
+            "seconds": 113.334
+          },
+          {
+            "index": 3,
+            "seconds": 113.334
+          },
+          {
+            "index": 3,
+            "seconds": 113.334
+          },
+          {
+            "index": 3,
+            "seconds": 113.334
+          },
+          {
+            "index": 3,
+            "seconds": 113.334
+          },
+          {
+            "index": 6,
+            "seconds": 113.334
+          },
+          {
+            "index": 4,
+            "seconds": 113.334
+          },
+          {
+            "index": 2,
+            "seconds": 113.334
+          },
+          {
+            "index": 0,
+            "seconds": 113.334
+          },
+          {
+            "index": 1,
+            "seconds": 113.334
+          },
+          {
+            "index": 6,
+            "seconds": 113.334
+          },
+          {
+            "index": 6,
+            "seconds": 113.334
+          },
+          {
+            "index": 3,
+            "seconds": 113.334
+          },
+          {
+            "index": 4,
+            "seconds": 113.334
+          },
+          {
+            "index": 6,
+            "seconds": 113.334
+          },
+          {
+            "index": 2,
+            "seconds": 113.334
+          },
+          {
+            "index": 1,
+            "seconds": 113.334
+          },
+          {
+            "index": 0,
+            "seconds": 113.334
+          },
+          {
+            "index": 6,
+            "seconds": 113.334
+          },
+          {
+            "index": 3,
+            "seconds": 113.334
+          },
+          {
+            "index": 6,
+            "seconds": 113.334
+          },
+          {
+            "index": 2,
+            "seconds": 113.334
+          },
+          {
+            "index": 0,
+            "seconds": 113.334
+          },
+          {
+            "index": 1,
+            "seconds": 113.334
+          },
+          {
+            "index": 6,
+            "seconds": 113.334
+          },
+          {
+            "index": 6,
+            "seconds": 113.334
+          },
+          {
+            "index": 4,
+            "seconds": 114.334
+          },
+          {
+            "index": 3,
+            "seconds": 114.334
+          },
+          {
+            "index": 4,
+            "seconds": 114.334
+          },
+          {
+            "index": 4,
+            "seconds": 114.334
+          },
+          {
+            "index": 4,
+            "seconds": 115.334
+          },
+          {
+            "index": 4,
+            "seconds": 115.334
+          },
+          {
+            "index": 4,
+            "seconds": 115.334
+          },
+          {
+            "index": 4,
+            "seconds": 115.334
+          },
+          {
+            "index": 4,
+            "seconds": 115.334
+          },
+          {
+            "index": 6,
+            "seconds": 115.334
+          },
+          {
+            "index": 2,
+            "seconds": 115.334
+          },
+          {
+            "index": 0,
+            "seconds": 115.334
+          },
+          {
+            "index": 1,
+            "seconds": 115.334
+          },
+          {
+            "index": 6,
+            "seconds": 115.334
+          },
+          {
+            "index": 3,
+            "seconds": 115.334
+          },
+          {
+            "index": 6,
+            "seconds": 115.334
+          },
+          {
+            "index": 4,
+            "seconds": 116.334
+          }
+        ],
+        "variation": 0
+      }
+    ],
+    "wall_seconds": 14.0940696
+  }
+}

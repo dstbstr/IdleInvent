@@ -1,4 +1,5 @@
 #include <GE/Simulation/EventSimulation.h>
+#include <GE/Simulation/ExperimentalStrategies.h>
 #include <GE/Simulation/IStrategy.h>
 #include <gtest/gtest.h>
 #include <thread>
@@ -94,6 +95,141 @@ namespace {
 		EXPECT_EQ(result->FinalState.ClickUpgrades, 0);
 		EXPECT_EQ(result->FinalState.PrestigeLevel, 1);
 		EXPECT_EQ(result->Elapsed, BaseTime{1334});
+	}
+
+	TEST(EventSimulationTest, ExperimentalPrestigeThresholdRespectsGainAndStrictBoundary) {
+		Economy economy{.Generators = {{.Name = "Farm", .OutputResource = "food", .Income = Curve{"x"}, .Costs = {{"food", Curve{"1000000"}}}}},
+			.Prestige = PrestigeRule{"food", "10 * 10 ^ p"}};
+		for(auto level : {0u, 1u, 2u}) {
+			auto requirement = 10.0 * std::pow(10.0, level);
+			for(auto delta : {-1.0, 0.0, 1.0}) {
+				auto goal = requirement * (static_cast<double>(level) + 3) + delta;
+				SimulationState state{.Generators = {{1, ZeroTime}}, .PrestigeLevel = level};
+				SimulationOptions options{.Goal = SimulationGoal::ResourceBalance, .TimeLimit = OneSecond * 100000,
+					.MaxActions = 1, .Targets = {{"food", goal}}, .PrestigeResetCounts = {1}};
+				auto result = Experimental::RunPrestigeThresholdOpportunist(economy, state, options);
+				ASSERT_TRUE(result) << result.error();
+				if(delta > 0) {
+					ASSERT_EQ(result->Actions.size(), 1u);
+					EXPECT_EQ(result->Actions.front().GeneratorIndex, 1u);
+					EXPECT_EQ(result->FinalState.PrestigeLevel, level + 1);
+				} else {
+					EXPECT_TRUE(result->Actions.empty());
+					EXPECT_EQ(result->FinalState.PrestigeLevel, level);
+					EXPECT_EQ(result->Stop, SimulationStop::ObjectiveReached);
+				}
+			}
+		}
+	}
+
+	TEST(EventSimulationTest, ExperimentalPrestigeThresholdPreservesPlainOpportunist) {
+		Economy economy{.Generators = {{.Name = "Farm", .OutputResource = "food", .Income = Curve{"x"}, .Costs = {{"food", Curve{"10"}}}}}};
+		SimulationState state{.Generators = {{1, ZeroTime}}};
+		SimulationOptions options{.Goal = SimulationGoal::ResourceBalance, .TimeLimit = OneSecond * 1000, .Targets = {{"food", 100}}};
+		auto baseline = RunEventSimulation(economy, state, options, StrategyKind::Opportunist, 0);
+		auto experimental = Experimental::RunPrestigeThresholdOpportunist(economy, state, options);
+		ASSERT_TRUE(baseline) << baseline.error();
+		ASSERT_TRUE(experimental) << experimental.error();
+		EXPECT_EQ(experimental->Elapsed, baseline->Elapsed);
+		ASSERT_EQ(experimental->Actions.size(), baseline->Actions.size());
+		for(size_t i = 0; i < baseline->Actions.size(); ++i) {
+			EXPECT_EQ(experimental->Actions[i].GeneratorIndex, baseline->Actions[i].GeneratorIndex);
+			EXPECT_EQ(experimental->Actions[i].Elapsed, baseline->Actions[i].Elapsed);
+		}
+		economy.Prestige = PrestigeRule{"other", "10"};
+		EXPECT_FALSE(Experimental::RunPrestigeThresholdOpportunist(economy, state, options));
+	}
+
+	TEST(EventSimulationTest, ExperimentalPrestigeThresholdComparesPendingPurchaseAndResetWait) {
+		Economy economy{.Generators = {{.Name = "Farm", .OutputResource = "food", .Income = Curve{"x"},
+			.Costs = {{"food", Curve{"10 * 10 ^ (x - 1)"}}}}},
+			.Prestige = PrestigeRule{"food", "20 * 100 ^ p"}};
+		SimulationState state{.Generators = {{1, ZeroTime}}};
+		SimulationOptions options{.Goal = SimulationGoal::ResourceBalance, .TimeLimit = OneSecond * 1000, .MaxActions = 2,
+			.Targets = {{"food", 300}}, .PrestigeResetCounts = {1}};
+		auto result = Experimental::RunPrestigeThresholdOpportunist(economy, state, options);
+		ASSERT_TRUE(result) << result.error();
+		ASSERT_EQ(result->Actions.size(), 2u);
+		EXPECT_EQ(result->Actions[0].GeneratorIndex, 0u);
+		EXPECT_EQ(result->Actions[0].Elapsed, OneSecond * 10);
+		EXPECT_EQ(result->Actions[1].GeneratorIndex, 1u);
+		EXPECT_EQ(result->Actions[1].Elapsed, OneSecond * 20);
+	}
+
+	TEST(EventSimulationTest, ExperimentalMilestoneCreditsProgressWithoutDoubleCounting) {
+		for(auto [count, value] : {std::pair{0u, 22.4}, {1u, 41.8}, {2u, 61.2}, {3u, 80.6}, {4u, 100.0}, {5u, 22.4}}) {
+			for(auto delta : {-0.01, 0.01}) {
+				Economy economy{.Generators = {
+					{.Name = "Milestone", .OutputResource = "food", .Income = Curve{"3 * x"},
+						.Costs = {{"food", Curve{"1"}}}, .Thresholds = {{5, 112.0 / 15.0, 1}}},
+					{.Name = "Other", .OutputResource = "food", .Income = Curve{std::to_string(value + delta) + " * x"},
+						.Costs = {{"food", Curve{"1"}}}}
+				}};
+				SimulationState state{.Generators = {{count, ZeroTime}, {1, ZeroTime}}};
+				state.Resources.AddBalance("food", 1);
+				SimulationOptions options{.Goal = SimulationGoal::ResourceBalance, .TimeLimit = OneSecond * 100,
+					.MaxActions = 1, .Targets = {{"food", 1000000}}};
+				auto result = Experimental::RunMilestoneOpportunist(economy, state, options, false);
+				ASSERT_TRUE(result) << result.error();
+				ASSERT_EQ(result->Actions.size(), 1u);
+				EXPECT_EQ(result->Actions[0].GeneratorIndex, delta < 0 ? 0u : 1u) << "count " << count;
+			}
+		}
+	}
+
+	TEST(EventSimulationTest, ExperimentalBundleComparesFullCostAndCommitsToMilestone) {
+		Economy economy{.Generators = {
+			{.Name = "Milestone", .OutputResource = "food", .Income = Curve{"x"},
+				.Costs = {{"food", Curve{"1"}}}, .Thresholds = {{5, 20, 1}}},
+			{.Name = "Other", .OutputResource = "food", .Income = Curve{"5 * x"}, .Costs = {{"food", Curve{"1"}}}}
+		}};
+		SimulationState state{.Generators = {{1, ZeroTime}, {0, ZeroTime}}};
+		state.Resources.AddBalance("food", 100000);
+		SimulationOptions options{.Goal = SimulationGoal::ResourceBalance, .TimeLimit = OneSecond * 100,
+			.MaxActions = 4, .Targets = {{"food", 1000000}}};
+		auto result = Experimental::RunMilestoneBundleOpportunist(economy, state, options, false);
+		ASSERT_TRUE(result) << result.error();
+		ASSERT_EQ(result->Actions.size(), 4u);
+		for(auto& action : result->Actions) EXPECT_EQ(action.GeneratorIndex, 0u);
+		options.MaxActions = 3;
+		result = Experimental::RunMilestoneBundleOpportunist(economy, state, options, false);
+		ASSERT_TRUE(result) << result.error();
+		ASSERT_FALSE(result->Actions.empty());
+		EXPECT_EQ(result->Actions.front().GeneratorIndex, 1u);
+		options.MaxActions = 4;
+		economy.Generators[0].Costs["food"] = Curve{"1 + 1000 * x"};
+		result = Experimental::RunMilestoneBundleOpportunist(economy, state, options, false);
+		ASSERT_TRUE(result) << result.error();
+		ASSERT_FALSE(result->Actions.empty());
+		EXPECT_EQ(result->Actions.front().GeneratorIndex, 1u);
+	}
+
+	TEST(EventSimulationTest, ExperimentalMilestoneHandlesThresholdKindsAndRestartsProgress) {
+		for(auto kind : {0, 1, 2, 3}) {
+			for(auto delta : {-0.01, 0.01}) {
+				auto count = kind == 3 ? 5u : 0u;
+				auto value = kind == 3 ? 18.0 : 6.0;
+				Economy economy{.Generators = {
+					{.Name = "Milestone", .OutputResource = "food", .Income = Curve{"3 * x"},
+						.Costs = {{"food", Curve{"1"}}}},
+					{.Name = "Other", .OutputResource = "food", .Income = Curve{std::to_string(value + delta) + " * x"},
+						.Costs = {{"food", Curve{"1"}}}}
+				}};
+				auto& generator = economy.Generators[0];
+				if(kind == 0) generator.Thresholds = {{5, 2, 1}};
+				if(kind == 1) generator.Income.Thresholds = {{5, 2}};
+				if(kind == 2) generator.PayoutIntervalMultiplier.Thresholds = {{5, 0.5}};
+				if(kind == 3) generator.Thresholds = {{5, 2, 1}, {10, 2, 1}};
+				SimulationState state{.Generators = {{count, ZeroTime}, {1, ZeroTime}}};
+				state.Resources.AddBalance("food", 1);
+				SimulationOptions options{.Goal = SimulationGoal::ResourceBalance, .TimeLimit = OneSecond * 100,
+					.MaxActions = 1, .Targets = {{"food", 1000000}}};
+				auto result = Experimental::RunMilestoneOpportunist(economy, state, options, false);
+				ASSERT_TRUE(result) << result.error();
+				ASSERT_EQ(result->Actions.size(), 1u);
+				EXPECT_EQ(result->Actions[0].GeneratorIndex, delta < 0 ? 0u : 1u) << "kind " << kind;
+			}
+		}
 	}
 
 	TEST(EventSimulationTest, ClickClockPersistsAcrossSimulationSegments) {

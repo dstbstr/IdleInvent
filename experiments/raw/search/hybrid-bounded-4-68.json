@@ -1,0 +1,73 @@
+[
+  {
+    "economy": 4,
+    "max_wait": 9.982,
+    "objective_reached": true,
+    "purchases": 54,
+    "run_id": 14,
+    "seconds": 203.205,
+    "source_run_id": null,
+    "strategy": "Opportunist",
+    "timed_out": false,
+    "variation": 68,
+    "wall_seconds": 0.0027498
+  },
+  {
+    "economy": 4,
+    "max_wait": 67.73500000000001,
+    "objective_reached": true,
+    "purchases": 178,
+    "run_id": 15,
+    "seconds": 192.049,
+    "source_run_id": null,
+    "strategy": "Hybrid 1",
+    "timed_out": false,
+    "variation": 68,
+    "wall_seconds": 3.1349033
+  },
+  {
+    "economy": 4,
+    "max_wait": 9.982,
+    "objective_reached": true,
+    "purchases": 178,
+    "run_id": 20,
+    "seconds": 132.035,
+    "source_run_id": null,
+    "strategy": "Hybrid 3",
+    "timed_out": false,
+    "variation": 68,
+    "wall_seconds": 84.8458089
+  },
+  {
+    "converged": true,
+    "economy": 4,
+    "evaluations": 3570,
+    "max_wait": 9.982,
+    "objective_reached": true,
+    "passes": 2,
+    "purchases": 178,
+    "run_id": 21,
+    "seconds": 129.676,
+    "source_run_id": 20,
+    "strategy": "Hill climb",
+    "timed_out": false,
+    "variation": 68,
+    "wall_seconds": 1.1694305
+  },
+  {
+    "converged": true,
+    "economy": 4,
+    "evaluations": 3590,
+    "max_wait": 9.982,
+    "objective_reached": true,
+    "passes": 2,
+    "purchases": 180,
+    "run_id": 22,
+    "seconds": 129.949,
+    "source_run_id": 20,
+    "strategy": "Forward pass",
+    "timed_out": false,
+    "variation": 68,
+    "wall_seconds": 2.5903927
+  }
+]

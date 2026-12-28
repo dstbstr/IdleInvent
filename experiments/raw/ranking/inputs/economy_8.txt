@@ -1,0 +1,11 @@
+h:"Click Academy - Linear"
+g:"Students" "clicks" "1 * x" 1000
+c:"clicks" "10 * 1.15 ^ (x + 0) + 0"
+g:"Classrooms" "clicks" "10 * x" 1000
+c:"clicks" "100 * 1.15 ^ (x + 0) + 0"
+g:"Schools" "clicks" "100 * x" 1000
+c:"clicks" "1500 * 1.15 ^ (x + 0) + 0"
+g:"Universities" "clicks" "1000 * x" 1000
+c:"clicks" "25000 * 1.15 ^ (x + 0) + 0"
+g:"States" "clicks" "10000 * x" 1000
+c:"clicks" "400000 * 1.15 ^ (x + 0) + 0"

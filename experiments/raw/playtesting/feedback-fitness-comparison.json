@@ -1,0 +1,3938 @@
+{
+  "method": "Spearman correlation; average repeated 8/1 before primary comparison (5 distinct variations). Fun is engagement proxy, pacing satisfaction separate. Also report all 6 and leave-one-variation-out sensitivity. Human scores use earliest-affordable replay, not actual click timings. AI uses latest saved unoptimized Opportunist.",
+  "profiles": {
+    "Smooth Pacing - Log 3 - Unconstrained Duration": {
+      "completion_time": {
+        "maximum": 700.0,
+        "minimum": 500.0,
+        "penalty_distance": 600.0,
+        "weight": 0.0
+      },
+      "final_wait": {
+        "maximum": 30.0,
+        "minimum": 30.0,
+        "penalty_distance": 30.0,
+        "unit": "seconds",
+        "weight": 2.0
+      },
+      "optimization_gain": {
+        "maximum": 40.0,
+        "minimum": 15.0,
+        "penalty_distance": 5.0,
+        "weight": 0.0
+      },
+      "purchase_wait": {
+        "curve": "log(x+1)*3",
+        "maximum": 30.0,
+        "minimum": 5.0,
+        "penalty_distance": 100.0,
+        "weight": 2.0
+      },
+      "streak_length": {
+        "maximum": 5.0,
+        "minimum": 1.0,
+        "penalty_distance": 5.0,
+        "weight": 0.0
+      }
+    },
+    "Smooth Pacing - Unconstrained Duration": {
+      "completion_time": {
+        "maximum": 700.0,
+        "minimum": 500.0,
+        "penalty_distance": 600.0,
+        "weight": 0.0
+      },
+      "final_wait": {
+        "maximum": 30.0,
+        "minimum": 30.0,
+        "penalty_distance": 30.0,
+        "unit": "seconds",
+        "weight": 2.0
+      },
+      "optimization_gain": {
+        "maximum": 40.0,
+        "minimum": 15.0,
+        "penalty_distance": 5.0,
+        "weight": 0.0
+      },
+      "purchase_wait": {
+        "curve": "log(x+1)*10",
+        "maximum": 30.0,
+        "minimum": 5.0,
+        "penalty_distance": 100.0,
+        "weight": 2.0
+      },
+      "streak_length": {
+        "maximum": 5.0,
+        "minimum": 1.0,
+        "penalty_distance": 5.0,
+        "weight": 0.0
+      }
+    },
+    "Ten Minute Sprint": {
+      "completion_time": {
+        "maximum": 700.0,
+        "minimum": 500.0,
+        "penalty_distance": 600.0,
+        "weight": 8.0
+      },
+      "final_wait": {
+        "maximum": 30.0,
+        "minimum": 30.0,
+        "penalty_distance": 30.0,
+        "unit": "seconds",
+        "weight": 0.0
+      },
+      "optimization_gain": {
+        "maximum": 40.0,
+        "minimum": 15.0,
+        "penalty_distance": 5.0,
+        "weight": 1.0
+      },
+      "purchase_wait": {
+        "maximum": 30.0,
+        "minimum": 5.0,
+        "penalty_distance": 30.0,
+        "weight": 2.0
+      },
+      "streak_length": {
+        "maximum": 5.0,
+        "minimum": 1.0,
+        "penalty_distance": 5.0,
+        "weight": 1.0
+      }
+    },
+    "Ten Minute Sprint - Smooth Pacing": {
+      "completion_time": {
+        "maximum": 700.0,
+        "minimum": 500.0,
+        "penalty_distance": 600.0,
+        "weight": 8.0
+      },
+      "final_wait": {
+        "maximum": 30.0,
+        "minimum": 30.0,
+        "penalty_distance": 30.0,
+        "unit": "seconds",
+        "weight": 0.0
+      },
+      "optimization_gain": {
+        "maximum": 40.0,
+        "minimum": 15.0,
+        "penalty_distance": 5.0,
+        "weight": 1.0
+      },
+      "purchase_wait": {
+        "curve": "2 + 28 * ((x - 1) / 99) ^ 6",
+        "maximum": 30.0,
+        "minimum": 5.0,
+        "penalty_distance": 100.0,
+        "weight": 2.0
+      },
+      "streak_length": {
+        "maximum": 5.0,
+        "minimum": 1.0,
+        "penalty_distance": 5.0,
+        "weight": 1.0
+      }
+    },
+    "U Pacing - Quadratic - Unconstrained Duration": {
+      "completion_time": {
+        "maximum": 700.0,
+        "minimum": 500.0,
+        "penalty_distance": 600.0,
+        "weight": 0.0
+      },
+      "final_wait": {
+        "maximum": 30.0,
+        "minimum": 30.0,
+        "penalty_distance": 30.0,
+        "unit": "seconds",
+        "weight": 2.0
+      },
+      "optimization_gain": {
+        "maximum": 40.0,
+        "minimum": 15.0,
+        "penalty_distance": 5.0,
+        "weight": 0.0
+      },
+      "purchase_wait": {
+        "curve": "2 + 8 * ((x - 30) / 29) ^ 2",
+        "maximum": 30.0,
+        "minimum": 5.0,
+        "penalty_distance": 100.0,
+        "weight": 2.0
+      },
+      "streak_length": {
+        "maximum": 5.0,
+        "minimum": 1.0,
+        "penalty_distance": 5.0,
+        "weight": 0.0
+      }
+    },
+    "U Pacing - Quartic - Unconstrained Duration": {
+      "completion_time": {
+        "maximum": 700.0,
+        "minimum": 500.0,
+        "penalty_distance": 600.0,
+        "weight": 0.0
+      },
+      "final_wait": {
+        "maximum": 30.0,
+        "minimum": 30.0,
+        "penalty_distance": 30.0,
+        "unit": "seconds",
+        "weight": 2.0
+      },
+      "optimization_gain": {
+        "maximum": 40.0,
+        "minimum": 15.0,
+        "penalty_distance": 5.0,
+        "weight": 0.0
+      },
+      "purchase_wait": {
+        "curve": "2 + 8 * ((x - 30) / 29) ^ 4",
+        "maximum": 30.0,
+        "minimum": 5.0,
+        "penalty_distance": 100.0,
+        "weight": 2.0
+      },
+      "streak_length": {
+        "maximum": 5.0,
+        "minimum": 1.0,
+        "penalty_distance": 5.0,
+        "weight": 0.0
+      }
+    }
+  },
+  "rows": [
+    {
+      "economy": 8,
+      "variation": 1,
+      "feedback": {
+        "assessment_id": 1,
+        "difficulty": 0.46195653080940247,
+        "fun": 0.5285326242446899,
+        "human_elapsed_seconds": 273.105,
+        "human_purchase_count": 67,
+        "pacing_satisfaction": 0.52173912525177,
+        "pacing_speed": 0.5,
+        "playlist": {
+          "item_id": 1,
+          "name": "Playlist"
+        },
+        "recorded_at": "2026-12-23T23:55:55.385Z",
+        "run_id": 14,
+        "scale": "unit_interval",
+        "scenario_id": 1
+      },
+      "scores": {
+        "Smooth Pacing - Log 3 - Unconstrained Duration": {
+          "comparison_run_id": null,
+          "metrics": {
+            "completion_time": {
+              "average": 270.0,
+              "contribution": 0.0,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.27710843373493976,
+              "weight_fraction": 0.0
+            },
+            "final_wait": {
+              "average": 15.0,
+              "contribution": 0.33333333333333337,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.3333333333333333,
+              "unit": "seconds",
+              "weight_fraction": 0.5
+            },
+            "purchase_wait": {
+              "average": 3.8059701492537314,
+              "contribution": 0.26887738172766573,
+              "maximum": 15.0,
+              "minimum": 1.0,
+              "penalty": 0.46224523654466854,
+              "weight_fraction": 0.5
+            },
+            "streak_length": {
+              "average": 13.4,
+              "contribution": 0.0,
+              "maximum": 21.0,
+              "minimum": 5.0,
+              "penalty": 0.5051587301587301,
+              "weight_fraction": 0.0
+            }
+          },
+          "objective_reached": true,
+          "objective_type": "resource_balance",
+          "purchase_count": 67,
+          "score": 0.6022107150609991,
+          "unreadable_runs": []
+        },
+        "Smooth Pacing - Unconstrained Duration": {
+          "comparison_run_id": null,
+          "metrics": {
+            "completion_time": {
+              "average": 270.0,
+              "contribution": 0.0,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.27710843373493976,
+              "weight_fraction": 0.0
+            },
+            "final_wait": {
+              "average": 15.0,
+              "contribution": 0.33333333333333337,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.3333333333333333,
+              "unit": "seconds",
+              "weight_fraction": 0.5
+            },
+            "purchase_wait": {
+              "average": 3.8059701492537314,
+              "contribution": 0.2657299932076271,
+              "maximum": 15.0,
+              "minimum": 1.0,
+              "penalty": 0.46854001358474584,
+              "weight_fraction": 0.5
+            },
+            "streak_length": {
+              "average": 13.4,
+              "contribution": 0.0,
+              "maximum": 21.0,
+              "minimum": 5.0,
+              "penalty": 0.5051587301587301,
+              "weight_fraction": 0.0
+            }
+          },
+          "objective_reached": true,
+          "objective_type": "resource_balance",
+          "purchase_count": 67,
+          "score": 0.5990633265409604,
+          "unreadable_runs": []
+        },
+        "Ten Minute Sprint": {
+          "comparison_run_id": null,
+          "metrics": {
+            "completion_time": {
+              "average": 270.0,
+              "contribution": 0.5257393209200438,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.27710843373493976,
+              "weight_fraction": 0.7272727272727273
+            },
+            "final_wait": {
+              "average": 15.0,
+              "contribution": 0.0,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.3333333333333333,
+              "unit": "seconds",
+              "weight_fraction": 0.0
+            },
+            "purchase_wait": {
+              "average": 3.8059701492537314,
+              "contribution": 0.17160943209993285,
+              "maximum": 15.0,
+              "minimum": 1.0,
+              "penalty": 0.05614812345036932,
+              "weight_fraction": 0.18181818181818182
+            },
+            "streak_length": {
+              "average": 13.4,
+              "contribution": 0.04498556998556999,
+              "maximum": 21.0,
+              "minimum": 5.0,
+              "penalty": 0.5051587301587301,
+              "weight_fraction": 0.09090909090909091
+            }
+          },
+          "objective_reached": true,
+          "objective_type": "resource_balance",
+          "purchase_count": 67,
+          "score": 0.7423343230055467,
+          "unreadable_runs": []
+        },
+        "Ten Minute Sprint - Smooth Pacing": {
+          "comparison_run_id": null,
+          "metrics": {
+            "completion_time": {
+              "average": 270.0,
+              "contribution": 0.5257393209200438,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.27710843373493976,
+              "weight_fraction": 0.7272727272727273
+            },
+            "final_wait": {
+              "average": 15.0,
+              "contribution": 0.0,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.3333333333333333,
+              "unit": "seconds",
+              "weight_fraction": 0.0
+            },
+            "purchase_wait": {
+              "average": 3.8059701492537314,
+              "contribution": 0.07816644257134997,
+              "maximum": 15.0,
+              "minimum": 1.0,
+              "penalty": 0.5700845658575752,
+              "weight_fraction": 0.18181818181818182
+            },
+            "streak_length": {
+              "average": 13.4,
+              "contribution": 0.04498556998556999,
+              "maximum": 21.0,
+              "minimum": 5.0,
+              "penalty": 0.5051587301587301,
+              "weight_fraction": 0.09090909090909091
+            }
+          },
+          "objective_reached": true,
+          "objective_type": "resource_balance",
+          "purchase_count": 67,
+          "score": 0.6488913334769638,
+          "unreadable_runs": []
+        },
+        "U Pacing - Quadratic - Unconstrained Duration": {
+          "comparison_run_id": null,
+          "metrics": {
+            "completion_time": {
+              "average": 270.0,
+              "contribution": 0.0,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.27710843373493976,
+              "weight_fraction": 0.0
+            },
+            "final_wait": {
+              "average": 15.0,
+              "contribution": 0.33333333333333337,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.3333333333333333,
+              "unit": "seconds",
+              "weight_fraction": 0.5
+            },
+            "purchase_wait": {
+              "average": 3.8059701492537314,
+              "contribution": 0.3273899394451474,
+              "maximum": 15.0,
+              "minimum": 1.0,
+              "penalty": 0.3452201211097053,
+              "weight_fraction": 0.5
+            },
+            "streak_length": {
+              "average": 13.4,
+              "contribution": 0.0,
+              "maximum": 21.0,
+              "minimum": 5.0,
+              "penalty": 0.5051587301587301,
+              "weight_fraction": 0.0
+            }
+          },
+          "objective_reached": true,
+          "objective_type": "resource_balance",
+          "purchase_count": 67,
+          "score": 0.6607232727784808,
+          "unreadable_runs": []
+        },
+        "U Pacing - Quartic - Unconstrained Duration": {
+          "comparison_run_id": null,
+          "metrics": {
+            "completion_time": {
+              "average": 270.0,
+              "contribution": 0.0,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.27710843373493976,
+              "weight_fraction": 0.0
+            },
+            "final_wait": {
+              "average": 15.0,
+              "contribution": 0.33333333333333337,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.3333333333333333,
+              "unit": "seconds",
+              "weight_fraction": 0.5
+            },
+            "purchase_wait": {
+              "average": 3.8059701492537314,
+              "contribution": 0.29464022960307856,
+              "maximum": 15.0,
+              "minimum": 1.0,
+              "penalty": 0.4107195407938429,
+              "weight_fraction": 0.5
+            },
+            "streak_length": {
+              "average": 13.4,
+              "contribution": 0.0,
+              "maximum": 21.0,
+              "minimum": 5.0,
+              "penalty": 0.5051587301587301,
+              "weight_fraction": 0.0
+            }
+          },
+          "objective_reached": true,
+          "objective_type": "resource_balance",
+          "purchase_count": 67,
+          "score": 0.6279735629364119,
+          "unreadable_runs": []
+        }
+      },
+      "ai_scores": {
+        "Smooth Pacing - Log 3 - Unconstrained Duration": {
+          "comparison_run_id": 2,
+          "metrics": {
+            "completion_time": {
+              "average": 230.0,
+              "contribution": 0.0,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.3103448275862069,
+              "weight_fraction": 0.0
+            },
+            "final_wait": {
+              "average": 30.0,
+              "contribution": 0.5,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.0,
+              "unit": "seconds",
+              "weight_fraction": 0.5
+            },
+            "optimization_gain": {
+              "average": 0.0,
+              "contribution": 0.0,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.75,
+              "weight_fraction": 0.0
+            },
+            "purchase_wait": {
+              "average": 3.076923076923077,
+              "contribution": 0.2518898752551144,
+              "maximum": 31.0,
+              "minimum": 0.0,
+              "penalty": 0.49622024948977117,
+              "weight_fraction": 0.5
+            },
+            "streak_length": {
+              "average": 1.6666666666666667,
+              "contribution": 0.0,
+              "maximum": 8.0,
+              "minimum": 1.0,
+              "penalty": 0.021214896214896212,
+              "weight_fraction": 0.0
+            }
+          },
+          "objective_reached": true,
+          "objective_type": "resource_balance",
+          "purchase_count": 65,
+          "score": 0.7518898752551144,
+          "unreadable_runs": []
+        },
+        "Smooth Pacing - Unconstrained Duration": {
+          "comparison_run_id": 2,
+          "metrics": {
+            "completion_time": {
+              "average": 230.0,
+              "contribution": 0.0,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.3103448275862069,
+              "weight_fraction": 0.0
+            },
+            "final_wait": {
+              "average": 30.0,
+              "contribution": 0.5,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.0,
+              "unit": "seconds",
+              "weight_fraction": 0.5
+            },
+            "optimization_gain": {
+              "average": 0.0,
+              "contribution": 0.0,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.75,
+              "weight_fraction": 0.0
+            },
+            "purchase_wait": {
+              "average": 3.076923076923077,
+              "contribution": 0.2623788120886772,
+              "maximum": 31.0,
+              "minimum": 0.0,
+              "penalty": 0.47524237582264556,
+              "weight_fraction": 0.5
+            },
+            "streak_length": {
+              "average": 1.6666666666666667,
+              "contribution": 0.0,
+              "maximum": 8.0,
+              "minimum": 1.0,
+              "penalty": 0.021214896214896212,
+              "weight_fraction": 0.0
+            }
+          },
+          "objective_reached": true,
+          "objective_type": "resource_balance",
+          "purchase_count": 65,
+          "score": 0.7623788120886772,
+          "unreadable_runs": []
+        },
+        "Ten Minute Sprint": {
+          "comparison_run_id": 2,
+          "metrics": {
+            "completion_time": {
+              "average": 230.0,
+              "contribution": 0.45977011494252873,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.3103448275862069,
+              "weight_fraction": 0.6666666666666666
+            },
+            "final_wait": {
+              "average": 30.0,
+              "contribution": 0.0,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.0,
+              "unit": "seconds",
+              "weight_fraction": 0.0
+            },
+            "optimization_gain": {
+              "average": 0.0,
+              "contribution": 0.020833333333333332,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.75,
+              "weight_fraction": 0.08333333333333333
+            },
+            "purchase_wait": {
+              "average": 3.076923076923077,
+              "contribution": 0.15159312935641206,
+              "maximum": 31.0,
+              "minimum": 0.0,
+              "penalty": 0.0904412238615275,
+              "weight_fraction": 0.16666666666666666
+            },
+            "streak_length": {
+              "average": 1.6666666666666667,
+              "contribution": 0.08156542531542531,
+              "maximum": 8.0,
+              "minimum": 1.0,
+              "penalty": 0.021214896214896212,
+              "weight_fraction": 0.08333333333333333
+            }
+          },
+          "objective_reached": true,
+          "objective_type": "resource_balance",
+          "purchase_count": 65,
+          "score": 0.7137620029476995,
+          "unreadable_runs": []
+        },
+        "Ten Minute Sprint - Smooth Pacing": {
+          "comparison_run_id": 2,
+          "metrics": {
+            "completion_time": {
+              "average": 230.0,
+              "contribution": 0.45977011494252873,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.3103448275862069,
+              "weight_fraction": 0.6666666666666666
+            },
+            "final_wait": {
+              "average": 30.0,
+              "contribution": 0.0,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.0,
+              "unit": "seconds",
+              "weight_fraction": 0.0
+            },
+            "optimization_gain": {
+              "average": 0.0,
+              "contribution": 0.020833333333333332,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.75,
+              "weight_fraction": 0.08333333333333333
+            },
+            "purchase_wait": {
+              "average": 3.076923076923077,
+              "contribution": 0.06236747744260862,
+              "maximum": 31.0,
+              "minimum": 0.0,
+              "penalty": 0.6257951353443483,
+              "weight_fraction": 0.16666666666666666
+            },
+            "streak_length": {
+              "average": 1.6666666666666667,
+              "contribution": 0.08156542531542531,
+              "maximum": 8.0,
+              "minimum": 1.0,
+              "penalty": 0.021214896214896212,
+              "weight_fraction": 0.08333333333333333
+            }
+          },
+          "objective_reached": true,
+          "objective_type": "resource_balance",
+          "purchase_count": 65,
+          "score": 0.624536351033896,
+          "unreadable_runs": []
+        },
+        "U Pacing - Quadratic - Unconstrained Duration": {
+          "comparison_run_id": 2,
+          "metrics": {
+            "completion_time": {
+              "average": 230.0,
+              "contribution": 0.0,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.3103448275862069,
+              "weight_fraction": 0.0
+            },
+            "final_wait": {
+              "average": 30.0,
+              "contribution": 0.5,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.0,
+              "unit": "seconds",
+              "weight_fraction": 0.5
+            },
+            "optimization_gain": {
+              "average": 0.0,
+              "contribution": 0.0,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.75,
+              "weight_fraction": 0.0
+            },
+            "purchase_wait": {
+              "average": 3.076923076923077,
+              "contribution": 0.2918061861547516,
+              "maximum": 31.0,
+              "minimum": 0.0,
+              "penalty": 0.4163876276904967,
+              "weight_fraction": 0.5
+            },
+            "streak_length": {
+              "average": 1.6666666666666667,
+              "contribution": 0.0,
+              "maximum": 8.0,
+              "minimum": 1.0,
+              "penalty": 0.021214896214896212,
+              "weight_fraction": 0.0
+            }
+          },
+          "objective_reached": true,
+          "objective_type": "resource_balance",
+          "purchase_count": 65,
+          "score": 0.7918061861547516,
+          "unreadable_runs": []
+        },
+        "U Pacing - Quartic - Unconstrained Duration": {
+          "comparison_run_id": 2,
+          "metrics": {
+            "completion_time": {
+              "average": 230.0,
+              "contribution": 0.0,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.3103448275862069,
+              "weight_fraction": 0.0
+            },
+            "final_wait": {
+              "average": 30.0,
+              "contribution": 0.5,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.0,
+              "unit": "seconds",
+              "weight_fraction": 0.5
+            },
+            "optimization_gain": {
+              "average": 0.0,
+              "contribution": 0.0,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.75,
+              "weight_fraction": 0.0
+            },
+            "purchase_wait": {
+              "average": 3.076923076923077,
+              "contribution": 0.2876541589022496,
+              "maximum": 31.0,
+              "minimum": 0.0,
+              "penalty": 0.4246916821955008,
+              "weight_fraction": 0.5
+            },
+            "streak_length": {
+              "average": 1.6666666666666667,
+              "contribution": 0.0,
+              "maximum": 8.0,
+              "minimum": 1.0,
+              "penalty": 0.021214896214896212,
+              "weight_fraction": 0.0
+            }
+          },
+          "objective_reached": true,
+          "objective_type": "resource_balance",
+          "purchase_count": 65,
+          "score": 0.7876541589022497,
+          "unreadable_runs": []
+        }
+      },
+      "ai_run_id": 4
+    },
+    {
+      "economy": 4,
+      "variation": 83,
+      "feedback": {
+        "assessment_id": 1,
+        "difficulty": 0.49184781312942505,
+        "fun": 0.539402186870575,
+        "human_elapsed_seconds": 102.765,
+        "human_purchase_count": 39,
+        "pacing_satisfaction": 0.4429347813129425,
+        "pacing_speed": 0.5448369383811951,
+        "playlist": {
+          "item_id": 2,
+          "name": "Playlist"
+        },
+        "recorded_at": "2026-12-24T00:02:18.726Z",
+        "run_id": 14,
+        "scale": "unit_interval",
+        "scenario_id": 1
+      },
+      "scores": {
+        "Smooth Pacing - Log 3 - Unconstrained Duration": {
+          "comparison_run_id": null,
+          "metrics": {
+            "completion_time": {
+              "average": 102.0,
+              "contribution": 0.0,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.39879759519038077,
+              "weight_fraction": 0.0
+            },
+            "final_wait": {
+              "average": 5.0,
+              "contribution": 0.2727272727272727,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.45454545454545453,
+              "unit": "seconds",
+              "weight_fraction": 0.5
+            },
+            "purchase_wait": {
+              "average": 2.4871794871794872,
+              "contribution": 0.1990723521670837,
+              "maximum": 19.0,
+              "minimum": 1.0,
+              "penalty": 0.6018552956658326,
+              "weight_fraction": 0.5
+            },
+            "streak_length": {
+              "average": 7.8,
+              "contribution": 0.0,
+              "maximum": 11.0,
+              "minimum": 4.0,
+              "penalty": 0.33012265512265515,
+              "weight_fraction": 0.0
+            }
+          },
+          "objective_reached": true,
+          "objective_type": "resource_balance",
+          "purchase_count": 39,
+          "score": 0.4717996248943564,
+          "unreadable_runs": []
+        },
+        "Smooth Pacing - Unconstrained Duration": {
+          "comparison_run_id": null,
+          "metrics": {
+            "completion_time": {
+              "average": 102.0,
+              "contribution": 0.0,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.39879759519038077,
+              "weight_fraction": 0.0
+            },
+            "final_wait": {
+              "average": 5.0,
+              "contribution": 0.2727272727272727,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.45454545454545453,
+              "unit": "seconds",
+              "weight_fraction": 0.5
+            },
+            "purchase_wait": {
+              "average": 2.4871794871794872,
+              "contribution": 0.25649136134969824,
+              "maximum": 19.0,
+              "minimum": 1.0,
+              "penalty": 0.4870172773006035,
+              "weight_fraction": 0.5
+            },
+            "streak_length": {
+              "average": 7.8,
+              "contribution": 0.0,
+              "maximum": 11.0,
+              "minimum": 4.0,
+              "penalty": 0.33012265512265515,
+              "weight_fraction": 0.0
+            }
+          },
+          "objective_reached": true,
+          "objective_type": "resource_balance",
+          "purchase_count": 39,
+          "score": 0.5292186340769709,
+          "unreadable_runs": []
+        },
+        "Ten Minute Sprint": {
+          "comparison_run_id": null,
+          "metrics": {
+            "completion_time": {
+              "average": 102.0,
+              "contribution": 0.43723811258881395,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.39879759519038077,
+              "weight_fraction": 0.7272727272727273
+            },
+            "final_wait": {
+              "average": 5.0,
+              "contribution": 0.0,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.45454545454545453,
+              "unit": "seconds",
+              "weight_fraction": 0.0
+            },
+            "purchase_wait": {
+              "average": 2.4871794871794872,
+              "contribution": 0.16598258563930465,
+              "maximum": 19.0,
+              "minimum": 1.0,
+              "penalty": 0.08709577898382452,
+              "weight_fraction": 0.18181818181818182
+            },
+            "streak_length": {
+              "average": 7.8,
+              "contribution": 0.060897940443394985,
+              "maximum": 11.0,
+              "minimum": 4.0,
+              "penalty": 0.33012265512265515,
+              "weight_fraction": 0.09090909090909091
+            }
+          },
+          "objective_reached": true,
+          "objective_type": "resource_balance",
+          "purchase_count": 39,
+          "score": 0.6641186386715137,
+          "unreadable_runs": []
+        },
+        "Ten Minute Sprint - Smooth Pacing": {
+          "comparison_run_id": null,
+          "metrics": {
+            "completion_time": {
+              "average": 102.0,
+              "contribution": 0.43723811258881395,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.39879759519038077,
+              "weight_fraction": 0.7272727272727273
+            },
+            "final_wait": {
+              "average": 5.0,
+              "contribution": 0.0,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.45454545454545453,
+              "unit": "seconds",
+              "weight_fraction": 0.0
+            },
+            "purchase_wait": {
+              "average": 2.4871794871794872,
+              "contribution": 0.07405473219737009,
+              "maximum": 19.0,
+              "minimum": 1.0,
+              "penalty": 0.5926989729144645,
+              "weight_fraction": 0.18181818181818182
+            },
+            "streak_length": {
+              "average": 7.8,
+              "contribution": 0.060897940443394985,
+              "maximum": 11.0,
+              "minimum": 4.0,
+              "penalty": 0.33012265512265515,
+              "weight_fraction": 0.09090909090909091
+            }
+          },
+          "objective_reached": true,
+          "objective_type": "resource_balance",
+          "purchase_count": 39,
+          "score": 0.572190785229579,
+          "unreadable_runs": []
+        },
+        "U Pacing - Quadratic - Unconstrained Duration": {
+          "comparison_run_id": null,
+          "metrics": {
+            "completion_time": {
+              "average": 102.0,
+              "contribution": 0.0,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.39879759519038077,
+              "weight_fraction": 0.0
+            },
+            "final_wait": {
+              "average": 5.0,
+              "contribution": 0.2727272727272727,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.45454545454545453,
+              "unit": "seconds",
+              "weight_fraction": 0.5
+            },
+            "purchase_wait": {
+              "average": 2.4871794871794872,
+              "contribution": 0.3185244166343439,
+              "maximum": 19.0,
+              "minimum": 1.0,
+              "penalty": 0.3629511667313122,
+              "weight_fraction": 0.5
+            },
+            "streak_length": {
+              "average": 7.8,
+              "contribution": 0.0,
+              "maximum": 11.0,
+              "minimum": 4.0,
+              "penalty": 0.33012265512265515,
+              "weight_fraction": 0.0
+            }
+          },
+          "objective_reached": true,
+          "objective_type": "resource_balance",
+          "purchase_count": 39,
+          "score": 0.5912516893616167,
+          "unreadable_runs": []
+        },
+        "U Pacing - Quartic - Unconstrained Duration": {
+          "comparison_run_id": null,
+          "metrics": {
+            "completion_time": {
+              "average": 102.0,
+              "contribution": 0.0,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.39879759519038077,
+              "weight_fraction": 0.0
+            },
+            "final_wait": {
+              "average": 5.0,
+              "contribution": 0.2727272727272727,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.45454545454545453,
+              "unit": "seconds",
+              "weight_fraction": 0.5
+            },
+            "purchase_wait": {
+              "average": 2.4871794871794872,
+              "contribution": 0.332853061354753,
+              "maximum": 19.0,
+              "minimum": 1.0,
+              "penalty": 0.334293877290494,
+              "weight_fraction": 0.5
+            },
+            "streak_length": {
+              "average": 7.8,
+              "contribution": 0.0,
+              "maximum": 11.0,
+              "minimum": 4.0,
+              "penalty": 0.33012265512265515,
+              "weight_fraction": 0.0
+            }
+          },
+          "objective_reached": true,
+          "objective_type": "resource_balance",
+          "purchase_count": 39,
+          "score": 0.6055803340820257,
+          "unreadable_runs": []
+        }
+      },
+      "ai_scores": {
+        "Smooth Pacing - Log 3 - Unconstrained Duration": {
+          "comparison_run_id": 2,
+          "metrics": {
+            "completion_time": {
+              "average": 115.0,
+              "contribution": 0.0,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.39086294416243655,
+              "weight_fraction": 0.0
+            },
+            "final_wait": {
+              "average": 28.0,
+              "contribution": 0.46875,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.0625,
+              "unit": "seconds",
+              "weight_fraction": 0.5
+            },
+            "optimization_gain": {
+              "average": 3.603603603603611,
+              "contribution": 0.0,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.6950549450549449,
+              "weight_fraction": 0.0
+            },
+            "purchase_wait": {
+              "average": 1.6415094339622642,
+              "contribution": 0.20785209255225978,
+              "maximum": 19.0,
+              "minimum": 0.0,
+              "penalty": 0.5842958148954804,
+              "weight_fraction": 0.5
+            },
+            "streak_length": {
+              "average": 2.9444444444444446,
+              "contribution": 0.0,
+              "maximum": 13.0,
+              "minimum": 1.0,
+              "penalty": 0.099002849002849,
+              "weight_fraction": 0.0
+            }
+          },
+          "objective_reached": true,
+          "objective_type": "resource_balance",
+          "purchase_count": 53,
+          "score": 0.6766020925522598,
+          "unreadable_runs": []
+        },
+        "Smooth Pacing - Unconstrained Duration": {
+          "comparison_run_id": 2,
+          "metrics": {
+            "completion_time": {
+              "average": 115.0,
+              "contribution": 0.0,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.39086294416243655,
+              "weight_fraction": 0.0
+            },
+            "final_wait": {
+              "average": 28.0,
+              "contribution": 0.46875,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.0625,
+              "unit": "seconds",
+              "weight_fraction": 0.5
+            },
+            "optimization_gain": {
+              "average": 3.603603603603611,
+              "contribution": 0.0,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.6950549450549449,
+              "weight_fraction": 0.0
+            },
+            "purchase_wait": {
+              "average": 1.6415094339622642,
+              "contribution": 0.25396261664354447,
+              "maximum": 19.0,
+              "minimum": 0.0,
+              "penalty": 0.4920747667129111,
+              "weight_fraction": 0.5
+            },
+            "streak_length": {
+              "average": 2.9444444444444446,
+              "contribution": 0.0,
+              "maximum": 13.0,
+              "minimum": 1.0,
+              "penalty": 0.099002849002849,
+              "weight_fraction": 0.0
+            }
+          },
+          "objective_reached": true,
+          "objective_type": "resource_balance",
+          "purchase_count": 53,
+          "score": 0.7227126166435445,
+          "unreadable_runs": []
+        },
+        "Ten Minute Sprint": {
+          "comparison_run_id": 2,
+          "metrics": {
+            "completion_time": {
+              "average": 115.0,
+              "contribution": 0.40609137055837563,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.39086294416243655,
+              "weight_fraction": 0.6666666666666666
+            },
+            "final_wait": {
+              "average": 28.0,
+              "contribution": 0.0,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.0625,
+              "unit": "seconds",
+              "weight_fraction": 0.0
+            },
+            "optimization_gain": {
+              "average": 3.603603603603611,
+              "contribution": 0.025412087912087922,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.6950549450549449,
+              "weight_fraction": 0.08333333333333333
+            },
+            "purchase_wait": {
+              "average": 1.6415094339622642,
+              "contribution": 0.1487884113696383,
+              "maximum": 19.0,
+              "minimum": 0.0,
+              "penalty": 0.10726953178217011,
+              "weight_fraction": 0.16666666666666666
+            },
+            "streak_length": {
+              "average": 2.9444444444444446,
+              "contribution": 0.07508309591642925,
+              "maximum": 13.0,
+              "minimum": 1.0,
+              "penalty": 0.099002849002849,
+              "weight_fraction": 0.08333333333333333
+            }
+          },
+          "objective_reached": true,
+          "objective_type": "resource_balance",
+          "purchase_count": 53,
+          "score": 0.6553749657565311,
+          "unreadable_runs": []
+        },
+        "Ten Minute Sprint - Smooth Pacing": {
+          "comparison_run_id": 2,
+          "metrics": {
+            "completion_time": {
+              "average": 115.0,
+              "contribution": 0.40609137055837563,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.39086294416243655,
+              "weight_fraction": 0.6666666666666666
+            },
+            "final_wait": {
+              "average": 28.0,
+              "contribution": 0.0,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.0625,
+              "unit": "seconds",
+              "weight_fraction": 0.0
+            },
+            "optimization_gain": {
+              "average": 3.603603603603611,
+              "contribution": 0.025412087912087922,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.6950549450549449,
+              "weight_fraction": 0.08333333333333333
+            },
+            "purchase_wait": {
+              "average": 1.6415094339622642,
+              "contribution": 0.0716731116984396,
+              "maximum": 19.0,
+              "minimum": 0.0,
+              "penalty": 0.5699613298093624,
+              "weight_fraction": 0.16666666666666666
+            },
+            "streak_length": {
+              "average": 2.9444444444444446,
+              "contribution": 0.07508309591642925,
+              "maximum": 13.0,
+              "minimum": 1.0,
+              "penalty": 0.099002849002849,
+              "weight_fraction": 0.08333333333333333
+            }
+          },
+          "objective_reached": true,
+          "objective_type": "resource_balance",
+          "purchase_count": 53,
+          "score": 0.5782596660853324,
+          "unreadable_runs": []
+        },
+        "U Pacing - Quadratic - Unconstrained Duration": {
+          "comparison_run_id": 2,
+          "metrics": {
+            "completion_time": {
+              "average": 115.0,
+              "contribution": 0.0,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.39086294416243655,
+              "weight_fraction": 0.0
+            },
+            "final_wait": {
+              "average": 28.0,
+              "contribution": 0.46875,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.0625,
+              "unit": "seconds",
+              "weight_fraction": 0.5
+            },
+            "optimization_gain": {
+              "average": 3.603603603603611,
+              "contribution": 0.0,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.6950549450549449,
+              "weight_fraction": 0.0
+            },
+            "purchase_wait": {
+              "average": 1.6415094339622642,
+              "contribution": 0.29381362349913975,
+              "maximum": 19.0,
+              "minimum": 0.0,
+              "penalty": 0.4123727530017205,
+              "weight_fraction": 0.5
+            },
+            "streak_length": {
+              "average": 2.9444444444444446,
+              "contribution": 0.0,
+              "maximum": 13.0,
+              "minimum": 1.0,
+              "penalty": 0.099002849002849,
+              "weight_fraction": 0.0
+            }
+          },
+          "objective_reached": true,
+          "objective_type": "resource_balance",
+          "purchase_count": 53,
+          "score": 0.7625636234991398,
+          "unreadable_runs": []
+        },
+        "U Pacing - Quartic - Unconstrained Duration": {
+          "comparison_run_id": 2,
+          "metrics": {
+            "completion_time": {
+              "average": 115.0,
+              "contribution": 0.0,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.39086294416243655,
+              "weight_fraction": 0.0
+            },
+            "final_wait": {
+              "average": 28.0,
+              "contribution": 0.46875,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.0625,
+              "unit": "seconds",
+              "weight_fraction": 0.5
+            },
+            "optimization_gain": {
+              "average": 3.603603603603611,
+              "contribution": 0.0,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.6950549450549449,
+              "weight_fraction": 0.0
+            },
+            "purchase_wait": {
+              "average": 1.6415094339622642,
+              "contribution": 0.3066440889591064,
+              "maximum": 19.0,
+              "minimum": 0.0,
+              "penalty": 0.3867118220817872,
+              "weight_fraction": 0.5
+            },
+            "streak_length": {
+              "average": 2.9444444444444446,
+              "contribution": 0.0,
+              "maximum": 13.0,
+              "minimum": 1.0,
+              "penalty": 0.099002849002849,
+              "weight_fraction": 0.0
+            }
+          },
+          "objective_reached": true,
+          "objective_type": "resource_balance",
+          "purchase_count": 53,
+          "score": 0.7753940889591064,
+          "unreadable_runs": []
+        }
+      },
+      "ai_run_id": 4
+    },
+    {
+      "economy": 4,
+      "variation": 68,
+      "feedback": {
+        "assessment_id": 1,
+        "difficulty": 0.5991848111152649,
+        "fun": 0.34239131212234497,
+        "human_elapsed_seconds": 222.215,
+        "human_purchase_count": 64,
+        "pacing_satisfaction": 0.239130437374115,
+        "pacing_speed": 0.5679348111152649,
+        "playlist": {
+          "item_id": 3,
+          "name": "Playlist"
+        },
+        "recorded_at": "2026-12-24T00:13:03.346Z",
+        "run_id": 24,
+        "scale": "unit_interval",
+        "scenario_id": 1
+      },
+      "scores": {
+        "Smooth Pacing - Log 3 - Unconstrained Duration": {
+          "comparison_run_id": null,
+          "metrics": {
+            "completion_time": {
+              "average": 197.019,
+              "contribution": 0.0,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.3355341917493281,
+              "weight_fraction": 0.0
+            },
+            "final_wait": {
+              "average": 21.398,
+              "contribution": 0.38858090254390965,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.2228381949121807,
+              "unit": "seconds",
+              "weight_fraction": 0.5
+            },
+            "purchase_wait": {
+              "average": 2.7440781250000006,
+              "contribution": 0.26332562829181305,
+              "maximum": 12.04,
+              "minimum": 0.0,
+              "penalty": 0.4733487434163739,
+              "weight_fraction": 0.5
+            },
+            "streak_length": {
+              "average": 8.0,
+              "contribution": 0.0,
+              "maximum": 17.0,
+              "minimum": 1.0,
+              "penalty": 0.3062568558892088,
+              "weight_fraction": 0.0
+            }
+          },
+          "objective_reached": true,
+          "objective_type": "resource_balance",
+          "purchase_count": 64,
+          "score": 0.6519065308357227,
+          "unreadable_runs": []
+        },
+        "Smooth Pacing - Unconstrained Duration": {
+          "comparison_run_id": null,
+          "metrics": {
+            "completion_time": {
+              "average": 197.019,
+              "contribution": 0.0,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.3355341917493281,
+              "weight_fraction": 0.0
+            },
+            "final_wait": {
+              "average": 21.398,
+              "contribution": 0.38858090254390965,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.2228381949121807,
+              "unit": "seconds",
+              "weight_fraction": 0.5
+            },
+            "purchase_wait": {
+              "average": 2.7440781250000006,
+              "contribution": 0.2619612707515585,
+              "maximum": 12.04,
+              "minimum": 0.0,
+              "penalty": 0.47607745849688293,
+              "weight_fraction": 0.5
+            },
+            "streak_length": {
+              "average": 8.0,
+              "contribution": 0.0,
+              "maximum": 17.0,
+              "minimum": 1.0,
+              "penalty": 0.3062568558892088,
+              "weight_fraction": 0.0
+            }
+          },
+          "objective_reached": true,
+          "objective_type": "resource_balance",
+          "purchase_count": 64,
+          "score": 0.6505421732954682,
+          "unreadable_runs": []
+        },
+        "Ten Minute Sprint": {
+          "comparison_run_id": null,
+          "metrics": {
+            "completion_time": {
+              "average": 197.019,
+              "contribution": 0.4832478605459432,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.3355341917493281,
+              "weight_fraction": 0.7272727272727273
+            },
+            "final_wait": {
+              "average": 21.398,
+              "contribution": 0.0,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.2228381949121807,
+              "unit": "seconds",
+              "weight_fraction": 0.0
+            },
+            "purchase_wait": {
+              "average": 2.7440781250000006,
+              "contribution": 0.16664621734929042,
+              "maximum": 12.04,
+              "minimum": 0.0,
+              "penalty": 0.08344580457890273,
+              "weight_fraction": 0.18181818181818182
+            },
+            "streak_length": {
+              "average": 8.0,
+              "contribution": 0.06306755855552647,
+              "maximum": 17.0,
+              "minimum": 1.0,
+              "penalty": 0.3062568558892088,
+              "weight_fraction": 0.09090909090909091
+            }
+          },
+          "objective_reached": true,
+          "objective_type": "resource_balance",
+          "purchase_count": 64,
+          "score": 0.71296163645076,
+          "unreadable_runs": []
+        },
+        "Ten Minute Sprint - Smooth Pacing": {
+          "comparison_run_id": null,
+          "metrics": {
+            "completion_time": {
+              "average": 197.019,
+              "contribution": 0.4832478605459432,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.3355341917493281,
+              "weight_fraction": 0.7272727272727273
+            },
+            "final_wait": {
+              "average": 21.398,
+              "contribution": 0.0,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.2228381949121807,
+              "unit": "seconds",
+              "weight_fraction": 0.0
+            },
+            "purchase_wait": {
+              "average": 2.7440781250000006,
+              "contribution": 0.07342859516755773,
+              "maximum": 12.04,
+              "minimum": 0.0,
+              "penalty": 0.5961427265784325,
+              "weight_fraction": 0.18181818181818182
+            },
+            "streak_length": {
+              "average": 8.0,
+              "contribution": 0.06306755855552647,
+              "maximum": 17.0,
+              "minimum": 1.0,
+              "penalty": 0.3062568558892088,
+              "weight_fraction": 0.09090909090909091
+            }
+          },
+          "objective_reached": true,
+          "objective_type": "resource_balance",
+          "purchase_count": 64,
+          "score": 0.6197440142690274,
+          "unreadable_runs": []
+        },
+        "U Pacing - Quadratic - Unconstrained Duration": {
+          "comparison_run_id": null,
+          "metrics": {
+            "completion_time": {
+              "average": 197.019,
+              "contribution": 0.0,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.3355341917493281,
+              "weight_fraction": 0.0
+            },
+            "final_wait": {
+              "average": 21.398,
+              "contribution": 0.38858090254390965,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.2228381949121807,
+              "unit": "seconds",
+              "weight_fraction": 0.5
+            },
+            "purchase_wait": {
+              "average": 2.7440781250000006,
+              "contribution": 0.24486094219458115,
+              "maximum": 12.04,
+              "minimum": 0.0,
+              "penalty": 0.5102781156108377,
+              "weight_fraction": 0.5
+            },
+            "streak_length": {
+              "average": 8.0,
+              "contribution": 0.0,
+              "maximum": 17.0,
+              "minimum": 1.0,
+              "penalty": 0.3062568558892088,
+              "weight_fraction": 0.0
+            }
+          },
+          "objective_reached": true,
+          "objective_type": "resource_balance",
+          "purchase_count": 64,
+          "score": 0.6334418447384909,
+          "unreadable_runs": []
+        },
+        "U Pacing - Quartic - Unconstrained Duration": {
+          "comparison_run_id": null,
+          "metrics": {
+            "completion_time": {
+              "average": 197.019,
+              "contribution": 0.0,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.3355341917493281,
+              "weight_fraction": 0.0
+            },
+            "final_wait": {
+              "average": 21.398,
+              "contribution": 0.38858090254390965,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.2228381949121807,
+              "unit": "seconds",
+              "weight_fraction": 0.5
+            },
+            "purchase_wait": {
+              "average": 2.7440781250000006,
+              "contribution": 0.2149725880807239,
+              "maximum": 12.04,
+              "minimum": 0.0,
+              "penalty": 0.5700548238385522,
+              "weight_fraction": 0.5
+            },
+            "streak_length": {
+              "average": 8.0,
+              "contribution": 0.0,
+              "maximum": 17.0,
+              "minimum": 1.0,
+              "penalty": 0.3062568558892088,
+              "weight_fraction": 0.0
+            }
+          },
+          "objective_reached": true,
+          "objective_type": "resource_balance",
+          "purchase_count": 64,
+          "score": 0.6035534906246336,
+          "unreadable_runs": []
+        }
+      },
+      "ai_scores": {
+        "Smooth Pacing - Log 3 - Unconstrained Duration": {
+          "comparison_run_id": 2,
+          "metrics": {
+            "completion_time": {
+              "average": 203.205,
+              "contribution": 0.0,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.3309507747032488,
+              "weight_fraction": 0.0
+            },
+            "final_wait": {
+              "average": 29.946,
+              "contribution": 0.4991016170892394,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.0017967658215212118,
+              "unit": "seconds",
+              "weight_fraction": 0.5
+            },
+            "optimization_gain": {
+              "average": 0.0,
+              "contribution": 0.0,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.75,
+              "weight_fraction": 0.0
+            },
+            "purchase_wait": {
+              "average": 3.2085,
+              "contribution": 0.2703656905252745,
+              "maximum": 9.982,
+              "minimum": 1.426,
+              "penalty": 0.4592686189494511,
+              "weight_fraction": 0.5
+            },
+            "streak_length": {
+              "average": 18.0,
+              "contribution": 0.0,
+              "maximum": 31.0,
+              "minimum": 1.0,
+              "penalty": 0.5371456500488758,
+              "weight_fraction": 0.0
+            }
+          },
+          "objective_reached": true,
+          "objective_type": "resource_balance",
+          "purchase_count": 54,
+          "score": 0.7694673076145139,
+          "unreadable_runs": []
+        },
+        "Smooth Pacing - Unconstrained Duration": {
+          "comparison_run_id": 2,
+          "metrics": {
+            "completion_time": {
+              "average": 203.205,
+              "contribution": 0.0,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.3309507747032488,
+              "weight_fraction": 0.0
+            },
+            "final_wait": {
+              "average": 29.946,
+              "contribution": 0.4991016170892394,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.0017967658215212118,
+              "unit": "seconds",
+              "weight_fraction": 0.5
+            },
+            "optimization_gain": {
+              "average": 0.0,
+              "contribution": 0.0,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.75,
+              "weight_fraction": 0.0
+            },
+            "purchase_wait": {
+              "average": 3.2085,
+              "contribution": 0.2644936418914256,
+              "maximum": 9.982,
+              "minimum": 1.426,
+              "penalty": 0.4710127162171488,
+              "weight_fraction": 0.5
+            },
+            "streak_length": {
+              "average": 18.0,
+              "contribution": 0.0,
+              "maximum": 31.0,
+              "minimum": 1.0,
+              "penalty": 0.5371456500488758,
+              "weight_fraction": 0.0
+            }
+          },
+          "objective_reached": true,
+          "objective_type": "resource_balance",
+          "purchase_count": 54,
+          "score": 0.7635952589806649,
+          "unreadable_runs": []
+        },
+        "Ten Minute Sprint": {
+          "comparison_run_id": 2,
+          "metrics": {
+            "completion_time": {
+              "average": 203.205,
+              "contribution": 0.4460328168645008,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.3309507747032488,
+              "weight_fraction": 0.6666666666666666
+            },
+            "final_wait": {
+              "average": 29.946,
+              "contribution": 0.0,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.0017967658215212118,
+              "unit": "seconds",
+              "weight_fraction": 0.0
+            },
+            "optimization_gain": {
+              "average": 0.0,
+              "contribution": 0.020833333333333332,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.75,
+              "weight_fraction": 0.08333333333333333
+            },
+            "purchase_wait": {
+              "average": 3.2085,
+              "contribution": 0.15694924540087768,
+              "maximum": 9.982,
+              "minimum": 1.426,
+              "penalty": 0.05830452759473376,
+              "weight_fraction": 0.16666666666666666
+            },
+            "streak_length": {
+              "average": 18.0,
+              "contribution": 0.038571195829260344,
+              "maximum": 31.0,
+              "minimum": 1.0,
+              "penalty": 0.5371456500488758,
+              "weight_fraction": 0.08333333333333333
+            }
+          },
+          "objective_reached": true,
+          "objective_type": "resource_balance",
+          "purchase_count": 54,
+          "score": 0.6623865914279722,
+          "unreadable_runs": []
+        },
+        "Ten Minute Sprint - Smooth Pacing": {
+          "comparison_run_id": 2,
+          "metrics": {
+            "completion_time": {
+              "average": 203.205,
+              "contribution": 0.4460328168645008,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.3309507747032488,
+              "weight_fraction": 0.6666666666666666
+            },
+            "final_wait": {
+              "average": 29.946,
+              "contribution": 0.0,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.0017967658215212118,
+              "unit": "seconds",
+              "weight_fraction": 0.0
+            },
+            "optimization_gain": {
+              "average": 0.0,
+              "contribution": 0.020833333333333332,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.75,
+              "weight_fraction": 0.08333333333333333
+            },
+            "purchase_wait": {
+              "average": 3.2085,
+              "contribution": 0.09355449575200742,
+              "maximum": 9.982,
+              "minimum": 1.426,
+              "penalty": 0.4386730254879555,
+              "weight_fraction": 0.16666666666666666
+            },
+            "streak_length": {
+              "average": 18.0,
+              "contribution": 0.038571195829260344,
+              "maximum": 31.0,
+              "minimum": 1.0,
+              "penalty": 0.5371456500488758,
+              "weight_fraction": 0.08333333333333333
+            }
+          },
+          "objective_reached": true,
+          "objective_type": "resource_balance",
+          "purchase_count": 54,
+          "score": 0.5989918417791019,
+          "unreadable_runs": []
+        },
+        "U Pacing - Quadratic - Unconstrained Duration": {
+          "comparison_run_id": 2,
+          "metrics": {
+            "completion_time": {
+              "average": 203.205,
+              "contribution": 0.0,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.3309507747032488,
+              "weight_fraction": 0.0
+            },
+            "final_wait": {
+              "average": 29.946,
+              "contribution": 0.4991016170892394,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.0017967658215212118,
+              "unit": "seconds",
+              "weight_fraction": 0.5
+            },
+            "optimization_gain": {
+              "average": 0.0,
+              "contribution": 0.0,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.75,
+              "weight_fraction": 0.0
+            },
+            "purchase_wait": {
+              "average": 3.2085,
+              "contribution": 0.3606827186221538,
+              "maximum": 9.982,
+              "minimum": 1.426,
+              "penalty": 0.2786345627556924,
+              "weight_fraction": 0.5
+            },
+            "streak_length": {
+              "average": 18.0,
+              "contribution": 0.0,
+              "maximum": 31.0,
+              "minimum": 1.0,
+              "penalty": 0.5371456500488758,
+              "weight_fraction": 0.0
+            }
+          },
+          "objective_reached": true,
+          "objective_type": "resource_balance",
+          "purchase_count": 54,
+          "score": 0.8597843357113932,
+          "unreadable_runs": []
+        },
+        "U Pacing - Quartic - Unconstrained Duration": {
+          "comparison_run_id": 2,
+          "metrics": {
+            "completion_time": {
+              "average": 203.205,
+              "contribution": 0.0,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.3309507747032488,
+              "weight_fraction": 0.0
+            },
+            "final_wait": {
+              "average": 29.946,
+              "contribution": 0.4991016170892394,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.0017967658215212118,
+              "unit": "seconds",
+              "weight_fraction": 0.5
+            },
+            "optimization_gain": {
+              "average": 0.0,
+              "contribution": 0.0,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.75,
+              "weight_fraction": 0.0
+            },
+            "purchase_wait": {
+              "average": 3.2085,
+              "contribution": 0.35368002700641465,
+              "maximum": 9.982,
+              "minimum": 1.426,
+              "penalty": 0.2926399459871707,
+              "weight_fraction": 0.5
+            },
+            "streak_length": {
+              "average": 18.0,
+              "contribution": 0.0,
+              "maximum": 31.0,
+              "minimum": 1.0,
+              "penalty": 0.5371456500488758,
+              "weight_fraction": 0.0
+            }
+          },
+          "objective_reached": true,
+          "objective_type": "resource_balance",
+          "purchase_count": 54,
+          "score": 0.852781644095654,
+          "unreadable_runs": []
+        }
+      },
+      "ai_run_id": 14
+    },
+    {
+      "economy": 4,
+      "variation": 52,
+      "feedback": {
+        "assessment_id": 1,
+        "difficulty": 0.4211956560611725,
+        "fun": 0.3709239065647125,
+        "human_elapsed_seconds": 501.558,
+        "human_purchase_count": 45,
+        "pacing_satisfaction": 0.27853259444236755,
+        "pacing_speed": 0.21739129722118378,
+        "playlist": {
+          "item_id": 4,
+          "name": "Playlist"
+        },
+        "recorded_at": "2026-12-24T00:23:01.166Z",
+        "run_id": 3,
+        "scale": "unit_interval",
+        "scenario_id": 1
+      },
+      "scores": {
+        "Smooth Pacing - Log 3 - Unconstrained Duration": {
+          "comparison_run_id": null,
+          "metrics": {
+            "completion_time": {
+              "average": 494.0,
+              "contribution": 0.0,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.009900990099009901,
+              "weight_fraction": 0.0
+            },
+            "final_wait": {
+              "average": 64.0,
+              "contribution": 0.234375,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.53125,
+              "unit": "seconds",
+              "weight_fraction": 0.5
+            },
+            "purchase_wait": {
+              "average": 9.555555555555555,
+              "contribution": 0.29454455427328474,
+              "maximum": 28.0,
+              "minimum": 2.0,
+              "penalty": 0.4109108914534305,
+              "weight_fraction": 0.5
+            },
+            "streak_length": {
+              "average": 9.0,
+              "contribution": 0.0,
+              "maximum": 10.0,
+              "minimum": 7.0,
+              "penalty": 0.4321428571428571,
+              "weight_fraction": 0.0
+            }
+          },
+          "objective_reached": true,
+          "objective_type": "resource_balance",
+          "purchase_count": 45,
+          "score": 0.5289195542732847,
+          "unreadable_runs": []
+        },
+        "Smooth Pacing - Unconstrained Duration": {
+          "comparison_run_id": null,
+          "metrics": {
+            "completion_time": {
+              "average": 494.0,
+              "contribution": 0.0,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.009900990099009901,
+              "weight_fraction": 0.0
+            },
+            "final_wait": {
+              "average": 64.0,
+              "contribution": 0.234375,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.53125,
+              "unit": "seconds",
+              "weight_fraction": 0.5
+            },
+            "purchase_wait": {
+              "average": 9.555555555555555,
+              "contribution": 0.29299070125346477,
+              "maximum": 28.0,
+              "minimum": 2.0,
+              "penalty": 0.41401859749307046,
+              "weight_fraction": 0.5
+            },
+            "streak_length": {
+              "average": 9.0,
+              "contribution": 0.0,
+              "maximum": 10.0,
+              "minimum": 7.0,
+              "penalty": 0.4321428571428571,
+              "weight_fraction": 0.0
+            }
+          },
+          "objective_reached": true,
+          "objective_type": "resource_balance",
+          "purchase_count": 45,
+          "score": 0.5273657012534647,
+          "unreadable_runs": []
+        },
+        "Ten Minute Sprint": {
+          "comparison_run_id": null,
+          "metrics": {
+            "completion_time": {
+              "average": 494.0,
+              "contribution": 0.7200720072007201,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.009900990099009901,
+              "weight_fraction": 0.7272727272727273
+            },
+            "final_wait": {
+              "average": 64.0,
+              "contribution": 0.0,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.53125,
+              "unit": "seconds",
+              "weight_fraction": 0.0
+            },
+            "purchase_wait": {
+              "average": 9.555555555555555,
+              "contribution": 0.1795284220504162,
+              "maximum": 28.0,
+              "minimum": 2.0,
+              "penalty": 0.012593678722710977,
+              "weight_fraction": 0.18181818181818182
+            },
+            "streak_length": {
+              "average": 9.0,
+              "contribution": 0.05162337662337662,
+              "maximum": 10.0,
+              "minimum": 7.0,
+              "penalty": 0.4321428571428571,
+              "weight_fraction": 0.09090909090909091
+            }
+          },
+          "objective_reached": true,
+          "objective_type": "resource_balance",
+          "purchase_count": 45,
+          "score": 0.9512238058745128,
+          "unreadable_runs": []
+        },
+        "Ten Minute Sprint - Smooth Pacing": {
+          "comparison_run_id": null,
+          "metrics": {
+            "completion_time": {
+              "average": 494.0,
+              "contribution": 0.7200720072007201,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.009900990099009901,
+              "weight_fraction": 0.7272727272727273
+            },
+            "final_wait": {
+              "average": 64.0,
+              "contribution": 0.0,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.53125,
+              "unit": "seconds",
+              "weight_fraction": 0.0
+            },
+            "purchase_wait": {
+              "average": 9.555555555555555,
+              "contribution": 0.032352826332885005,
+              "maximum": 28.0,
+              "minimum": 2.0,
+              "penalty": 0.8220594551691325,
+              "weight_fraction": 0.18181818181818182
+            },
+            "streak_length": {
+              "average": 9.0,
+              "contribution": 0.05162337662337662,
+              "maximum": 10.0,
+              "minimum": 7.0,
+              "penalty": 0.4321428571428571,
+              "weight_fraction": 0.09090909090909091
+            }
+          },
+          "objective_reached": true,
+          "objective_type": "resource_balance",
+          "purchase_count": 45,
+          "score": 0.8040482101569817,
+          "unreadable_runs": []
+        },
+        "U Pacing - Quadratic - Unconstrained Duration": {
+          "comparison_run_id": null,
+          "metrics": {
+            "completion_time": {
+              "average": 494.0,
+              "contribution": 0.0,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.009900990099009901,
+              "weight_fraction": 0.0
+            },
+            "final_wait": {
+              "average": 64.0,
+              "contribution": 0.234375,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.53125,
+              "unit": "seconds",
+              "weight_fraction": 0.5
+            },
+            "purchase_wait": {
+              "average": 9.555555555555555,
+              "contribution": 0.10921761707776162,
+              "maximum": 28.0,
+              "minimum": 2.0,
+              "penalty": 0.7815647658444768,
+              "weight_fraction": 0.5
+            },
+            "streak_length": {
+              "average": 9.0,
+              "contribution": 0.0,
+              "maximum": 10.0,
+              "minimum": 7.0,
+              "penalty": 0.4321428571428571,
+              "weight_fraction": 0.0
+            }
+          },
+          "objective_reached": true,
+          "objective_type": "resource_balance",
+          "purchase_count": 45,
+          "score": 0.3435926170777616,
+          "unreadable_runs": []
+        },
+        "U Pacing - Quartic - Unconstrained Duration": {
+          "comparison_run_id": null,
+          "metrics": {
+            "completion_time": {
+              "average": 494.0,
+              "contribution": 0.0,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.009900990099009901,
+              "weight_fraction": 0.0
+            },
+            "final_wait": {
+              "average": 64.0,
+              "contribution": 0.234375,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.53125,
+              "unit": "seconds",
+              "weight_fraction": 0.5
+            },
+            "purchase_wait": {
+              "average": 9.555555555555555,
+              "contribution": 0.09143941524750948,
+              "maximum": 28.0,
+              "minimum": 2.0,
+              "penalty": 0.817121169504981,
+              "weight_fraction": 0.5
+            },
+            "streak_length": {
+              "average": 9.0,
+              "contribution": 0.0,
+              "maximum": 10.0,
+              "minimum": 7.0,
+              "penalty": 0.4321428571428571,
+              "weight_fraction": 0.0
+            }
+          },
+          "objective_reached": true,
+          "objective_type": "resource_balance",
+          "purchase_count": 45,
+          "score": 0.3258144152475095,
+          "unreadable_runs": []
+        }
+      },
+      "ai_scores": {
+        "Smooth Pacing - Log 3 - Unconstrained Duration": {
+          "comparison_run_id": null,
+          "metrics": {
+            "completion_time": {
+              "average": 450.0,
+              "contribution": 0.0,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.07692307692307693,
+              "weight_fraction": 0.0
+            },
+            "final_wait": {
+              "average": 111.0,
+              "contribution": 0.1351351351351351,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.7297297297297298,
+              "unit": "seconds",
+              "weight_fraction": 0.5
+            },
+            "purchase_wait": {
+              "average": 5.380952380952381,
+              "contribution": 0.2677049500600519,
+              "maximum": 35.0,
+              "minimum": 0.0,
+              "penalty": 0.4645900998798962,
+              "weight_fraction": 0.5
+            },
+            "streak_length": {
+              "average": 1.26,
+              "contribution": 0.0,
+              "maximum": 7.0,
+              "minimum": 1.0,
+              "penalty": 0.005714285714285714,
+              "weight_fraction": 0.0
+            }
+          },
+          "objective_reached": true,
+          "objective_type": "resource_balance",
+          "purchase_count": 63,
+          "score": 0.402840085195187,
+          "unreadable_runs": []
+        },
+        "Smooth Pacing - Unconstrained Duration": {
+          "comparison_run_id": null,
+          "metrics": {
+            "completion_time": {
+              "average": 450.0,
+              "contribution": 0.0,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.07692307692307693,
+              "weight_fraction": 0.0
+            },
+            "final_wait": {
+              "average": 111.0,
+              "contribution": 0.1351351351351351,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.7297297297297298,
+              "unit": "seconds",
+              "weight_fraction": 0.5
+            },
+            "purchase_wait": {
+              "average": 5.380952380952381,
+              "contribution": 0.27039828552041484,
+              "maximum": 35.0,
+              "minimum": 0.0,
+              "penalty": 0.4592034289591703,
+              "weight_fraction": 0.5
+            },
+            "streak_length": {
+              "average": 1.26,
+              "contribution": 0.0,
+              "maximum": 7.0,
+              "minimum": 1.0,
+              "penalty": 0.005714285714285714,
+              "weight_fraction": 0.0
+            }
+          },
+          "objective_reached": true,
+          "objective_type": "resource_balance",
+          "purchase_count": 63,
+          "score": 0.4055334206555499,
+          "unreadable_runs": []
+        },
+        "Ten Minute Sprint": {
+          "comparison_run_id": null,
+          "metrics": {
+            "completion_time": {
+              "average": 450.0,
+              "contribution": 0.6713286713286714,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.07692307692307693,
+              "weight_fraction": 0.7272727272727273
+            },
+            "final_wait": {
+              "average": 111.0,
+              "contribution": 0.0,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.7297297297297298,
+              "unit": "seconds",
+              "weight_fraction": 0.0
+            },
+            "purchase_wait": {
+              "average": 5.380952380952381,
+              "contribution": 0.16950029811978112,
+              "maximum": 35.0,
+              "minimum": 0.0,
+              "penalty": 0.06774836034120392,
+              "weight_fraction": 0.18181818181818182
+            },
+            "streak_length": {
+              "average": 1.26,
+              "contribution": 0.0903896103896104,
+              "maximum": 7.0,
+              "minimum": 1.0,
+              "penalty": 0.005714285714285714,
+              "weight_fraction": 0.09090909090909091
+            }
+          },
+          "objective_reached": true,
+          "objective_type": "resource_balance",
+          "purchase_count": 63,
+          "score": 0.9312185798380629,
+          "unreadable_runs": []
+        },
+        "Ten Minute Sprint - Smooth Pacing": {
+          "comparison_run_id": null,
+          "metrics": {
+            "completion_time": {
+              "average": 450.0,
+              "contribution": 0.6713286713286714,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.07692307692307693,
+              "weight_fraction": 0.7272727272727273
+            },
+            "final_wait": {
+              "average": 111.0,
+              "contribution": 0.0,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.7297297297297298,
+              "unit": "seconds",
+              "weight_fraction": 0.0
+            },
+            "purchase_wait": {
+              "average": 5.380952380952381,
+              "contribution": 0.043948934100901595,
+              "maximum": 35.0,
+              "minimum": 0.0,
+              "penalty": 0.7582808624450412,
+              "weight_fraction": 0.18181818181818182
+            },
+            "streak_length": {
+              "average": 1.26,
+              "contribution": 0.0903896103896104,
+              "maximum": 7.0,
+              "minimum": 1.0,
+              "penalty": 0.005714285714285714,
+              "weight_fraction": 0.09090909090909091
+            }
+          },
+          "objective_reached": true,
+          "objective_type": "resource_balance",
+          "purchase_count": 63,
+          "score": 0.8056672158191833,
+          "unreadable_runs": []
+        },
+        "U Pacing - Quadratic - Unconstrained Duration": {
+          "comparison_run_id": null,
+          "metrics": {
+            "completion_time": {
+              "average": 450.0,
+              "contribution": 0.0,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.07692307692307693,
+              "weight_fraction": 0.0
+            },
+            "final_wait": {
+              "average": 111.0,
+              "contribution": 0.1351351351351351,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.7297297297297298,
+              "unit": "seconds",
+              "weight_fraction": 0.5
+            },
+            "purchase_wait": {
+              "average": 5.380952380952381,
+              "contribution": 0.17405150318737167,
+              "maximum": 35.0,
+              "minimum": 0.0,
+              "penalty": 0.6518969936252567,
+              "weight_fraction": 0.5
+            },
+            "streak_length": {
+              "average": 1.26,
+              "contribution": 0.0,
+              "maximum": 7.0,
+              "minimum": 1.0,
+              "penalty": 0.005714285714285714,
+              "weight_fraction": 0.0
+            }
+          },
+          "objective_reached": true,
+          "objective_type": "resource_balance",
+          "purchase_count": 63,
+          "score": 0.30918663832250676,
+          "unreadable_runs": []
+        },
+        "U Pacing - Quartic - Unconstrained Duration": {
+          "comparison_run_id": null,
+          "metrics": {
+            "completion_time": {
+              "average": 450.0,
+              "contribution": 0.0,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.07692307692307693,
+              "weight_fraction": 0.0
+            },
+            "final_wait": {
+              "average": 111.0,
+              "contribution": 0.1351351351351351,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.7297297297297298,
+              "unit": "seconds",
+              "weight_fraction": 0.5
+            },
+            "purchase_wait": {
+              "average": 5.380952380952381,
+              "contribution": 0.15289873246220498,
+              "maximum": 35.0,
+              "minimum": 0.0,
+              "penalty": 0.69420253507559,
+              "weight_fraction": 0.5
+            },
+            "streak_length": {
+              "average": 1.26,
+              "contribution": 0.0,
+              "maximum": 7.0,
+              "minimum": 1.0,
+              "penalty": 0.005714285714285714,
+              "weight_fraction": 0.0
+            }
+          },
+          "objective_reached": true,
+          "objective_type": "resource_balance",
+          "purchase_count": 63,
+          "score": 0.28803386759734007,
+          "unreadable_runs": []
+        }
+      },
+      "ai_run_id": 1
+    },
+    {
+      "economy": 4,
+      "variation": 71,
+      "feedback": {
+        "assessment_id": 1,
+        "difficulty": 0.5366848111152649,
+        "fun": 0.41304346919059753,
+        "human_elapsed_seconds": 460.925,
+        "human_purchase_count": 229,
+        "pacing_satisfaction": 0.28940218687057495,
+        "pacing_speed": 0.36548912525177,
+        "playlist": {
+          "item_id": 5,
+          "name": "Playlist"
+        },
+        "recorded_at": "2026-12-24T00:31:46.971Z",
+        "run_id": 4,
+        "scale": "unit_interval",
+        "scenario_id": 1
+      },
+      "scores": {
+        "Smooth Pacing - Log 3 - Unconstrained Duration": {
+          "comparison_run_id": null,
+          "metrics": {
+            "completion_time": {
+              "average": 452.162,
+              "contribution": 0.0,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.07384253470775104,
+              "weight_fraction": 0.0
+            },
+            "final_wait": {
+              "average": 14.765,
+              "contribution": 0.3316016359014038,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.3367967281971924,
+              "unit": "seconds",
+              "weight_fraction": 0.5
+            },
+            "purchase_wait": {
+              "average": 1.9100305676855902,
+              "contribution": 0.25580104397622394,
+              "maximum": 36.446,
+              "minimum": 0.0,
+              "penalty": 0.4883979120475521,
+              "weight_fraction": 0.5
+            },
+            "streak_length": {
+              "average": 6.735294117647059,
+              "contribution": 0.0,
+              "maximum": 120.0,
+              "minimum": 1.0,
+              "penalty": 0.07370448179271709,
+              "weight_fraction": 0.0
+            }
+          },
+          "objective_reached": true,
+          "objective_type": "resource_balance",
+          "purchase_count": 229,
+          "score": 0.5874026798776277,
+          "unreadable_runs": []
+        },
+        "Smooth Pacing - Unconstrained Duration": {
+          "comparison_run_id": null,
+          "metrics": {
+            "completion_time": {
+              "average": 452.162,
+              "contribution": 0.0,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.07384253470775104,
+              "weight_fraction": 0.0
+            },
+            "final_wait": {
+              "average": 14.765,
+              "contribution": 0.3316016359014038,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.3367967281971924,
+              "unit": "seconds",
+              "weight_fraction": 0.5
+            },
+            "purchase_wait": {
+              "average": 1.9100305676855902,
+              "contribution": 0.255956850471747,
+              "maximum": 36.446,
+              "minimum": 0.0,
+              "penalty": 0.48808629905650597,
+              "weight_fraction": 0.5
+            },
+            "streak_length": {
+              "average": 6.735294117647059,
+              "contribution": 0.0,
+              "maximum": 120.0,
+              "minimum": 1.0,
+              "penalty": 0.07370448179271709,
+              "weight_fraction": 0.0
+            }
+          },
+          "objective_reached": true,
+          "objective_type": "resource_balance",
+          "purchase_count": 229,
+          "score": 0.5875584863731508,
+          "unreadable_runs": []
+        },
+        "Ten Minute Sprint": {
+          "comparison_run_id": null,
+          "metrics": {
+            "completion_time": {
+              "average": 452.162,
+              "contribution": 0.6735690656670902,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.07384253470775104,
+              "weight_fraction": 0.7272727272727273
+            },
+            "final_wait": {
+              "average": 14.765,
+              "contribution": 0.0,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.3367967281971924,
+              "unit": "seconds",
+              "weight_fraction": 0.0
+            },
+            "purchase_wait": {
+              "average": 1.9100305676855902,
+              "contribution": 0.16268010328415025,
+              "maximum": 36.446,
+              "minimum": 0.0,
+              "penalty": 0.10525943193717362,
+              "weight_fraction": 0.18181818181818182
+            },
+            "streak_length": {
+              "average": 6.735294117647059,
+              "contribution": 0.08420868347338936,
+              "maximum": 120.0,
+              "minimum": 1.0,
+              "penalty": 0.07370448179271709,
+              "weight_fraction": 0.09090909090909091
+            }
+          },
+          "objective_reached": true,
+          "objective_type": "resource_balance",
+          "purchase_count": 229,
+          "score": 0.9204578524246299,
+          "unreadable_runs": []
+        },
+        "Ten Minute Sprint - Smooth Pacing": {
+          "comparison_run_id": null,
+          "metrics": {
+            "completion_time": {
+              "average": 452.162,
+              "contribution": 0.6735690656670902,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.07384253470775104,
+              "weight_fraction": 0.7272727272727273
+            },
+            "final_wait": {
+              "average": 14.765,
+              "contribution": 0.0,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.3367967281971924,
+              "unit": "seconds",
+              "weight_fraction": 0.0
+            },
+            "purchase_wait": {
+              "average": 1.9100305676855902,
+              "contribution": 0.07758770523068584,
+              "maximum": 36.446,
+              "minimum": 0.0,
+              "penalty": 0.5732676212312279,
+              "weight_fraction": 0.18181818181818182
+            },
+            "streak_length": {
+              "average": 6.735294117647059,
+              "contribution": 0.08420868347338936,
+              "maximum": 120.0,
+              "minimum": 1.0,
+              "penalty": 0.07370448179271709,
+              "weight_fraction": 0.09090909090909091
+            }
+          },
+          "objective_reached": true,
+          "objective_type": "resource_balance",
+          "purchase_count": 229,
+          "score": 0.8353654543711654,
+          "unreadable_runs": []
+        },
+        "U Pacing - Quadratic - Unconstrained Duration": {
+          "comparison_run_id": null,
+          "metrics": {
+            "completion_time": {
+              "average": 452.162,
+              "contribution": 0.0,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.07384253470775104,
+              "weight_fraction": 0.0
+            },
+            "final_wait": {
+              "average": 14.765,
+              "contribution": 0.3316016359014038,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.3367967281971924,
+              "unit": "seconds",
+              "weight_fraction": 0.5
+            },
+            "purchase_wait": {
+              "average": 1.9100305676855902,
+              "contribution": 0.25855685806755635,
+              "maximum": 36.446,
+              "minimum": 0.0,
+              "penalty": 0.48288628386488736,
+              "weight_fraction": 0.5
+            },
+            "streak_length": {
+              "average": 6.735294117647059,
+              "contribution": 0.0,
+              "maximum": 120.0,
+              "minimum": 1.0,
+              "penalty": 0.07370448179271709,
+              "weight_fraction": 0.0
+            }
+          },
+          "objective_reached": true,
+          "objective_type": "resource_balance",
+          "purchase_count": 229,
+          "score": 0.5901584939689601,
+          "unreadable_runs": []
+        },
+        "U Pacing - Quartic - Unconstrained Duration": {
+          "comparison_run_id": null,
+          "metrics": {
+            "completion_time": {
+              "average": 452.162,
+              "contribution": 0.0,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.07384253470775104,
+              "weight_fraction": 0.0
+            },
+            "final_wait": {
+              "average": 14.765,
+              "contribution": 0.3316016359014038,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.3367967281971924,
+              "unit": "seconds",
+              "weight_fraction": 0.5
+            },
+            "purchase_wait": {
+              "average": 1.9100305676855902,
+              "contribution": 0.2472957254211085,
+              "maximum": 36.446,
+              "minimum": 0.0,
+              "penalty": 0.505408549157783,
+              "weight_fraction": 0.5
+            },
+            "streak_length": {
+              "average": 6.735294117647059,
+              "contribution": 0.0,
+              "maximum": 120.0,
+              "minimum": 1.0,
+              "penalty": 0.07370448179271709,
+              "weight_fraction": 0.0
+            }
+          },
+          "objective_reached": true,
+          "objective_type": "resource_balance",
+          "purchase_count": 229,
+          "score": 0.5788973613225123,
+          "unreadable_runs": []
+        }
+      },
+      "ai_scores": {
+        "Smooth Pacing - Log 3 - Unconstrained Duration": {
+          "comparison_run_id": 2,
+          "metrics": {
+            "completion_time": {
+              "average": 383.518,
+              "contribution": 0.0,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.16257491465242674,
+              "weight_fraction": 0.0
+            },
+            "final_wait": {
+              "average": 29.984,
+              "contribution": 0.49973347547974417,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.0005330490405116684,
+              "unit": "seconds",
+              "weight_fraction": 0.5
+            },
+            "optimization_gain": {
+              "average": 0.014603793857004277,
+              "contribution": 0.0,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.7498173191851393,
+              "weight_fraction": 0.0
+            },
+            "purchase_wait": {
+              "average": 4.1592235294117685,
+              "contribution": 0.2334812709290584,
+              "maximum": 93.716,
+              "minimum": 0.01,
+              "penalty": 0.5330374581418832,
+              "weight_fraction": 0.5
+            },
+            "streak_length": {
+              "average": 2.1794871794871793,
+              "contribution": 0.0,
+              "maximum": 9.0,
+              "minimum": 1.0,
+              "penalty": 0.01994301994301994,
+              "weight_fraction": 0.0
+            }
+          },
+          "objective_reached": true,
+          "objective_type": "resource_balance",
+          "purchase_count": 85,
+          "score": 0.7332147464088026,
+          "unreadable_runs": []
+        },
+        "Smooth Pacing - Unconstrained Duration": {
+          "comparison_run_id": 2,
+          "metrics": {
+            "completion_time": {
+              "average": 383.518,
+              "contribution": 0.0,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.16257491465242674,
+              "weight_fraction": 0.0
+            },
+            "final_wait": {
+              "average": 29.984,
+              "contribution": 0.49973347547974417,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.0005330490405116684,
+              "unit": "seconds",
+              "weight_fraction": 0.5
+            },
+            "optimization_gain": {
+              "average": 0.014603793857004277,
+              "contribution": 0.0,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.7498173191851393,
+              "weight_fraction": 0.0
+            },
+            "purchase_wait": {
+              "average": 4.1592235294117685,
+              "contribution": 0.2618154755908792,
+              "maximum": 93.716,
+              "minimum": 0.01,
+              "penalty": 0.4763690488182416,
+              "weight_fraction": 0.5
+            },
+            "streak_length": {
+              "average": 2.1794871794871793,
+              "contribution": 0.0,
+              "maximum": 9.0,
+              "minimum": 1.0,
+              "penalty": 0.01994301994301994,
+              "weight_fraction": 0.0
+            }
+          },
+          "objective_reached": true,
+          "objective_type": "resource_balance",
+          "purchase_count": 85,
+          "score": 0.7615489510706234,
+          "unreadable_runs": []
+        },
+        "Ten Minute Sprint": {
+          "comparison_run_id": 2,
+          "metrics": {
+            "completion_time": {
+              "average": 383.518,
+              "contribution": 0.5582833902317155,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.16257491465242674,
+              "weight_fraction": 0.6666666666666666
+            },
+            "final_wait": {
+              "average": 29.984,
+              "contribution": 0.0,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.0005330490405116684,
+              "unit": "seconds",
+              "weight_fraction": 0.0
+            },
+            "optimization_gain": {
+              "average": 0.014603793857004277,
+              "contribution": 0.020848556734571727,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.7498173191851393,
+              "weight_fraction": 0.08333333333333333
+            },
+            "purchase_wait": {
+              "average": 4.1592235294117685,
+              "contribution": 0.15329770406653664,
+              "maximum": 93.716,
+              "minimum": 0.01,
+              "penalty": 0.08021377560078008,
+              "weight_fraction": 0.16666666666666666
+            },
+            "streak_length": {
+              "average": 2.1794871794871793,
+              "contribution": 0.08167141500474834,
+              "maximum": 9.0,
+              "minimum": 1.0,
+              "penalty": 0.01994301994301994,
+              "weight_fraction": 0.08333333333333333
+            }
+          },
+          "objective_reached": true,
+          "objective_type": "resource_balance",
+          "purchase_count": 85,
+          "score": 0.8141010660375723,
+          "unreadable_runs": []
+        },
+        "Ten Minute Sprint - Smooth Pacing": {
+          "comparison_run_id": 2,
+          "metrics": {
+            "completion_time": {
+              "average": 383.518,
+              "contribution": 0.5582833902317155,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.16257491465242674,
+              "weight_fraction": 0.6666666666666666
+            },
+            "final_wait": {
+              "average": 29.984,
+              "contribution": 0.0,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.0005330490405116684,
+              "unit": "seconds",
+              "weight_fraction": 0.0
+            },
+            "optimization_gain": {
+              "average": 0.014603793857004277,
+              "contribution": 0.020848556734571727,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.7498173191851393,
+              "weight_fraction": 0.08333333333333333
+            },
+            "purchase_wait": {
+              "average": 4.1592235294117685,
+              "contribution": 0.07564617321040426,
+              "maximum": 93.716,
+              "minimum": 0.01,
+              "penalty": 0.5461229607375744,
+              "weight_fraction": 0.16666666666666666
+            },
+            "streak_length": {
+              "average": 2.1794871794871793,
+              "contribution": 0.08167141500474834,
+              "maximum": 9.0,
+              "minimum": 1.0,
+              "penalty": 0.01994301994301994,
+              "weight_fraction": 0.08333333333333333
+            }
+          },
+          "objective_reached": true,
+          "objective_type": "resource_balance",
+          "purchase_count": 85,
+          "score": 0.7364495351814399,
+          "unreadable_runs": []
+        },
+        "U Pacing - Quadratic - Unconstrained Duration": {
+          "comparison_run_id": 2,
+          "metrics": {
+            "completion_time": {
+              "average": 383.518,
+              "contribution": 0.0,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.16257491465242674,
+              "weight_fraction": 0.0
+            },
+            "final_wait": {
+              "average": 29.984,
+              "contribution": 0.49973347547974417,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.0005330490405116684,
+              "unit": "seconds",
+              "weight_fraction": 0.5
+            },
+            "optimization_gain": {
+              "average": 0.014603793857004277,
+              "contribution": 0.0,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.7498173191851393,
+              "weight_fraction": 0.0
+            },
+            "purchase_wait": {
+              "average": 4.1592235294117685,
+              "contribution": 0.3050292323524498,
+              "maximum": 93.716,
+              "minimum": 0.01,
+              "penalty": 0.38994153529510045,
+              "weight_fraction": 0.5
+            },
+            "streak_length": {
+              "average": 2.1794871794871793,
+              "contribution": 0.0,
+              "maximum": 9.0,
+              "minimum": 1.0,
+              "penalty": 0.01994301994301994,
+              "weight_fraction": 0.0
+            }
+          },
+          "objective_reached": true,
+          "objective_type": "resource_balance",
+          "purchase_count": 85,
+          "score": 0.804762707832194,
+          "unreadable_runs": []
+        },
+        "U Pacing - Quartic - Unconstrained Duration": {
+          "comparison_run_id": 2,
+          "metrics": {
+            "completion_time": {
+              "average": 383.518,
+              "contribution": 0.0,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.16257491465242674,
+              "weight_fraction": 0.0
+            },
+            "final_wait": {
+              "average": 29.984,
+              "contribution": 0.49973347547974417,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.0005330490405116684,
+              "unit": "seconds",
+              "weight_fraction": 0.5
+            },
+            "optimization_gain": {
+              "average": 0.014603793857004277,
+              "contribution": 0.0,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.7498173191851393,
+              "weight_fraction": 0.0
+            },
+            "purchase_wait": {
+              "average": 4.1592235294117685,
+              "contribution": 0.30976695305928625,
+              "maximum": 93.716,
+              "minimum": 0.01,
+              "penalty": 0.38046609388142755,
+              "weight_fraction": 0.5
+            },
+            "streak_length": {
+              "average": 2.1794871794871793,
+              "contribution": 0.0,
+              "maximum": 9.0,
+              "minimum": 1.0,
+              "penalty": 0.01994301994301994,
+              "weight_fraction": 0.0
+            }
+          },
+          "objective_reached": true,
+          "objective_type": "resource_balance",
+          "purchase_count": 85,
+          "score": 0.8095004285390304,
+          "unreadable_runs": []
+        }
+      },
+      "ai_run_id": 1
+    },
+    {
+      "economy": 8,
+      "variation": 1,
+      "feedback": {
+        "assessment_id": 2,
+        "difficulty": 0.4646739065647125,
+        "fun": 0.5570651888847351,
+        "human_elapsed_seconds": 298.598,
+        "human_purchase_count": 82,
+        "pacing_satisfaction": 0.614130437374115,
+        "pacing_speed": 0.49320653080940247,
+        "playlist": {
+          "item_id": 6,
+          "name": "Playlist"
+        },
+        "recorded_at": "2026-12-24T00:37:23.241Z",
+        "run_id": 15,
+        "scale": "unit_interval",
+        "scenario_id": 1
+      },
+      "scores": {
+        "Smooth Pacing - Log 3 - Unconstrained Duration": {
+          "comparison_run_id": null,
+          "metrics": {
+            "completion_time": {
+              "average": 297.0,
+              "contribution": 0.0,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.25280199252801994,
+              "weight_fraction": 0.0
+            },
+            "final_wait": {
+              "average": 12.0,
+              "contribution": 0.3125,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.37499999999999994,
+              "unit": "seconds",
+              "weight_fraction": 0.5
+            },
+            "purchase_wait": {
+              "average": 3.475609756097561,
+              "contribution": 0.27076489388774616,
+              "maximum": 11.0,
+              "minimum": 1.0,
+              "penalty": 0.4584702122245077,
+              "weight_fraction": 0.5
+            },
+            "streak_length": {
+              "average": 16.4,
+              "contribution": 0.0,
+              "maximum": 29.0,
+              "minimum": 6.0,
+              "penalty": 0.5988505747126436,
+              "weight_fraction": 0.0
+            }
+          },
+          "objective_reached": true,
+          "objective_type": "resource_balance",
+          "purchase_count": 82,
+          "score": 0.5832648938877462,
+          "unreadable_runs": []
+        },
+        "Smooth Pacing - Unconstrained Duration": {
+          "comparison_run_id": null,
+          "metrics": {
+            "completion_time": {
+              "average": 297.0,
+              "contribution": 0.0,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.25280199252801994,
+              "weight_fraction": 0.0
+            },
+            "final_wait": {
+              "average": 12.0,
+              "contribution": 0.3125,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.37499999999999994,
+              "unit": "seconds",
+              "weight_fraction": 0.5
+            },
+            "purchase_wait": {
+              "average": 3.475609756097561,
+              "contribution": 0.26377628328430347,
+              "maximum": 11.0,
+              "minimum": 1.0,
+              "penalty": 0.47244743343139306,
+              "weight_fraction": 0.5
+            },
+            "streak_length": {
+              "average": 16.4,
+              "contribution": 0.0,
+              "maximum": 29.0,
+              "minimum": 6.0,
+              "penalty": 0.5988505747126436,
+              "weight_fraction": 0.0
+            }
+          },
+          "objective_reached": true,
+          "objective_type": "resource_balance",
+          "purchase_count": 82,
+          "score": 0.5762762832843035,
+          "unreadable_runs": []
+        },
+        "Ten Minute Sprint": {
+          "comparison_run_id": null,
+          "metrics": {
+            "completion_time": {
+              "average": 297.0,
+              "contribution": 0.5434167327068946,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.25280199252801994,
+              "weight_fraction": 0.7272727272727273
+            },
+            "final_wait": {
+              "average": 12.0,
+              "contribution": 0.0,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.37499999999999994,
+              "unit": "seconds",
+              "weight_fraction": 0.0
+            },
+            "purchase_wait": {
+              "average": 3.475609756097561,
+              "contribution": 0.17116463825810965,
+              "maximum": 11.0,
+              "minimum": 1.0,
+              "penalty": 0.058594489580396904,
+              "weight_fraction": 0.18181818181818182
+            },
+            "streak_length": {
+              "average": 16.4,
+              "contribution": 0.036468129571577856,
+              "maximum": 29.0,
+              "minimum": 6.0,
+              "penalty": 0.5988505747126436,
+              "weight_fraction": 0.09090909090909091
+            }
+          },
+          "objective_reached": true,
+          "objective_type": "resource_balance",
+          "purchase_count": 82,
+          "score": 0.7510495005365821,
+          "unreadable_runs": []
+        },
+        "Ten Minute Sprint - Smooth Pacing": {
+          "comparison_run_id": null,
+          "metrics": {
+            "completion_time": {
+              "average": 297.0,
+              "contribution": 0.5434167327068946,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.25280199252801994,
+              "weight_fraction": 0.7272727272727273
+            },
+            "final_wait": {
+              "average": 12.0,
+              "contribution": 0.0,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.37499999999999994,
+              "unit": "seconds",
+              "weight_fraction": 0.0
+            },
+            "purchase_wait": {
+              "average": 3.475609756097561,
+              "contribution": 0.0979985151112702,
+              "maximum": 11.0,
+              "minimum": 1.0,
+              "penalty": 0.461008166888014,
+              "weight_fraction": 0.18181818181818182
+            },
+            "streak_length": {
+              "average": 16.4,
+              "contribution": 0.036468129571577856,
+              "maximum": 29.0,
+              "minimum": 6.0,
+              "penalty": 0.5988505747126436,
+              "weight_fraction": 0.09090909090909091
+            }
+          },
+          "objective_reached": true,
+          "objective_type": "resource_balance",
+          "purchase_count": 82,
+          "score": 0.6778833773897427,
+          "unreadable_runs": []
+        },
+        "U Pacing - Quadratic - Unconstrained Duration": {
+          "comparison_run_id": null,
+          "metrics": {
+            "completion_time": {
+              "average": 297.0,
+              "contribution": 0.0,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.25280199252801994,
+              "weight_fraction": 0.0
+            },
+            "final_wait": {
+              "average": 12.0,
+              "contribution": 0.3125,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.37499999999999994,
+              "unit": "seconds",
+              "weight_fraction": 0.5
+            },
+            "purchase_wait": {
+              "average": 3.475609756097561,
+              "contribution": 0.3201217633097978,
+              "maximum": 11.0,
+              "minimum": 1.0,
+              "penalty": 0.35975647338040445,
+              "weight_fraction": 0.5
+            },
+            "streak_length": {
+              "average": 16.4,
+              "contribution": 0.0,
+              "maximum": 29.0,
+              "minimum": 6.0,
+              "penalty": 0.5988505747126436,
+              "weight_fraction": 0.0
+            }
+          },
+          "objective_reached": true,
+          "objective_type": "resource_balance",
+          "purchase_count": 82,
+          "score": 0.6326217633097978,
+          "unreadable_runs": []
+        },
+        "U Pacing - Quartic - Unconstrained Duration": {
+          "comparison_run_id": null,
+          "metrics": {
+            "completion_time": {
+              "average": 297.0,
+              "contribution": 0.0,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.25280199252801994,
+              "weight_fraction": 0.0
+            },
+            "final_wait": {
+              "average": 12.0,
+              "contribution": 0.3125,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.37499999999999994,
+              "unit": "seconds",
+              "weight_fraction": 0.5
+            },
+            "purchase_wait": {
+              "average": 3.475609756097561,
+              "contribution": 0.3154844591238759,
+              "maximum": 11.0,
+              "minimum": 1.0,
+              "penalty": 0.36903108175224825,
+              "weight_fraction": 0.5
+            },
+            "streak_length": {
+              "average": 16.4,
+              "contribution": 0.0,
+              "maximum": 29.0,
+              "minimum": 6.0,
+              "penalty": 0.5988505747126436,
+              "weight_fraction": 0.0
+            }
+          },
+          "objective_reached": true,
+          "objective_type": "resource_balance",
+          "purchase_count": 82,
+          "score": 0.6279844591238759,
+          "unreadable_runs": []
+        }
+      },
+      "ai_scores": {
+        "Smooth Pacing - Log 3 - Unconstrained Duration": {
+          "comparison_run_id": 2,
+          "metrics": {
+            "completion_time": {
+              "average": 230.0,
+              "contribution": 0.0,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.3103448275862069,
+              "weight_fraction": 0.0
+            },
+            "final_wait": {
+              "average": 30.0,
+              "contribution": 0.5,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.0,
+              "unit": "seconds",
+              "weight_fraction": 0.5
+            },
+            "optimization_gain": {
+              "average": 0.0,
+              "contribution": 0.0,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.75,
+              "weight_fraction": 0.0
+            },
+            "purchase_wait": {
+              "average": 3.076923076923077,
+              "contribution": 0.2518898752551144,
+              "maximum": 31.0,
+              "minimum": 0.0,
+              "penalty": 0.49622024948977117,
+              "weight_fraction": 0.5
+            },
+            "streak_length": {
+              "average": 1.6666666666666667,
+              "contribution": 0.0,
+              "maximum": 8.0,
+              "minimum": 1.0,
+              "penalty": 0.021214896214896212,
+              "weight_fraction": 0.0
+            }
+          },
+          "objective_reached": true,
+          "objective_type": "resource_balance",
+          "purchase_count": 65,
+          "score": 0.7518898752551144,
+          "unreadable_runs": []
+        },
+        "Smooth Pacing - Unconstrained Duration": {
+          "comparison_run_id": 2,
+          "metrics": {
+            "completion_time": {
+              "average": 230.0,
+              "contribution": 0.0,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.3103448275862069,
+              "weight_fraction": 0.0
+            },
+            "final_wait": {
+              "average": 30.0,
+              "contribution": 0.5,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.0,
+              "unit": "seconds",
+              "weight_fraction": 0.5
+            },
+            "optimization_gain": {
+              "average": 0.0,
+              "contribution": 0.0,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.75,
+              "weight_fraction": 0.0
+            },
+            "purchase_wait": {
+              "average": 3.076923076923077,
+              "contribution": 0.2623788120886772,
+              "maximum": 31.0,
+              "minimum": 0.0,
+              "penalty": 0.47524237582264556,
+              "weight_fraction": 0.5
+            },
+            "streak_length": {
+              "average": 1.6666666666666667,
+              "contribution": 0.0,
+              "maximum": 8.0,
+              "minimum": 1.0,
+              "penalty": 0.021214896214896212,
+              "weight_fraction": 0.0
+            }
+          },
+          "objective_reached": true,
+          "objective_type": "resource_balance",
+          "purchase_count": 65,
+          "score": 0.7623788120886772,
+          "unreadable_runs": []
+        },
+        "Ten Minute Sprint": {
+          "comparison_run_id": 2,
+          "metrics": {
+            "completion_time": {
+              "average": 230.0,
+              "contribution": 0.45977011494252873,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.3103448275862069,
+              "weight_fraction": 0.6666666666666666
+            },
+            "final_wait": {
+              "average": 30.0,
+              "contribution": 0.0,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.0,
+              "unit": "seconds",
+              "weight_fraction": 0.0
+            },
+            "optimization_gain": {
+              "average": 0.0,
+              "contribution": 0.020833333333333332,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.75,
+              "weight_fraction": 0.08333333333333333
+            },
+            "purchase_wait": {
+              "average": 3.076923076923077,
+              "contribution": 0.15159312935641206,
+              "maximum": 31.0,
+              "minimum": 0.0,
+              "penalty": 0.0904412238615275,
+              "weight_fraction": 0.16666666666666666
+            },
+            "streak_length": {
+              "average": 1.6666666666666667,
+              "contribution": 0.08156542531542531,
+              "maximum": 8.0,
+              "minimum": 1.0,
+              "penalty": 0.021214896214896212,
+              "weight_fraction": 0.08333333333333333
+            }
+          },
+          "objective_reached": true,
+          "objective_type": "resource_balance",
+          "purchase_count": 65,
+          "score": 0.7137620029476995,
+          "unreadable_runs": []
+        },
+        "Ten Minute Sprint - Smooth Pacing": {
+          "comparison_run_id": 2,
+          "metrics": {
+            "completion_time": {
+              "average": 230.0,
+              "contribution": 0.45977011494252873,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.3103448275862069,
+              "weight_fraction": 0.6666666666666666
+            },
+            "final_wait": {
+              "average": 30.0,
+              "contribution": 0.0,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.0,
+              "unit": "seconds",
+              "weight_fraction": 0.0
+            },
+            "optimization_gain": {
+              "average": 0.0,
+              "contribution": 0.020833333333333332,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.75,
+              "weight_fraction": 0.08333333333333333
+            },
+            "purchase_wait": {
+              "average": 3.076923076923077,
+              "contribution": 0.06236747744260862,
+              "maximum": 31.0,
+              "minimum": 0.0,
+              "penalty": 0.6257951353443483,
+              "weight_fraction": 0.16666666666666666
+            },
+            "streak_length": {
+              "average": 1.6666666666666667,
+              "contribution": 0.08156542531542531,
+              "maximum": 8.0,
+              "minimum": 1.0,
+              "penalty": 0.021214896214896212,
+              "weight_fraction": 0.08333333333333333
+            }
+          },
+          "objective_reached": true,
+          "objective_type": "resource_balance",
+          "purchase_count": 65,
+          "score": 0.624536351033896,
+          "unreadable_runs": []
+        },
+        "U Pacing - Quadratic - Unconstrained Duration": {
+          "comparison_run_id": 2,
+          "metrics": {
+            "completion_time": {
+              "average": 230.0,
+              "contribution": 0.0,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.3103448275862069,
+              "weight_fraction": 0.0
+            },
+            "final_wait": {
+              "average": 30.0,
+              "contribution": 0.5,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.0,
+              "unit": "seconds",
+              "weight_fraction": 0.5
+            },
+            "optimization_gain": {
+              "average": 0.0,
+              "contribution": 0.0,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.75,
+              "weight_fraction": 0.0
+            },
+            "purchase_wait": {
+              "average": 3.076923076923077,
+              "contribution": 0.2918061861547516,
+              "maximum": 31.0,
+              "minimum": 0.0,
+              "penalty": 0.4163876276904967,
+              "weight_fraction": 0.5
+            },
+            "streak_length": {
+              "average": 1.6666666666666667,
+              "contribution": 0.0,
+              "maximum": 8.0,
+              "minimum": 1.0,
+              "penalty": 0.021214896214896212,
+              "weight_fraction": 0.0
+            }
+          },
+          "objective_reached": true,
+          "objective_type": "resource_balance",
+          "purchase_count": 65,
+          "score": 0.7918061861547516,
+          "unreadable_runs": []
+        },
+        "U Pacing - Quartic - Unconstrained Duration": {
+          "comparison_run_id": 2,
+          "metrics": {
+            "completion_time": {
+              "average": 230.0,
+              "contribution": 0.0,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.3103448275862069,
+              "weight_fraction": 0.0
+            },
+            "final_wait": {
+              "average": 30.0,
+              "contribution": 0.5,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.0,
+              "unit": "seconds",
+              "weight_fraction": 0.5
+            },
+            "optimization_gain": {
+              "average": 0.0,
+              "contribution": 0.0,
+              "maximum": null,
+              "minimum": null,
+              "penalty": 0.75,
+              "weight_fraction": 0.0
+            },
+            "purchase_wait": {
+              "average": 3.076923076923077,
+              "contribution": 0.2876541589022496,
+              "maximum": 31.0,
+              "minimum": 0.0,
+              "penalty": 0.4246916821955008,
+              "weight_fraction": 0.5
+            },
+            "streak_length": {
+              "average": 1.6666666666666667,
+              "contribution": 0.0,
+              "maximum": 8.0,
+              "minimum": 1.0,
+              "penalty": 0.021214896214896212,
+              "weight_fraction": 0.0
+            }
+          },
+          "objective_reached": true,
+          "objective_type": "resource_balance",
+          "purchase_count": 65,
+          "score": 0.7876541589022497,
+          "unreadable_runs": []
+        }
+      },
+      "ai_run_id": 4
+    }
+  ],
+  "correlations": [
+    {
+      "profile": "Smooth Pacing - Log 3 - Unconstrained Duration",
+      "scores_fun_rho_5": -0.3,
+      "scores_fun_leave_one_out": [
+        -0.8,
+        -0.2,
+        0.4,
+        -0.4,
+        -0.4
+      ],
+      "scores_fun_rho_6": -0.4857142857142857,
+      "scores_pacing_satisfaction_rho_5": -0.3,
+      "scores_pacing_satisfaction_leave_one_out": [
+        -0.8,
+        -0.2,
+        0.4,
+        -0.4,
+        -0.4
+      ],
+      "scores_pacing_satisfaction_rho_6": -0.2571428571428571,
+      "ai_scores_fun_rho_5": -0.1,
+      "ai_scores_fun_leave_one_out": [
+        -0.4,
+        -0.2,
+        0.8,
+        -0.4,
+        -0.2
+      ],
+      "ai_scores_fun_rho_6": -0.08696565534786727,
+      "ai_scores_pacing_satisfaction_rho_5": -0.1,
+      "ai_scores_pacing_satisfaction_leave_one_out": [
+        -0.4,
+        -0.2,
+        0.8,
+        -0.4,
+        -0.2
+      ],
+      "ai_scores_pacing_satisfaction_rho_6": 0.057977103565244846
+    },
+    {
+      "profile": "Smooth Pacing - Unconstrained Duration",
+      "scores_fun_rho_5": -0.1,
+      "scores_fun_leave_one_out": [
+        -0.4,
+        -0.2,
+        0.8,
+        -0.4,
+        -0.2
+      ],
+      "scores_fun_rho_6": -0.3142857142857143,
+      "scores_pacing_satisfaction_rho_5": -0.1,
+      "scores_pacing_satisfaction_leave_one_out": [
+        -0.4,
+        -0.2,
+        0.8,
+        -0.4,
+        -0.2
+      ],
+      "scores_pacing_satisfaction_rho_6": -0.14285714285714285,
+      "ai_scores_fun_rho_5": -0.1,
+      "ai_scores_fun_leave_one_out": [
+        -0.4,
+        -0.2,
+        0.8,
+        -0.4,
+        -0.2
+      ],
+      "ai_scores_fun_rho_6": -0.08696565534786727,
+      "ai_scores_pacing_satisfaction_rho_5": -0.1,
+      "ai_scores_pacing_satisfaction_leave_one_out": [
+        -0.4,
+        -0.2,
+        0.8,
+        -0.4,
+        -0.2
+      ],
+      "ai_scores_pacing_satisfaction_rho_6": 0.057977103565244846
+    },
+    {
+      "profile": "Ten Minute Sprint",
+      "scores_fun_rho_5": -0.2,
+      "scores_fun_leave_one_out": [
+        -0.4,
+        0.2,
+        -0.8,
+        0.0,
+        0.0
+      ],
+      "scores_fun_rho_6": -0.2,
+      "scores_pacing_satisfaction_rho_5": -0.2,
+      "scores_pacing_satisfaction_leave_one_out": [
+        -0.4,
+        0.2,
+        -0.8,
+        0.0,
+        0.0
+      ],
+      "scores_pacing_satisfaction_rho_6": -0.08571428571428572,
+      "ai_scores_fun_rho_5": -0.2,
+      "ai_scores_fun_leave_one_out": [
+        -0.4,
+        0.2,
+        -0.8,
+        0.0,
+        0.0
+      ],
+      "ai_scores_fun_rho_6": -0.2608969660436018,
+      "ai_scores_pacing_satisfaction_rho_5": -0.2,
+      "ai_scores_pacing_satisfaction_leave_one_out": [
+        -0.4,
+        0.2,
+        -0.8,
+        0.0,
+        0.0
+      ],
+      "ai_scores_pacing_satisfaction_rho_6": -0.11595420713048969
+    },
+    {
+      "profile": "Ten Minute Sprint - Smooth Pacing",
+      "scores_fun_rho_5": -0.1,
+      "scores_fun_leave_one_out": [
+        -0.2,
+        0.4,
+        -0.6,
+        0.0,
+        0.0
+      ],
+      "scores_fun_rho_6": -0.14285714285714285,
+      "scores_pacing_satisfaction_rho_5": -0.1,
+      "scores_pacing_satisfaction_leave_one_out": [
+        -0.2,
+        0.4,
+        -0.6,
+        0.0,
+        0.0
+      ],
+      "scores_pacing_satisfaction_rho_6": -0.02857142857142857,
+      "ai_scores_fun_rho_5": -0.2,
+      "ai_scores_fun_leave_one_out": [
+        -0.4,
+        0.2,
+        -0.8,
+        0.0,
+        0.0
+      ],
+      "ai_scores_fun_rho_6": -0.2608969660436018,
+      "ai_scores_pacing_satisfaction_rho_5": -0.2,
+      "ai_scores_pacing_satisfaction_leave_one_out": [
+        -0.4,
+        0.2,
+        -0.8,
+        0.0,
+        0.0
+      ],
+      "ai_scores_pacing_satisfaction_rho_6": -0.11595420713048969
+    },
+    {
+      "profile": "U Pacing - Quadratic - Unconstrained Duration",
+      "scores_fun_rho_5": 0.4,
+      "scores_fun_leave_one_out": [
+        -0.2,
+        0.4,
+        1.0,
+        0.4,
+        0.4
+      ],
+      "scores_fun_rho_6": 0.14285714285714285,
+      "scores_pacing_satisfaction_rho_5": 0.4,
+      "scores_pacing_satisfaction_leave_one_out": [
+        -0.2,
+        0.4,
+        1.0,
+        0.4,
+        0.4
+      ],
+      "scores_pacing_satisfaction_rho_6": 0.3142857142857143,
+      "ai_scores_fun_rho_5": -0.3,
+      "ai_scores_fun_leave_one_out": [
+        -0.4,
+        -0.4,
+        0.4,
+        -0.8,
+        -0.2
+      ],
+      "ai_scores_fun_rho_6": -0.3188740696088466,
+      "ai_scores_pacing_satisfaction_rho_5": -0.3,
+      "ai_scores_pacing_satisfaction_leave_one_out": [
+        -0.4,
+        -0.4,
+        0.4,
+        -0.8,
+        -0.2
+      ],
+      "ai_scores_pacing_satisfaction_rho_6": -0.23190841426097938
+    },
+    {
+      "profile": "U Pacing - Quartic - Unconstrained Duration",
+      "scores_fun_rho_5": 0.7,
+      "scores_fun_leave_one_out": [
+        0.4,
+        0.4,
+        1.0,
+        0.8,
+        0.8
+      ],
+      "scores_fun_rho_6": 0.7714285714285715,
+      "scores_pacing_satisfaction_rho_5": 0.7,
+      "scores_pacing_satisfaction_leave_one_out": [
+        0.4,
+        0.4,
+        1.0,
+        0.8,
+        0.8
+      ],
+      "scores_pacing_satisfaction_rho_6": 0.8285714285714286,
+      "ai_scores_fun_rho_5": -0.3,
+      "ai_scores_fun_leave_one_out": [
+        -0.4,
+        -0.4,
+        0.4,
+        -0.8,
+        -0.2
+      ],
+      "ai_scores_fun_rho_6": -0.3188740696088466,
+      "ai_scores_pacing_satisfaction_rho_5": -0.3,
+      "ai_scores_pacing_satisfaction_leave_one_out": [
+        -0.4,
+        -0.4,
+        0.4,
+        -0.8,
+        -0.2
+      ],
+      "ai_scores_pacing_satisfaction_rho_6": -0.23190841426097938
+    }
+  ]
+}

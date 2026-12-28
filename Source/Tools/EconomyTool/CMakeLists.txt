@@ -25,6 +25,12 @@ if(MSVC)
 endif()
 enable_project_clang_tidy(EconomyAnalysis)
 
+add_executable(EconomyRankingExperiment EXCLUDE_FROM_ALL
+	../../../experiments/raw/ranking/methods/ranking-pilot.cpp
+)
+target_link_libraries(EconomyRankingExperiment PRIVATE EconomyAnalysis)
+target_compile_definitions(EconomyRankingExperiment PRIVATE _CRT_SECURE_NO_WARNINGS)
+
 add_executable(${PROJECT_NAME})
 
 target_link_libraries(${PROJECT_NAME} PRIVATE

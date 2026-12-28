@@ -1,0 +1,36 @@
+[
+  {
+    "wall_seconds": 0.7486871,
+    "baseline_seconds": 203,
+    "run": {
+      "action_count": 153,
+      "elapsed_seconds": 203.0,
+      "prestige_level": 0,
+      "purchase_count": 153,
+      "run_id": 1,
+      "stop": "objective_reached"
+    },
+    "compute_seconds": 0.7199573,
+    "scenario_id": 2,
+    "variation_id": 15,
+    "reset_times": [],
+    "first_eligible_seconds": 162
+  },
+  {
+    "wall_seconds": 1.1514843,
+    "baseline_seconds": 392,
+    "run": {
+      "action_count": 150,
+      "elapsed_seconds": 390.0,
+      "prestige_level": 0,
+      "purchase_count": 150,
+      "run_id": 1,
+      "stop": "objective_reached"
+    },
+    "compute_seconds": 1.1199184,
+    "scenario_id": 2,
+    "variation_id": 16,
+    "reset_times": [],
+    "first_eligible_seconds": 287
+  }
+]

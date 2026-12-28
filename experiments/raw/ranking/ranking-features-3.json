@@ -1,0 +1,6584 @@
+{
+  "feature_mask": 3,
+  "rows": [
+    {
+      "actions": 475,
+      "elapsed_seconds": 2542.0,
+      "forced_seconds": 61.0,
+      "measurements": [
+        {
+          "penalty": 0.08395706715972988,
+          "value": 5.275789473684211
+        },
+        {
+          "penalty": 0.002486634340420241,
+          "value": 1.2402088772845954
+        },
+        {
+          "penalty": 0.29189614476789927,
+          "value": 2542.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": 0.16666666666666666,
+          "value": 36.0
+        },
+        {
+          "penalty": 0.4926864074206208,
+          "value": 2.883263009845288
+        },
+        {
+          "penalty": 0.16666666666666666,
+          "value": 36.0
+        },
+        {
+          "penalty": 0.5289981648324437,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.8,
+          "value": 0.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 11.21164437450826
+        },
+        {
+          "penalty": 0.16666666666666666,
+          "value": 12.0
+        },
+        {
+          "penalty": 0.16666666666666666,
+          "value": 36.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": null,
+          "value": null
+        }
+      ],
+      "prestige_level": 0,
+      "score": 0.8673949588731478,
+      "seconds": 0.0078726,
+      "strategy": "greedy",
+      "variation": 0
+    },
+    {
+      "actions": 211,
+      "elapsed_seconds": 25798.0,
+      "forced_seconds": 13.0,
+      "measurements": [
+        {
+          "penalty": 0.05905447498927156,
+          "value": 121.49763033175356
+        },
+        {
+          "penalty": 0.009370199692780337,
+          "value": 1.7583333333333333
+        },
+        {
+          "penalty": 0.9302271493914256,
+          "value": 25798.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": 0.8148148148148148,
+          "value": 162.0
+        },
+        {
+          "penalty": 0.4913201453371012,
+          "value": 3.412698412698413
+        },
+        {
+          "penalty": 0.9988,
+          "value": 25000.0
+        },
+        {
+          "penalty": 0.5572318734028844,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.8,
+          "value": 0.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.4874230081462349,
+          "value": 0.49073571594697263
+        },
+        {
+          "penalty": 0.16666666666666666,
+          "value": 12.0
+        },
+        {
+          "penalty": 0.9987994237233873,
+          "value": 24988.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": null,
+          "value": null
+        }
+      ],
+      "prestige_level": 0,
+      "score": 0.6294712684245329,
+      "seconds": 1.9737512,
+      "strategy": "lookahead",
+      "variation": 0
+    },
+    {
+      "actions": 184,
+      "elapsed_seconds": 407.0,
+      "forced_seconds": 49.0,
+      "measurements": [
+        {
+          "penalty": 0.018245341614906815,
+          "value": 1.2934782608695652
+        },
+        {
+          "penalty": 0.0553766157214433,
+          "value": 2.1149425287356323
+        },
+        {
+          "penalty": 0.0,
+          "value": 407.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": 0.8224852071005917,
+          "value": 169.0
+        },
+        {
+          "penalty": 0.4813415210203118,
+          "value": 7.1948998178506365
+        },
+        {
+          "penalty": 0.8224852071005917,
+          "value": 169.0
+        },
+        {
+          "penalty": 0.2951237695677325,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.8,
+          "value": 0.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 27.125307125307124
+        },
+        {
+          "penalty": 0.16666666666666666,
+          "value": 12.0
+        },
+        {
+          "penalty": 0.8224852071005917,
+          "value": 169.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": null,
+          "value": null
+        }
+      ],
+      "prestige_level": 0,
+      "score": 0.8198301378802474,
+      "seconds": 0.0043435,
+      "strategy": "opportunist",
+      "variation": 0
+    },
+    {
+      "actions": 228,
+      "elapsed_seconds": 399.0,
+      "forced_seconds": 49.0,
+      "measurements": [
+        {
+          "penalty": 0.02328738512949035,
+          "value": 1.0219298245614035
+        },
+        {
+          "penalty": 0.0075075075075075074,
+          "value": 1.5405405405405406
+        },
+        {
+          "penalty": 0.0,
+          "value": 399.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": 0.8192771084337349,
+          "value": 166.0
+        },
+        {
+          "penalty": 0.48969651554889476,
+          "value": 4.038179148311307
+        },
+        {
+          "penalty": 0.8192771084337349,
+          "value": 166.0
+        },
+        {
+          "penalty": 0.30107237898463457,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.8,
+          "value": 0.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.29999999999999993,
+          "value": 34.285714285714285
+        },
+        {
+          "penalty": 0.16666666666666666,
+          "value": 12.0
+        },
+        {
+          "penalty": 0.8192771084337349,
+          "value": 166.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": null,
+          "value": null
+        }
+      ],
+      "prestige_level": 0,
+      "score": 0.826662324522185,
+      "seconds": 3.5964418,
+      "strategy": "hybrid",
+      "variation": 0
+    },
+    {
+      "actions": 288,
+      "elapsed_seconds": 122.0,
+      "forced_seconds": 63.0,
+      "measurements": [
+        {
+          "penalty": 0.03851294903926472,
+          "value": 0.3192982456140351
+        },
+        {
+          "penalty": 0.17632181124028948,
+          "value": 5.9375
+        },
+        {
+          "penalty": 0.08998988877654196,
+          "value": 122.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": 0.3023255813953489,
+          "value": 17.0
+        },
+        {
+          "penalty": 0.48426150121065376,
+          "value": 6.103286384976526
+        },
+        {
+          "penalty": 0.0,
+          "value": 17.0
+        },
+        {
+          "penalty": 0.32106202146096247,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.5,
+          "value": 3.0
+        },
+        {
+          "penalty": 0.09179821551132461,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.9167803547066848,
+          "value": 140.1639344262295
+        },
+        {
+          "penalty": 0.16666666666666666,
+          "value": 12.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 17.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": null,
+          "value": null
+        }
+      ],
+      "prestige_level": 3,
+      "score": 0.9149992892063287,
+      "seconds": 3.4495045,
+      "strategy": "milestone_hybrid",
+      "variation": 0
+    },
+    {
+      "actions": 313,
+      "elapsed_seconds": 121.0,
+      "forced_seconds": 63.0,
+      "measurements": [
+        {
+          "penalty": 0.038940092165898506,
+          "value": 0.3032258064516129
+        },
+        {
+          "penalty": 0.17519011203221732,
+          "value": 5.43859649122807
+        },
+        {
+          "penalty": 0.09044972208185952,
+          "value": 121.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": 0.3023255813953489,
+          "value": 17.0
+        },
+        {
+          "penalty": 0.4838530066815145,
+          "value": 6.256742179072276
+        },
+        {
+          "penalty": 0.0,
+          "value": 17.0
+        },
+        {
+          "penalty": 0.3555777850109245,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.5,
+          "value": 3.0
+        },
+        {
+          "penalty": 0.10809716599190285,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.9252163164400495,
+          "value": 153.71900826446281
+        },
+        {
+          "penalty": 0.16666666666666666,
+          "value": 12.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 17.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": null,
+          "value": null
+        }
+      ],
+      "prestige_level": 3,
+      "score": 0.9149688858145765,
+      "seconds": 16.6394623,
+      "strategy": "prestige_cycles",
+      "variation": 0
+    },
+    {
+      "actions": 313,
+      "elapsed_seconds": 121.0,
+      "forced_seconds": 63.0,
+      "measurements": [
+        {
+          "penalty": 0.038940092165898506,
+          "value": 0.3032258064516129
+        },
+        {
+          "penalty": 0.17519011203221732,
+          "value": 5.43859649122807
+        },
+        {
+          "penalty": 0.09044972208185952,
+          "value": 121.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": 0.3023255813953489,
+          "value": 17.0
+        },
+        {
+          "penalty": 0.4838530066815145,
+          "value": 6.256742179072276
+        },
+        {
+          "penalty": 0.0,
+          "value": 17.0
+        },
+        {
+          "penalty": 0.3555777850109245,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.5,
+          "value": 3.0
+        },
+        {
+          "penalty": 0.10809716599190285,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.9252163164400495,
+          "value": 153.71900826446281
+        },
+        {
+          "penalty": 0.16666666666666666,
+          "value": 12.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 17.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": null,
+          "value": null
+        }
+      ],
+      "optimizer_evaluations": 3762,
+      "optimizer_passes": 1,
+      "prestige_level": 3,
+      "score": 0.9149688858145765,
+      "seconds": 23.8024934,
+      "strategy": "reference",
+      "variation": 0
+    },
+    {
+      "actions": 873,
+      "elapsed_seconds": 2006.0,
+      "forced_seconds": 54.0,
+      "measurements": [
+        {
+          "penalty": 0.0491293006726047,
+          "value": 2.2691867124856815
+        },
+        {
+          "penalty": 0.0024970963995354237,
+          "value": 1.4195121951219511
+        },
+        {
+          "penalty": 0.10269192422731804,
+          "value": 2006.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": 0.14285714285714285,
+          "value": 25.0
+        },
+        {
+          "penalty": 0.49267914282943853,
+          "value": 2.8860856269113153
+        },
+        {
+          "penalty": 0.0,
+          "value": 25.0
+        },
+        {
+          "penalty": 0.5526742855890687,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.8,
+          "value": 0.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 26.111665004985046
+        },
+        {
+          "penalty": 0.09090909090909091,
+          "value": 11.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 25.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": null,
+          "value": null
+        }
+      ],
+      "prestige_level": 0,
+      "score": 0.950940547853141,
+      "seconds": 0.0189364,
+      "strategy": "greedy",
+      "variation": 1
+    },
+    {
+      "actions": 414,
+      "elapsed_seconds": 34878.0,
+      "forced_seconds": 12.0,
+      "measurements": [
+        {
+          "penalty": 0.05400203786384084,
+          "value": 84.13526570048309
+        },
+        {
+          "penalty": 0.012957621082621081,
+          "value": 1.725
+        },
+        {
+          "penalty": 0.9483915362119387,
+          "value": 34878.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": 0.34782608695652173,
+          "value": 46.0
+        },
+        {
+          "penalty": 0.4948527163388033,
+          "value": 2.0379338175948343
+        },
+        {
+          "penalty": 0.9991296022282182,
+          "value": 34467.0
+        },
+        {
+          "penalty": 0.5685330867237475,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.8,
+          "value": 0.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.48153763824473783,
+          "value": 0.7121968002752451
+        },
+        {
+          "penalty": 0.09090909090909091,
+          "value": 11.0
+        },
+        {
+          "penalty": 0.9991293243557001,
+          "value": 34456.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": null,
+          "value": null
+        }
+      ],
+      "prestige_level": 0,
+      "score": 0.6401013919521612,
+      "seconds": 1.4747941,
+      "strategy": "lookahead",
+      "variation": 1
+    },
+    {
+      "actions": 348,
+      "elapsed_seconds": 163.0,
+      "forced_seconds": 42.0,
+      "measurements": [
+        {
+          "penalty": 0.03761755485893407,
+          "value": 0.3074712643678161
+        },
+        {
+          "penalty": 0.053787878787878794,
+          "value": 3.8666666666666667
+        },
+        {
+          "penalty": 0.07072792978833246,
+          "value": 163.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": 0.4642857142857143,
+          "value": 56.0
+        },
+        {
+          "penalty": 0.4819606867379946,
+          "value": 6.964457252641692
+        },
+        {
+          "penalty": 0.4642857142857143,
+          "value": 56.0
+        },
+        {
+          "penalty": 0.31781804589753604,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.8,
+          "value": 0.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.9074914869466516,
+          "value": 128.09815950920245
+        },
+        {
+          "penalty": 0.09090909090909091,
+          "value": 11.0
+        },
+        {
+          "penalty": 0.4642857142857143,
+          "value": 56.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": null,
+          "value": null
+        }
+      ],
+      "prestige_level": 0,
+      "score": 0.8741757127518526,
+      "seconds": 0.0120149,
+      "strategy": "opportunist",
+      "variation": 1
+    },
+    {
+      "actions": 413,
+      "elapsed_seconds": 158.0,
+      "forced_seconds": 47.0,
+      "measurements": [
+        {
+          "penalty": 0.039537540748194384,
+          "value": 0.2469733656174334
+        },
+        {
+          "penalty": 0.03389797663540681,
+          "value": 2.3072625698324023
+        },
+        {
+          "penalty": 0.07312049433573635,
+          "value": 158.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": 0.4642857142857143,
+          "value": 56.0
+        },
+        {
+          "penalty": 0.48745594028612893,
+          "value": 4.894822006472492
+        },
+        {
+          "penalty": 0.4642857142857143,
+          "value": 56.0
+        },
+        {
+          "penalty": 0.32656788771246603,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.8,
+          "value": 0.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.9269195189639223,
+          "value": 156.83544303797467
+        },
+        {
+          "penalty": 0.09090909090909091,
+          "value": 11.0
+        },
+        {
+          "penalty": 0.4642857142857143,
+          "value": 56.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": null,
+          "value": null
+        }
+      ],
+      "prestige_level": 0,
+      "score": 0.8764519403896105,
+      "seconds": 13.2840112,
+      "strategy": "hybrid",
+      "variation": 1
+    },
+    {
+      "actions": 432,
+      "elapsed_seconds": 83.0,
+      "forced_seconds": 52.0,
+      "measurements": [
+        {
+          "penalty": 0.04406523708849277,
+          "value": 0.14418604651162792
+        },
+        {
+          "penalty": 0.10721949411723974,
+          "value": 4.886363636363637
+        },
+        {
+          "penalty": 0.10758552305404065,
+          "value": 83.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": 0.4,
+          "value": 10.0
+        },
+        {
+          "penalty": 0.49205722742969904,
+          "value": 3.1274281274281273
+        },
+        {
+          "penalty": 0.0,
+          "value": 11.0
+        },
+        {
+          "penalty": 0.3341226375084104,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.6666666666666666,
+          "value": 2.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 99.99999999999999
+        },
+        {
+          "penalty": 0.9656172328086163,
+          "value": 310.8433734939759
+        },
+        {
+          "penalty": 0.09090909090909091,
+          "value": 11.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 10.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": null,
+          "value": null
+        }
+      ],
+      "prestige_level": 2,
+      "score": 0.9343592362904405,
+      "seconds": 9.4083508,
+      "strategy": "milestone_hybrid",
+      "variation": 1
+    },
+    {
+      "actions": 448,
+      "elapsed_seconds": 83.0,
+      "forced_seconds": 54.0,
+      "measurements": [
+        {
+          "penalty": 0.04387242055403477,
+          "value": 0.14798206278026907
+        },
+        {
+          "penalty": 0.10421564278770655,
+          "value": 4.74468085106383
+        },
+        {
+          "penalty": 0.10758552305404065,
+          "value": 83.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": 0.4,
+          "value": 10.0
+        },
+        {
+          "penalty": 0.49179641402413493,
+          "value": 3.2284644194756558
+        },
+        {
+          "penalty": 0.0,
+          "value": 11.0
+        },
+        {
+          "penalty": 0.3598625297820278,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.6666666666666666,
+          "value": 2.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 99.99999999999999
+        },
+        {
+          "penalty": 0.9669322709163346,
+          "value": 322.4096385542169
+        },
+        {
+          "penalty": 0.09090909090909091,
+          "value": 11.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 10.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": null,
+          "value": null
+        }
+      ],
+      "prestige_level": 2,
+      "score": 0.9349241503568486,
+      "seconds": 28.6846913,
+      "strategy": "prestige_cycles",
+      "variation": 1
+    },
+    {
+      "actions": 448,
+      "elapsed_seconds": 83.0,
+      "forced_seconds": 54.0,
+      "measurements": [
+        {
+          "penalty": 0.04387242055403477,
+          "value": 0.14798206278026907
+        },
+        {
+          "penalty": 0.10421564278770655,
+          "value": 4.74468085106383
+        },
+        {
+          "penalty": 0.10758552305404065,
+          "value": 83.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": 0.4,
+          "value": 10.0
+        },
+        {
+          "penalty": 0.49179641402413493,
+          "value": 3.2284644194756558
+        },
+        {
+          "penalty": 0.0,
+          "value": 11.0
+        },
+        {
+          "penalty": 0.3598625297820278,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.6666666666666666,
+          "value": 2.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 99.99999999999999
+        },
+        {
+          "penalty": 0.9669322709163346,
+          "value": 322.4096385542169
+        },
+        {
+          "penalty": 0.09090909090909091,
+          "value": 11.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 10.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": null,
+          "value": null
+        }
+      ],
+      "optimizer_evaluations": 5382,
+      "optimizer_passes": 1,
+      "prestige_level": 2,
+      "score": 0.9349241503568486,
+      "seconds": 33.5501739,
+      "strategy": "reference",
+      "variation": 1
+    },
+    {
+      "actions": 473,
+      "elapsed_seconds": 1976.0,
+      "forced_seconds": 98.0,
+      "measurements": [
+        {
+          "penalty": 0.04798048126591366,
+          "value": 4.1099365750528545
+        },
+        {
+          "penalty": 0.0021533161068044786,
+          "value": 1.2222222222222223
+        },
+        {
+          "penalty": 0.08906882591093118,
+          "value": 1976.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": 0.0625,
+          "value": 32.0
+        },
+        {
+          "penalty": 0.494357948864448,
+          "value": 2.231638418079096
+        },
+        {
+          "penalty": 0.0625,
+          "value": 32.0
+        },
+        {
+          "penalty": 0.5079029465853386,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.8,
+          "value": 0.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 14.362348178137651
+        },
+        {
+          "penalty": 0.5652173913043479,
+          "value": 23.0
+        },
+        {
+          "penalty": 0.0625,
+          "value": 32.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": null,
+          "value": null
+        }
+      ],
+      "prestige_level": 0,
+      "score": 0.8641832506910149,
+      "seconds": 0.0069152,
+      "strategy": "greedy",
+      "variation": 2
+    },
+    {
+      "actions": 215,
+      "elapsed_seconds": 17909.0,
+      "forced_seconds": 24.0,
+      "measurements": [
+        {
+          "penalty": 0.049166734044824835,
+          "value": 82.65581395348838
+        },
+        {
+          "penalty": 0.006944444444444444,
+          "value": 1.7338709677419355
+        },
+        {
+          "penalty": 0.899491875593277,
+          "value": 17909.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": 0.782608695652174,
+          "value": 138.0
+        },
+        {
+          "penalty": 0.48895522388059703,
+          "value": 4.322429906542056
+        },
+        {
+          "penalty": 0.9982833600366218,
+          "value": 17476.0
+        },
+        {
+          "penalty": 0.5613118723193632,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.8,
+          "value": 0.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.48131950880444857,
+          "value": 0.7203082249148473
+        },
+        {
+          "penalty": 0.5652173913043479,
+          "value": 23.0
+        },
+        {
+          "penalty": 0.998281097805535,
+          "value": 17453.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": null,
+          "value": null
+        }
+      ],
+      "prestige_level": 0,
+      "score": 0.5719552871271243,
+      "seconds": 1.4062632,
+      "strategy": "lookahead",
+      "variation": 2
+    },
+    {
+      "actions": 177,
+      "elapsed_seconds": 387.0,
+      "forced_seconds": 87.0,
+      "measurements": [
+        {
+          "penalty": 0.02480917919385122,
+          "value": 1.3559322033898304
+        },
+        {
+          "penalty": 0.05256129529385342,
+          "value": 2.058139534883721
+        },
+        {
+          "penalty": 0.0,
+          "value": 387.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": 0.7959183673469388,
+          "value": 147.0
+        },
+        {
+          "penalty": 0.48306246328568636,
+          "value": 6.553030303030303
+        },
+        {
+          "penalty": 0.7959183673469388,
+          "value": 147.0
+        },
+        {
+          "penalty": 0.25560044220893563,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.8,
+          "value": 0.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 27.441860465116278
+        },
+        {
+          "penalty": 0.5652173913043479,
+          "value": 23.0
+        },
+        {
+          "penalty": 0.7959183673469388,
+          "value": 147.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": null,
+          "value": null
+        }
+      ],
+      "prestige_level": 0,
+      "score": 0.7561140979445262,
+      "seconds": 0.0052077,
+      "strategy": "opportunist",
+      "variation": 2
+    },
+    {
+      "actions": 231,
+      "elapsed_seconds": 382.0,
+      "forced_seconds": 88.0,
+      "measurements": [
+        {
+          "penalty": 0.02890449784859716,
+          "value": 1.0389610389610389
+        },
+        {
+          "penalty": 0.010980339105339106,
+          "value": 1.6041666666666667
+        },
+        {
+          "penalty": 0.0,
+          "value": 382.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": 0.7887323943661972,
+          "value": 142.0
+        },
+        {
+          "penalty": 0.48714137059610524,
+          "value": 5.0144927536231885
+        },
+        {
+          "penalty": 0.7887323943661972,
+          "value": 142.0
+        },
+        {
+          "penalty": 0.2558604877059241,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.8,
+          "value": 0.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.3858520900321543,
+          "value": 36.282722513089006
+        },
+        {
+          "penalty": 0.5652173913043479,
+          "value": 23.0
+        },
+        {
+          "penalty": 0.7887323943661972,
+          "value": 142.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": null,
+          "value": null
+        }
+      ],
+      "prestige_level": 0,
+      "score": 0.7628768132544868,
+      "seconds": 3.8918281,
+      "strategy": "hybrid",
+      "variation": 2
+    },
+    {
+      "actions": 266,
+      "elapsed_seconds": 169.0,
+      "forced_seconds": 88.0,
+      "measurements": [
+        {
+          "penalty": 0.041074263900350745,
+          "value": 0.4128787878787879
+        },
+        {
+          "penalty": 0.12868270951104535,
+          "value": 4.551724137931035
+        },
+        {
+          "penalty": 0.06784049715173485,
+          "value": 169.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": 0.23076923076923073,
+          "value": 21.0
+        },
+        {
+          "penalty": 0.48465055519268446,
+          "value": 5.956907477820025
+        },
+        {
+          "penalty": 0.11764705882352941,
+          "value": 34.0
+        },
+        {
+          "penalty": 0.3959358683988413,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.6666666666666666,
+          "value": 2.0
+        },
+        {
+          "penalty": 0.013257575757575775,
+          "value": 99.99999999999999
+        },
+        {
+          "penalty": 0.8643659711075441,
+          "value": 93.72781065088758
+        },
+        {
+          "penalty": 0.5652173913043479,
+          "value": 23.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 24.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": null,
+          "value": null
+        }
+      ],
+      "prestige_level": 2,
+      "score": 0.8593518123720283,
+      "seconds": 4.4581057,
+      "strategy": "milestone_hybrid",
+      "variation": 2
+    },
+    {
+      "actions": 271,
+      "elapsed_seconds": 161.0,
+      "forced_seconds": 100.0,
+      "measurements": [
+        {
+          "penalty": 0.04048782422792433,
+          "value": 0.4795539033457249
+        },
+        {
+          "penalty": 0.11682786024891288,
+          "value": 4.719298245614035
+        },
+        {
+          "penalty": 0.07168643630737494,
+          "value": 161.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": 0.23076923076923073,
+          "value": 21.0
+        },
+        {
+          "penalty": 0.48070402066849666,
+          "value": 7.431592039800995
+        },
+        {
+          "penalty": 0.0,
+          "value": 23.0
+        },
+        {
+          "penalty": 0.3684844221602336,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.6666666666666666,
+          "value": 2.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.8753869969040248,
+          "value": 100.24844720496894
+        },
+        {
+          "penalty": 0.5652173913043479,
+          "value": 23.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 21.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": null,
+          "value": null
+        }
+      ],
+      "prestige_level": 2,
+      "score": 0.8608821106139193,
+      "seconds": 12.7805744,
+      "strategy": "prestige_cycles",
+      "variation": 2
+    },
+    {
+      "actions": 271,
+      "elapsed_seconds": 161.0,
+      "forced_seconds": 100.0,
+      "measurements": [
+        {
+          "penalty": 0.04048782422792433,
+          "value": 0.4795539033457249
+        },
+        {
+          "penalty": 0.11682786024891288,
+          "value": 4.719298245614035
+        },
+        {
+          "penalty": 0.07168643630737494,
+          "value": 161.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": 0.23076923076923073,
+          "value": 21.0
+        },
+        {
+          "penalty": 0.48070402066849666,
+          "value": 7.431592039800995
+        },
+        {
+          "penalty": 0.0,
+          "value": 23.0
+        },
+        {
+          "penalty": 0.3684844221602336,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.6666666666666666,
+          "value": 2.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.8753869969040248,
+          "value": 100.24844720496894
+        },
+        {
+          "penalty": 0.5652173913043479,
+          "value": 23.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 21.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": null,
+          "value": null
+        }
+      ],
+      "optimizer_evaluations": 3258,
+      "optimizer_passes": 1,
+      "prestige_level": 2,
+      "score": 0.8608821106139193,
+      "seconds": 16.2990851,
+      "strategy": "reference",
+      "variation": 2
+    },
+    {
+      "actions": 472,
+      "elapsed_seconds": 1995.0,
+      "forced_seconds": 108.0,
+      "measurements": [
+        {
+          "penalty": 0.04954146596501736,
+          "value": 4.158898305084746
+        },
+        {
+          "penalty": 0.0022222222222222222,
+          "value": 1.2586666666666666
+        },
+        {
+          "penalty": 0.09774436090225565,
+          "value": 1995.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": 0.0625,
+          "value": 32.0
+        },
+        {
+          "penalty": 0.4916351861845656,
+          "value": 3.290870488322718
+        },
+        {
+          "penalty": 0.0625,
+          "value": 32.0
+        },
+        {
+          "penalty": 0.5044508236104497,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.8,
+          "value": 0.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 14.19548872180451
+        },
+        {
+          "penalty": 0.6153846153846154,
+          "value": 26.0
+        },
+        {
+          "penalty": 0.0625,
+          "value": 32.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": null,
+          "value": null
+        }
+      ],
+      "prestige_level": 0,
+      "score": 0.8538443115934786,
+      "seconds": 0.0075649,
+      "strategy": "greedy",
+      "variation": 3
+    },
+    {
+      "actions": 212,
+      "elapsed_seconds": 17909.0,
+      "forced_seconds": 27.0,
+      "measurements": [
+        {
+          "penalty": 0.04918863526783112,
+          "value": 83.8254716981132
+        },
+        {
+          "penalty": 0.007000903342366757,
+          "value": 1.7235772357723578
+        },
+        {
+          "penalty": 0.899491875593277,
+          "value": 17909.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": 0.782608695652174,
+          "value": 138.0
+        },
+        {
+          "penalty": 0.48879466989703213,
+          "value": 4.38388625592417
+        },
+        {
+          "penalty": 0.9982833600366218,
+          "value": 17476.0
+        },
+        {
+          "penalty": 0.5613118723193632,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.8,
+          "value": 0.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.48158976437214146,
+          "value": 0.710257412474175
+        },
+        {
+          "penalty": 0.6153846153846154,
+          "value": 26.0
+        },
+        {
+          "penalty": 0.9982808022922637,
+          "value": 17450.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": null,
+          "value": null
+        }
+      ],
+      "prestige_level": 0,
+      "score": 0.5635774221419692,
+      "seconds": 1.5768674,
+      "strategy": "lookahead",
+      "variation": 3
+    },
+    {
+      "actions": 175,
+      "elapsed_seconds": 407.0,
+      "forced_seconds": 95.0,
+      "measurements": [
+        {
+          "penalty": 0.029300223585937816,
+          "value": 1.4857142857142858
+        },
+        {
+          "penalty": 0.054226261543334715,
+          "value": 2.1341463414634148
+        },
+        {
+          "penalty": 0.0,
+          "value": 407.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": 0.7959183673469388,
+          "value": 147.0
+        },
+        {
+          "penalty": 0.47747747747747743,
+          "value": 8.620689655172415
+        },
+        {
+          "penalty": 0.7959183673469388,
+          "value": 147.0
+        },
+        {
+          "penalty": 0.2163781914515326,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.8,
+          "value": 0.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 25.798525798525798
+        },
+        {
+          "penalty": 0.6153846153846154,
+          "value": 26.0
+        },
+        {
+          "penalty": 0.7959183673469388,
+          "value": 147.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": null,
+          "value": null
+        }
+      ],
+      "prestige_level": 0,
+      "score": 0.7459783847588726,
+      "seconds": 0.0087996,
+      "strategy": "opportunist",
+      "variation": 3
+    },
+    {
+      "actions": 225,
+      "elapsed_seconds": 398.0,
+      "forced_seconds": 95.0,
+      "measurements": [
+        {
+          "penalty": 0.033509453509453425,
+          "value": 1.12
+        },
+        {
+          "penalty": 0.0034067085953878406,
+          "value": 1.4150943396226414
+        },
+        {
+          "penalty": 0.0,
+          "value": 398.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": 0.7945205479452055,
+          "value": 146.0
+        },
+        {
+          "penalty": 0.48877900342335495,
+          "value": 4.389880952380952
+        },
+        {
+          "penalty": 0.7945205479452055,
+          "value": 146.0
+        },
+        {
+          "penalty": 0.23014228691048527,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.8,
+          "value": 0.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.28158844765342966,
+          "value": 33.91959798994975
+        },
+        {
+          "penalty": 0.6153846153846154,
+          "value": 26.0
+        },
+        {
+          "penalty": 0.7945205479452055,
+          "value": 146.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": null,
+          "value": null
+        }
+      ],
+      "prestige_level": 0,
+      "score": 0.7532782035093141,
+      "seconds": 4.5651302,
+      "strategy": "hybrid",
+      "variation": 3
+    },
+    {
+      "actions": 273,
+      "elapsed_seconds": 180.0,
+      "forced_seconds": 95.0,
+      "measurements": [
+        {
+          "penalty": 0.041806901585499254,
+          "value": 0.4354243542435424
+        },
+        {
+          "penalty": 0.13653709973154418,
+          "value": 5.018518518518518
+        },
+        {
+          "penalty": 0.0625,
+          "value": 180.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": 0.23076923076923073,
+          "value": 21.0
+        },
+        {
+          "penalty": 0.4835830411220912,
+          "value": 6.3580246913580245
+        },
+        {
+          "penalty": 0.09090909090909091,
+          "value": 33.0
+        },
+        {
+          "penalty": 0.3435714285714286,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.6666666666666666,
+          "value": 2.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.8578199052132701,
+          "value": 90.33333333333333
+        },
+        {
+          "penalty": 0.6153846153846154,
+          "value": 26.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 22.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": null,
+          "value": null
+        }
+      ],
+      "prestige_level": 2,
+      "score": 0.8503274136188069,
+      "seconds": 2.7403714,
+      "strategy": "milestone_hybrid",
+      "variation": 3
+    },
+    {
+      "actions": 279,
+      "elapsed_seconds": 171.0,
+      "forced_seconds": 111.0,
+      "measurements": [
+        {
+          "penalty": 0.04157334843255409,
+          "value": 0.5018050541516246
+        },
+        {
+          "penalty": 0.13450391374498516,
+          "value": 4.946428571428571
+        },
+        {
+          "penalty": 0.06687402799377916,
+          "value": 171.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": 0.23076923076923073,
+          "value": 21.0
+        },
+        {
+          "penalty": 0.4817712408073853,
+          "value": 7.0350241545893715
+        },
+        {
+          "penalty": 0.0,
+          "value": 26.0
+        },
+        {
+          "penalty": 0.39901917301331846,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.6666666666666666,
+          "value": 2.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.8704545454545455,
+          "value": 97.19298245614036
+        },
+        {
+          "penalty": 0.6153846153846154,
+          "value": 26.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 21.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": null,
+          "value": null
+        }
+      ],
+      "prestige_level": 2,
+      "score": 0.850015124335252,
+      "seconds": 8.2281255,
+      "strategy": "prestige_cycles",
+      "variation": 3
+    },
+    {
+      "actions": 279,
+      "elapsed_seconds": 171.0,
+      "forced_seconds": 111.0,
+      "measurements": [
+        {
+          "penalty": 0.04157334843255409,
+          "value": 0.5018050541516246
+        },
+        {
+          "penalty": 0.13450391374498516,
+          "value": 4.946428571428571
+        },
+        {
+          "penalty": 0.06687402799377916,
+          "value": 171.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": 0.23076923076923073,
+          "value": 21.0
+        },
+        {
+          "penalty": 0.4817712408073853,
+          "value": 7.0350241545893715
+        },
+        {
+          "penalty": 0.0,
+          "value": 26.0
+        },
+        {
+          "penalty": 0.39901917301331846,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.6666666666666666,
+          "value": 2.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.8704545454545455,
+          "value": 97.19298245614036
+        },
+        {
+          "penalty": 0.6153846153846154,
+          "value": 26.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 21.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": null,
+          "value": null
+        }
+      ],
+      "optimizer_evaluations": 3354,
+      "optimizer_passes": 1,
+      "prestige_level": 2,
+      "score": 0.850015124335252,
+      "seconds": 10.6420663,
+      "strategy": "reference",
+      "variation": 3
+    },
+    {
+      "actions": 473,
+      "elapsed_seconds": 1934.0,
+      "forced_seconds": 97.0,
+      "measurements": [
+        {
+          "penalty": 0.046397974696757334,
+          "value": 4.023255813953488
+        },
+        {
+          "penalty": 0.0021645021645021645,
+          "value": 1.2285714285714286
+        },
+        {
+          "penalty": 0.06928645294725956,
+          "value": 1934.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": 0.03225806451612903,
+          "value": 31.0
+        },
+        {
+          "penalty": 0.4948990511521723,
+          "value": 2.019774011299435
+        },
+        {
+          "penalty": 0.03225806451612903,
+          "value": 31.0
+        },
+        {
+          "penalty": 0.5061755920356072,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.8,
+          "value": 0.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 14.67425025853154
+        },
+        {
+          "penalty": 0.5652173913043479,
+          "value": 23.0
+        },
+        {
+          "penalty": 0.03225806451612903,
+          "value": 31.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": null,
+          "value": null
+        }
+      ],
+      "prestige_level": 0,
+      "score": 0.873046273279041,
+      "seconds": 0.0073121,
+      "strategy": "greedy",
+      "variation": 4
+    },
+    {
+      "actions": 219,
+      "elapsed_seconds": 17897.0,
+      "forced_seconds": 24.0,
+      "measurements": [
+        {
+          "penalty": 0.04941244552219608,
+          "value": 81.08675799086758
+        },
+        {
+          "penalty": 0.006704378797402054,
+          "value": 1.697674418604651
+        },
+        {
+          "penalty": 0.8994244845504833,
+          "value": 17897.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": 0.7841726618705035,
+          "value": 139.0
+        },
+        {
+          "penalty": 0.48829151064662163,
+          "value": 4.576234163390127
+        },
+        {
+          "penalty": 0.9982833600366218,
+          "value": 17476.0
+        },
+        {
+          "penalty": 0.5617019095157264,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.8,
+          "value": 0.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.480945475638051,
+          "value": 0.7342012627814718
+        },
+        {
+          "penalty": 0.5652173913043479,
+          "value": 23.0
+        },
+        {
+          "penalty": 0.998281097805535,
+          "value": 17453.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": null,
+          "value": null
+        }
+      ],
+      "prestige_level": 0,
+      "score": 0.5719246260829732,
+      "seconds": 1.1297244,
+      "strategy": "lookahead",
+      "variation": 4
+    },
+    {
+      "actions": 177,
+      "elapsed_seconds": 397.0,
+      "forced_seconds": 87.0,
+      "measurements": [
+        {
+          "penalty": 0.026398926546310434,
+          "value": 1.4124293785310735
+        },
+        {
+          "penalty": 0.05619997286663953,
+          "value": 2.185185185185185
+        },
+        {
+          "penalty": 0.0,
+          "value": 397.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": 0.7959183673469388,
+          "value": 147.0
+        },
+        {
+          "penalty": 0.48103007666601144,
+          "value": 7.310606060606061
+        },
+        {
+          "penalty": 0.7959183673469388,
+          "value": 147.0
+        },
+        {
+          "penalty": 0.2630063843658304,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.8,
+          "value": 0.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 26.750629722921914
+        },
+        {
+          "penalty": 0.5652173913043479,
+          "value": 23.0
+        },
+        {
+          "penalty": 0.7959183673469388,
+          "value": 147.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": null,
+          "value": null
+        }
+      ],
+      "prestige_level": 0,
+      "score": 0.7549777358982421,
+      "seconds": 0.0046259,
+      "strategy": "opportunist",
+      "variation": 4
+    },
+    {
+      "actions": 217,
+      "elapsed_seconds": 384.0,
+      "forced_seconds": 86.0,
+      "measurements": [
+        {
+          "penalty": 0.029891533698385965,
+          "value": 1.096774193548387
+        },
+        {
+          "penalty": 0.005772005772005772,
+          "value": 1.5069444444444444
+        },
+        {
+          "penalty": 0.0,
+          "value": 384.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": 0.7945205479452055,
+          "value": 146.0
+        },
+        {
+          "penalty": 0.48811122521526185,
+          "value": 4.645061728395062
+        },
+        {
+          "penalty": 0.7945205479452055,
+          "value": 146.0
+        },
+        {
+          "penalty": 0.25294624477352234,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.8,
+          "value": 0.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.2808988764044944,
+          "value": 33.90625
+        },
+        {
+          "penalty": 0.5652173913043479,
+          "value": 23.0
+        },
+        {
+          "penalty": 0.7945205479452055,
+          "value": 146.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": null,
+          "value": null
+        }
+      ],
+      "prestige_level": 0,
+      "score": 0.7624511645969448,
+      "seconds": 3.2196202,
+      "strategy": "hybrid",
+      "variation": 4
+    },
+    {
+      "actions": 280,
+      "elapsed_seconds": 167.0,
+      "forced_seconds": 86.0,
+      "measurements": [
+        {
+          "penalty": 0.041403857325033315,
+          "value": 0.38489208633093525
+        },
+        {
+          "penalty": 0.11678580678580676,
+          "value": 4.633333333333334
+        },
+        {
+          "penalty": 0.06880496637351267,
+          "value": 167.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": 0.23076923076923073,
+          "value": 21.0
+        },
+        {
+          "penalty": 0.4849705608924698,
+          "value": 5.836341756919373
+        },
+        {
+          "penalty": 0.11764705882352941,
+          "value": 34.0
+        },
+        {
+          "penalty": 0.38978708861604794,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.6666666666666666,
+          "value": 2.0
+        },
+        {
+          "penalty": 0.009689922480620143,
+          "value": 99.99999999999999
+        },
+        {
+          "penalty": 0.8748125937031483,
+          "value": 99.88023952095809
+        },
+        {
+          "penalty": 0.5652173913043479,
+          "value": 23.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 24.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": null,
+          "value": null
+        }
+      ],
+      "prestige_level": 2,
+      "score": 0.8610640201477109,
+      "seconds": 2.3699063,
+      "strategy": "milestone_hybrid",
+      "variation": 4
+    },
+    {
+      "actions": 278,
+      "elapsed_seconds": 160.0,
+      "forced_seconds": 102.0,
+      "measurements": [
+        {
+          "penalty": 0.040841221370521825,
+          "value": 0.463768115942029
+        },
+        {
+          "penalty": 0.11980286878718807,
+          "value": 4.524590163934426
+        },
+        {
+          "penalty": 0.07216494845360824,
+          "value": 160.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": 0.23076923076923073,
+          "value": 21.0
+        },
+        {
+          "penalty": 0.48413318743160855,
+          "value": 6.151515151515151
+        },
+        {
+          "penalty": 0.0,
+          "value": 23.0
+        },
+        {
+          "penalty": 0.37333333333333335,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.6666666666666666,
+          "value": 2.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.8802395209580839,
+          "value": 103.5
+        },
+        {
+          "penalty": 0.5652173913043479,
+          "value": 23.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 21.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": null,
+          "value": null
+        }
+      ],
+      "prestige_level": 2,
+      "score": 0.8601887247856352,
+      "seconds": 10.7171004,
+      "strategy": "prestige_cycles",
+      "variation": 4
+    },
+    {
+      "actions": 278,
+      "elapsed_seconds": 160.0,
+      "forced_seconds": 102.0,
+      "measurements": [
+        {
+          "penalty": 0.040841221370521825,
+          "value": 0.463768115942029
+        },
+        {
+          "penalty": 0.11980286878718807,
+          "value": 4.524590163934426
+        },
+        {
+          "penalty": 0.07216494845360824,
+          "value": 160.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": 0.23076923076923073,
+          "value": 21.0
+        },
+        {
+          "penalty": 0.48413318743160855,
+          "value": 6.151515151515151
+        },
+        {
+          "penalty": 0.0,
+          "value": 23.0
+        },
+        {
+          "penalty": 0.37333333333333335,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.6666666666666666,
+          "value": 2.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.8802395209580839,
+          "value": 103.5
+        },
+        {
+          "penalty": 0.5652173913043479,
+          "value": 23.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 21.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": null,
+          "value": null
+        }
+      ],
+      "optimizer_evaluations": 3342,
+      "optimizer_passes": 1,
+      "prestige_level": 2,
+      "score": 0.8601887247856352,
+      "seconds": 13.5702421,
+      "strategy": "reference",
+      "variation": 4
+    },
+    {
+      "actions": 474,
+      "elapsed_seconds": 2008.0,
+      "forced_seconds": 93.0,
+      "measurements": [
+        {
+          "penalty": 0.048608948675424465,
+          "value": 4.168776371308017
+        },
+        {
+          "penalty": 0.0021477663230240547,
+          "value": 1.2216494845360826
+        },
+        {
+          "penalty": 0.10358565737051793,
+          "value": 2008.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": 0.0625,
+          "value": 32.0
+        },
+        {
+          "penalty": 0.4938289220232574,
+          "value": 2.438336856941508
+        },
+        {
+          "penalty": 0.0625,
+          "value": 32.0
+        },
+        {
+          "penalty": 0.502831133912973,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.8,
+          "value": 0.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 14.163346613545817
+        },
+        {
+          "penalty": 0.5652173913043479,
+          "value": 23.0
+        },
+        {
+          "penalty": 0.0625,
+          "value": 32.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": null,
+          "value": null
+        }
+      ],
+      "prestige_level": 0,
+      "score": 0.8615552146085435,
+      "seconds": 0.0071773,
+      "strategy": "greedy",
+      "variation": 5
+    },
+    {
+      "actions": 215,
+      "elapsed_seconds": 17909.0,
+      "forced_seconds": 24.0,
+      "measurements": [
+        {
+          "penalty": 0.049166734044824835,
+          "value": 82.65581395348838
+        },
+        {
+          "penalty": 0.006944444444444444,
+          "value": 1.7338709677419355
+        },
+        {
+          "penalty": 0.899491875593277,
+          "value": 17909.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": 0.782608695652174,
+          "value": 138.0
+        },
+        {
+          "penalty": 0.48895522388059703,
+          "value": 4.322429906542056
+        },
+        {
+          "penalty": 0.9982833600366218,
+          "value": 17476.0
+        },
+        {
+          "penalty": 0.5613118723193632,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.8,
+          "value": 0.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.48131950880444857,
+          "value": 0.7203082249148473
+        },
+        {
+          "penalty": 0.5652173913043479,
+          "value": 23.0
+        },
+        {
+          "penalty": 0.998281097805535,
+          "value": 17453.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": null,
+          "value": null
+        }
+      ],
+      "prestige_level": 0,
+      "score": 0.5719552871271243,
+      "seconds": 2.3272591,
+      "strategy": "lookahead",
+      "variation": 5
+    },
+    {
+      "actions": 177,
+      "elapsed_seconds": 388.0,
+      "forced_seconds": 87.0,
+      "measurements": [
+        {
+          "penalty": 0.027768555034582986,
+          "value": 1.3615819209039548
+        },
+        {
+          "penalty": 0.05512308976164396,
+          "value": 2.1325301204819276
+        },
+        {
+          "penalty": 0.0,
+          "value": 388.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": 0.7959183673469388,
+          "value": 147.0
+        },
+        {
+          "penalty": 0.4788530819720674,
+          "value": 8.115530303030303
+        },
+        {
+          "penalty": 0.7959183673469388,
+          "value": 147.0
+        },
+        {
+          "penalty": 0.2581333548824585,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.8,
+          "value": 0.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 27.371134020618555
+        },
+        {
+          "penalty": 0.5652173913043479,
+          "value": 23.0
+        },
+        {
+          "penalty": 0.7959183673469388,
+          "value": 147.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": null,
+          "value": null
+        }
+      ],
+      "prestige_level": 0,
+      "score": 0.7547006735863172,
+      "seconds": 0.0077731,
+      "strategy": "opportunist",
+      "variation": 5
+    },
+    {
+      "actions": 211,
+      "elapsed_seconds": 383.0,
+      "forced_seconds": 92.0,
+      "measurements": [
+        {
+          "penalty": 0.027130606875094762,
+          "value": 1.1184834123222749
+        },
+        {
+          "penalty": 0.00852272727272727,
+          "value": 1.5984848484848484
+        },
+        {
+          "penalty": 0.0,
+          "value": 383.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": 0.7959183673469388,
+          "value": 147.0
+        },
+        {
+          "penalty": 0.48588216092704417,
+          "value": 5.492063492063492
+        },
+        {
+          "penalty": 0.7959183673469388,
+          "value": 147.0
+        },
+        {
+          "penalty": 0.2620421384378087,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.8,
+          "value": 0.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.2339999999999999,
+          "value": 33.054830287206265
+        },
+        {
+          "penalty": 0.5652173913043479,
+          "value": 23.0
+        },
+        {
+          "penalty": 0.7959183673469388,
+          "value": 147.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": null,
+          "value": null
+        }
+      ],
+      "prestige_level": 0,
+      "score": 0.7626800500542994,
+      "seconds": 4.2523032,
+      "strategy": "hybrid",
+      "variation": 5
+    },
+    {
+      "actions": 266,
+      "elapsed_seconds": 167.0,
+      "forced_seconds": 87.0,
+      "measurements": [
+        {
+          "penalty": 0.04125463908072592,
+          "value": 0.4053030303030303
+        },
+        {
+          "penalty": 0.1263708552700483,
+          "value": 4.631578947368421
+        },
+        {
+          "penalty": 0.06880496637351267,
+          "value": 167.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": 0.23076923076923073,
+          "value": 21.0
+        },
+        {
+          "penalty": 0.48262295081967205,
+          "value": 6.7173637515842834
+        },
+        {
+          "penalty": 0.11764705882352941,
+          "value": 34.0
+        },
+        {
+          "penalty": 0.3909401673496514,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.6666666666666666,
+          "value": 2.0
+        },
+        {
+          "penalty": 0.009689922480620143,
+          "value": 99.99999999999999
+        },
+        {
+          "penalty": 0.8664,
+          "value": 94.8502994011976
+        },
+        {
+          "penalty": 0.5652173913043479,
+          "value": 23.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 24.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": null,
+          "value": null
+        }
+      ],
+      "prestige_level": 2,
+      "score": 0.8595162514817731,
+      "seconds": 2.82843,
+      "strategy": "milestone_hybrid",
+      "variation": 5
+    },
+    {
+      "actions": 280,
+      "elapsed_seconds": 159.0,
+      "forced_seconds": 102.0,
+      "measurements": [
+        {
+          "penalty": 0.040889982710439275,
+          "value": 0.4568345323741007
+        },
+        {
+          "penalty": 0.10799945294830204,
+          "value": 4.149253731343284
+        },
+        {
+          "penalty": 0.07264296754250386,
+          "value": 159.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": 0.23076923076923073,
+          "value": 21.0
+        },
+        {
+          "penalty": 0.4813543454517085,
+          "value": 7.1901323706377855
+        },
+        {
+          "penalty": 0.0,
+          "value": 23.0
+        },
+        {
+          "penalty": 0.37917487895130464,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.6666666666666666,
+          "value": 2.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.8822222222222222,
+          "value": 104.90566037735849
+        },
+        {
+          "penalty": 0.5652173913043479,
+          "value": 23.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 21.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": null,
+          "value": null
+        }
+      ],
+      "prestige_level": 2,
+      "score": 0.8620600371306613,
+      "seconds": 11.5738704,
+      "strategy": "prestige_cycles",
+      "variation": 5
+    },
+    {
+      "actions": 280,
+      "elapsed_seconds": 159.0,
+      "forced_seconds": 102.0,
+      "measurements": [
+        {
+          "penalty": 0.040889982710439275,
+          "value": 0.4568345323741007
+        },
+        {
+          "penalty": 0.10799945294830204,
+          "value": 4.149253731343284
+        },
+        {
+          "penalty": 0.07264296754250386,
+          "value": 159.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": 0.23076923076923073,
+          "value": 21.0
+        },
+        {
+          "penalty": 0.4813543454517085,
+          "value": 7.1901323706377855
+        },
+        {
+          "penalty": 0.0,
+          "value": 23.0
+        },
+        {
+          "penalty": 0.37917487895130464,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.6666666666666666,
+          "value": 2.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.8822222222222222,
+          "value": 104.90566037735849
+        },
+        {
+          "penalty": 0.5652173913043479,
+          "value": 23.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 21.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": null,
+          "value": null
+        }
+      ],
+      "optimizer_evaluations": 3366,
+      "optimizer_passes": 1,
+      "prestige_level": 2,
+      "score": 0.8620600371306613,
+      "seconds": 14.990972,
+      "strategy": "reference",
+      "variation": 5
+    },
+    {
+      "actions": 476,
+      "elapsed_seconds": 1847.0,
+      "forced_seconds": 97.0,
+      "measurements": [
+        {
+          "penalty": 0.045343296056473185,
+          "value": 3.813025210084034
+        },
+        {
+          "penalty": 0.0017226528854435831,
+          "value": 1.2299741602067182
+        },
+        {
+          "penalty": 0.02544667027612344,
+          "value": 1847.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": 0.0625,
+          "value": 32.0
+        },
+        {
+          "penalty": 0.49439398240136245,
+          "value": 2.2175438596491226
+        },
+        {
+          "penalty": 0.0625,
+          "value": 32.0
+        },
+        {
+          "penalty": 0.4987493897364949,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.8,
+          "value": 0.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 15.46291283161884
+        },
+        {
+          "penalty": 0.5652173913043479,
+          "value": 23.0
+        },
+        {
+          "penalty": 0.0625,
+          "value": 32.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": null,
+          "value": null
+        }
+      ],
+      "prestige_level": 0,
+      "score": 0.8757377822368565,
+      "seconds": 0.0118027,
+      "strategy": "greedy",
+      "variation": 6
+    },
+    {
+      "actions": 193,
+      "elapsed_seconds": 16224.0,
+      "forced_seconds": 24.0,
+      "measurements": [
+        {
+          "penalty": 0.04845985815243913,
+          "value": 83.35751295336787
+        },
+        {
+          "penalty": 0.0077915753591429274,
+          "value": 1.7387387387387387
+        },
+        {
+          "penalty": 0.8890532544378699,
+          "value": 16224.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": 0.7794117647058824,
+          "value": 136.0
+        },
+        {
+          "penalty": 0.48848715509039015,
+          "value": 4.501488095238095
+        },
+        {
+          "penalty": 0.998107494322483,
+          "value": 15852.0
+        },
+        {
+          "penalty": 0.5620369785227075,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.8,
+          "value": 0.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.48149568552253114,
+          "value": 0.7137573964497042
+        },
+        {
+          "penalty": 0.5652173913043479,
+          "value": 23.0
+        },
+        {
+          "penalty": 0.9981047444563774,
+          "value": 15829.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": null,
+          "value": null
+        }
+      ],
+      "prestige_level": 0,
+      "score": 0.5738188863562306,
+      "seconds": 1.8642595,
+      "strategy": "lookahead",
+      "variation": 6
+    },
+    {
+      "actions": 177,
+      "elapsed_seconds": 393.0,
+      "forced_seconds": 84.0,
+      "measurements": [
+        {
+          "penalty": 0.026936994880988937,
+          "value": 1.4293785310734464
+        },
+        {
+          "penalty": 0.06112934684363256,
+          "value": 2.2987012987012987
+        },
+        {
+          "penalty": 0.0,
+          "value": 393.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": 0.7857142857142857,
+          "value": 140.0
+        },
+        {
+          "penalty": 0.4784670090873173,
+          "value": 8.257575757575758
+        },
+        {
+          "penalty": 0.7857142857142857,
+          "value": 140.0
+        },
+        {
+          "penalty": 0.23405013604057764,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.8,
+          "value": 0.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 27.022900763358777
+        },
+        {
+          "penalty": 0.5652173913043479,
+          "value": 23.0
+        },
+        {
+          "penalty": 0.7857142857142857,
+          "value": 140.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": null,
+          "value": null
+        }
+      ],
+      "prestige_level": 0,
+      "score": 0.7556774977292926,
+      "seconds": 0.0057301,
+      "strategy": "opportunist",
+      "variation": 6
+    },
+    {
+      "actions": 225,
+      "elapsed_seconds": 374.0,
+      "forced_seconds": 86.0,
+      "measurements": [
+        {
+          "penalty": 0.03126258604519466,
+          "value": 1.0444444444444445
+        },
+        {
+          "penalty": 0.009353741496598638,
+          "value": 1.530612244897959
+        },
+        {
+          "penalty": 0.0,
+          "value": 374.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": 0.7841726618705035,
+          "value": 139.0
+        },
+        {
+          "penalty": 0.48854555141182743,
+          "value": 4.479166666666667
+        },
+        {
+          "penalty": 0.7841726618705035,
+          "value": 139.0
+        },
+        {
+          "penalty": 0.2674061825529709,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.8,
+          "value": 0.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.37873754152823913,
+          "value": 36.096256684491976
+        },
+        {
+          "penalty": 0.5652173913043479,
+          "value": 23.0
+        },
+        {
+          "penalty": 0.7841726618705035,
+          "value": 139.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": null,
+          "value": null
+        }
+      ],
+      "prestige_level": 0,
+      "score": 0.7631218388730266,
+      "seconds": 3.1011141,
+      "strategy": "hybrid",
+      "variation": 6
+    },
+    {
+      "actions": 271,
+      "elapsed_seconds": 166.0,
+      "forced_seconds": 83.0,
+      "measurements": [
+        {
+          "penalty": 0.041904004082765886,
+          "value": 0.39776951672862454
+        },
+        {
+          "penalty": 0.10320593595241481,
+          "value": 3.788732394366197
+        },
+        {
+          "penalty": 0.06928645294725956,
+          "value": 166.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": 0.25,
+          "value": 20.0
+        },
+        {
+          "penalty": 0.48453277768873215,
+          "value": 6.001243781094527
+        },
+        {
+          "penalty": 0.11764705882352941,
+          "value": 34.0
+        },
+        {
+          "penalty": 0.3883903637584404,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.6666666666666666,
+          "value": 2.0
+        },
+        {
+          "penalty": 0.007843137254901966,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.8705148205928237,
+          "value": 97.2289156626506
+        },
+        {
+          "penalty": 0.5652173913043479,
+          "value": 23.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 24.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": null,
+          "value": null
+        }
+      ],
+      "prestige_level": 2,
+      "score": 0.8630803686050743,
+      "seconds": 3.9140832,
+      "strategy": "milestone_hybrid",
+      "variation": 6
+    },
+    {
+      "actions": 281,
+      "elapsed_seconds": 158.0,
+      "forced_seconds": 98.0,
+      "measurements": [
+        {
+          "penalty": 0.04074342363262408,
+          "value": 0.4551971326164875
+        },
+        {
+          "penalty": 0.1334841403806921,
+          "value": 4.810344827586207
+        },
+        {
+          "penalty": 0.07312049433573635,
+          "value": 158.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": 0.25,
+          "value": 20.0
+        },
+        {
+          "penalty": 0.4800498753117207,
+          "value": 7.673860911270982
+        },
+        {
+          "penalty": 0.0,
+          "value": 23.0
+        },
+        {
+          "penalty": 0.3730641350268905,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.6666666666666666,
+          "value": 2.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.8836524300441827,
+          "value": 105.9493670886076
+        },
+        {
+          "penalty": 0.5652173913043479,
+          "value": 23.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 20.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": null,
+          "value": null
+        }
+      ],
+      "prestige_level": 2,
+      "score": 0.8577818544523292,
+      "seconds": 9.9243814,
+      "strategy": "prestige_cycles",
+      "variation": 6
+    },
+    {
+      "actions": 281,
+      "elapsed_seconds": 158.0,
+      "forced_seconds": 98.0,
+      "measurements": [
+        {
+          "penalty": 0.04074342363262408,
+          "value": 0.4551971326164875
+        },
+        {
+          "penalty": 0.1334841403806921,
+          "value": 4.810344827586207
+        },
+        {
+          "penalty": 0.07312049433573635,
+          "value": 158.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": 0.25,
+          "value": 20.0
+        },
+        {
+          "penalty": 0.4800498753117207,
+          "value": 7.673860911270982
+        },
+        {
+          "penalty": 0.0,
+          "value": 23.0
+        },
+        {
+          "penalty": 0.3730641350268905,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.6666666666666666,
+          "value": 2.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.8836524300441827,
+          "value": 105.9493670886076
+        },
+        {
+          "penalty": 0.5652173913043479,
+          "value": 23.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 20.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": null,
+          "value": null
+        }
+      ],
+      "optimizer_evaluations": 3378,
+      "optimizer_passes": 1,
+      "prestige_level": 2,
+      "score": 0.8577818544523292,
+      "seconds": 12.2613159,
+      "strategy": "reference",
+      "variation": 6
+    },
+    {
+      "actions": 479,
+      "elapsed_seconds": 1817.0,
+      "forced_seconds": 83.0,
+      "measurements": [
+        {
+          "penalty": 0.04502569054938913,
+          "value": 3.7286012526096033
+        },
+        {
+          "penalty": 0.0017590149516270887,
+          "value": 1.2638522427440633
+        },
+        {
+          "penalty": 0.009356081452944415,
+          "value": 1817.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": 0.03225806451612903,
+          "value": 31.0
+        },
+        {
+          "penalty": 0.4929995757318626,
+          "value": 2.7615062761506275
+        },
+        {
+          "penalty": 0.03225806451612903,
+          "value": 31.0
+        },
+        {
+          "penalty": 0.5096994670478407,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.8,
+          "value": 0.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 15.81728123280132
+        },
+        {
+          "penalty": 0.5,
+          "value": 20.0
+        },
+        {
+          "penalty": 0.03225806451612903,
+          "value": 31.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": null,
+          "value": null
+        }
+      ],
+      "prestige_level": 0,
+      "score": 0.8944292429967535,
+      "seconds": 0.0067095,
+      "strategy": "greedy",
+      "variation": 7
+    },
+    {
+      "actions": 217,
+      "elapsed_seconds": 16568.0,
+      "forced_seconds": 21.0,
+      "measurements": [
+        {
+          "penalty": 0.047697856410019855,
+          "value": 75.74193548387096
+        },
+        {
+          "penalty": 0.006892230576441102,
+          "value": 1.7222222222222223
+        },
+        {
+          "penalty": 0.8913568324480926,
+          "value": 16568.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": 0.7727272727272727,
+          "value": 132.0
+        },
+        {
+          "penalty": 0.4903657097915848,
+          "value": 3.7808641975308643
+        },
+        {
+          "penalty": 0.9981483767436119,
+          "value": 16202.0
+        },
+        {
+          "penalty": 0.5625360062241878,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.8,
+          "value": 0.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.47955016648865995,
+          "value": 0.7858522452921294
+        },
+        {
+          "penalty": 0.5,
+          "value": 20.0
+        },
+        {
+          "penalty": 0.9981460882461994,
+          "value": 16182.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": null,
+          "value": null
+        }
+      ],
+      "prestige_level": 0,
+      "score": 0.5847015226515377,
+      "seconds": 1.1477533,
+      "strategy": "lookahead",
+      "variation": 7
+    },
+    {
+      "actions": 180,
+      "elapsed_seconds": 362.0,
+      "forced_seconds": 77.0,
+      "measurements": [
+        {
+          "penalty": 0.02748917748917744,
+          "value": 1.2333333333333334
+        },
+        {
+          "penalty": 0.062147788109326564,
+          "value": 2.3076923076923075
+        },
+        {
+          "penalty": 0.0,
+          "value": 362.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": 0.7857142857142857,
+          "value": 140.0
+        },
+        {
+          "penalty": 0.4785901543839208,
+          "value": 8.212290502793296
+        },
+        {
+          "penalty": 0.7857142857142857,
+          "value": 140.0
+        },
+        {
+          "penalty": 0.3000604451696067,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.8,
+          "value": 0.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 29.834254143646408
+        },
+        {
+          "penalty": 0.5,
+          "value": 20.0
+        },
+        {
+          "penalty": 0.7857142857142857,
+          "value": 140.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": null,
+          "value": null
+        }
+      ],
+      "prestige_level": 0,
+      "score": 0.7661932618663387,
+      "seconds": 0.004705,
+      "strategy": "opportunist",
+      "variation": 7
+    },
+    {
+      "actions": 211,
+      "elapsed_seconds": 353.0,
+      "forced_seconds": 78.0,
+      "measurements": [
+        {
+          "penalty": 0.02952971199416691,
+          "value": 1.009478672985782
+        },
+        {
+          "penalty": 0.005439005439005438,
+          "value": 1.4755244755244756
+        },
+        {
+          "penalty": 0.0,
+          "value": 353.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": 0.7857142857142857,
+          "value": 140.0
+        },
+        {
+          "penalty": 0.49189450762158243,
+          "value": 3.1904761904761907
+        },
+        {
+          "penalty": 0.7857142857142857,
+          "value": 140.0
+        },
+        {
+          "penalty": 0.2843705995997787,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.8,
+          "value": 0.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.3696428571428571,
+          "value": 35.86402266288952
+        },
+        {
+          "penalty": 0.5,
+          "value": 20.0
+        },
+        {
+          "penalty": 0.7857142857142857,
+          "value": 140.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": null,
+          "value": null
+        }
+      ],
+      "prestige_level": 0,
+      "score": 0.7749645474763958,
+      "seconds": 3.1695836,
+      "strategy": "hybrid",
+      "variation": 7
+    },
+    {
+      "actions": 271,
+      "elapsed_seconds": 154.0,
+      "forced_seconds": 75.0,
+      "measurements": [
+        {
+          "penalty": 0.04106921579040527,
+          "value": 0.36059479553903345
+        },
+        {
+          "penalty": 0.14067562425050348,
+          "value": 4.981481481481482
+        },
+        {
+          "penalty": 0.0750256937307297,
+          "value": 154.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": 0.25,
+          "value": 20.0
+        },
+        {
+          "penalty": 0.4849125504516624,
+          "value": 5.858208955223881
+        },
+        {
+          "penalty": 0.09090909090909091,
+          "value": 33.0
+        },
+        {
+          "penalty": 0.39715859646011037,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.6666666666666666,
+          "value": 2.0
+        },
+        {
+          "penalty": 0.008438818565400871,
+          "value": 99.99999999999999
+        },
+        {
+          "penalty": 0.8820826952526799,
+          "value": 104.8051948051948
+        },
+        {
+          "penalty": 0.5,
+          "value": 20.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 24.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": null,
+          "value": null
+        }
+      ],
+      "prestige_level": 2,
+      "score": 0.8670267084063261,
+      "seconds": 2.3303265,
+      "strategy": "milestone_hybrid",
+      "variation": 7
+    },
+    {
+      "actions": 286,
+      "elapsed_seconds": 146.0,
+      "forced_seconds": 94.0,
+      "measurements": [
+        {
+          "penalty": 0.04091213950368869,
+          "value": 0.40492957746478875
+        },
+        {
+          "penalty": 0.11398774111806692,
+          "value": 4.507936507936508
+        },
+        {
+          "penalty": 0.07881269191402251,
+          "value": 146.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": 0.25,
+          "value": 20.0
+        },
+        {
+          "penalty": 0.48267982816927146,
+          "value": 6.696113074204947
+        },
+        {
+          "penalty": 0.0,
+          "value": 20.0
+        },
+        {
+          "penalty": 0.3768371905636485,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.6666666666666666,
+          "value": 2.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.8966005665722381,
+          "value": 116.71232876712328
+        },
+        {
+          "penalty": 0.5,
+          "value": 20.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 20.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": null,
+          "value": null
+        }
+      ],
+      "prestige_level": 2,
+      "score": 0.8708958813267555,
+      "seconds": 10.8448592,
+      "strategy": "prestige_cycles",
+      "variation": 7
+    },
+    {
+      "actions": 286,
+      "elapsed_seconds": 146.0,
+      "forced_seconds": 94.0,
+      "measurements": [
+        {
+          "penalty": 0.04091213950368869,
+          "value": 0.40492957746478875
+        },
+        {
+          "penalty": 0.11398774111806692,
+          "value": 4.507936507936508
+        },
+        {
+          "penalty": 0.07881269191402251,
+          "value": 146.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": 0.25,
+          "value": 20.0
+        },
+        {
+          "penalty": 0.48267982816927146,
+          "value": 6.696113074204947
+        },
+        {
+          "penalty": 0.0,
+          "value": 20.0
+        },
+        {
+          "penalty": 0.3768371905636485,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.6666666666666666,
+          "value": 2.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.8966005665722381,
+          "value": 116.71232876712328
+        },
+        {
+          "penalty": 0.5,
+          "value": 20.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 20.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": null,
+          "value": null
+        }
+      ],
+      "optimizer_evaluations": 3438,
+      "optimizer_passes": 1,
+      "prestige_level": 2,
+      "score": 0.8708958813267555,
+      "seconds": 13.5689624,
+      "strategy": "reference",
+      "variation": 7
+    },
+    {
+      "actions": 475,
+      "elapsed_seconds": 1830.0,
+      "forced_seconds": 98.0,
+      "measurements": [
+        {
+          "penalty": 0.044457201036592314,
+          "value": 3.7873684210526317
+        },
+        {
+          "penalty": 0.0017226528854435831,
+          "value": 1.227390180878553
+        },
+        {
+          "penalty": 0.01639344262295082,
+          "value": 1830.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": 0.03225806451612903,
+          "value": 31.0
+        },
+        {
+          "penalty": 0.4935717083941736,
+          "value": 2.538677918424754
+        },
+        {
+          "penalty": 0.03225806451612903,
+          "value": 31.0
+        },
+        {
+          "penalty": 0.5014818035121555,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.8,
+          "value": 0.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 15.573770491803279
+        },
+        {
+          "penalty": 0.5652173913043479,
+          "value": 23.0
+        },
+        {
+          "penalty": 0.03225806451612903,
+          "value": 31.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": null,
+          "value": null
+        }
+      ],
+      "prestige_level": 0,
+      "score": 0.8825823410996573,
+      "seconds": 0.0062812,
+      "strategy": "greedy",
+      "variation": 8
+    },
+    {
+      "actions": 214,
+      "elapsed_seconds": 16103.0,
+      "forced_seconds": 24.0,
+      "measurements": [
+        {
+          "penalty": 0.04793749275939488,
+          "value": 74.61682242990655
+        },
+        {
+          "penalty": 0.007003395585738539,
+          "value": 1.7258064516129032
+        },
+        {
+          "penalty": 0.8882195864124697,
+          "value": 16103.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": 0.7777777777777779,
+          "value": 135.0
+        },
+        {
+          "penalty": 0.4904306220095694,
+          "value": 3.755868544600939
+        },
+        {
+          "penalty": 0.9980925737538149,
+          "value": 15728.0
+        },
+        {
+          "penalty": 0.5618232116412594,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.8,
+          "value": 0.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.47923808291831055,
+          "value": 0.797366950257716
+        },
+        {
+          "penalty": 0.5652173913043479,
+          "value": 23.0
+        },
+        {
+          "penalty": 0.9980897803247374,
+          "value": 15705.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": null,
+          "value": null
+        }
+      ],
+      "prestige_level": 0,
+      "score": 0.5742658101423194,
+      "seconds": 1.1135117,
+      "strategy": "lookahead",
+      "variation": 8
+    },
+    {
+      "actions": 178,
+      "elapsed_seconds": 393.0,
+      "forced_seconds": 84.0,
+      "measurements": [
+        {
+          "penalty": 0.027680835692560114,
+          "value": 1.398876404494382
+        },
+        {
+          "penalty": 0.060711967357536985,
+          "value": 2.2531645569620253
+        },
+        {
+          "penalty": 0.0,
+          "value": 393.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": 0.7916666666666667,
+          "value": 144.0
+        },
+        {
+          "penalty": 0.4806338028169015,
+          "value": 7.4576271186440675
+        },
+        {
+          "penalty": 0.7916666666666667,
+          "value": 144.0
+        },
+        {
+          "penalty": 0.23830525690112073,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.8,
+          "value": 0.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 27.17557251908397
+        },
+        {
+          "penalty": 0.5652173913043479,
+          "value": 23.0
+        },
+        {
+          "penalty": 0.7916666666666667,
+          "value": 144.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": null,
+          "value": null
+        }
+      ],
+      "prestige_level": 0,
+      "score": 0.7545070505477213,
+      "seconds": 0.0048012,
+      "strategy": "opportunist",
+      "variation": 8
+    },
+    {
+      "actions": 213,
+      "elapsed_seconds": 357.0,
+      "forced_seconds": 83.0,
+      "measurements": [
+        {
+          "penalty": 0.026764077590776866,
+          "value": 1.0234741784037558
+        },
+        {
+          "penalty": 0.00835421888053467,
+          "value": 1.6015037593984962
+        },
+        {
+          "penalty": 0.0,
+          "value": 357.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": 0.7841726618705035,
+          "value": 139.0
+        },
+        {
+          "penalty": 0.488499276178221,
+          "value": 4.49685534591195
+        },
+        {
+          "penalty": 0.7841726618705035,
+          "value": 139.0
+        },
+        {
+          "penalty": 0.3007750491889684,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.8,
+          "value": 0.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.36702127659574474,
+          "value": 35.79831932773109
+        },
+        {
+          "penalty": 0.5652173913043479,
+          "value": 23.0
+        },
+        {
+          "penalty": 0.7841726618705035,
+          "value": 139.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": null,
+          "value": null
+        }
+      ],
+      "prestige_level": 0,
+      "score": 0.7647879287938433,
+      "seconds": 3.4782096,
+      "strategy": "hybrid",
+      "variation": 8
+    },
+    {
+      "actions": 271,
+      "elapsed_seconds": 167.0,
+      "forced_seconds": 86.0,
+      "measurements": [
+        {
+          "penalty": 0.04172698160091069,
+          "value": 0.40148698884758366
+        },
+        {
+          "penalty": 0.09902260437974723,
+          "value": 3.842857142857143
+        },
+        {
+          "penalty": 0.06880496637351267,
+          "value": 167.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": 0.25,
+          "value": 20.0
+        },
+        {
+          "penalty": 0.48699952145477754,
+          "value": 5.068407960199004
+        },
+        {
+          "penalty": 0.11764705882352941,
+          "value": 34.0
+        },
+        {
+          "penalty": 0.37436884501630624,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.6666666666666666,
+          "value": 2.0
+        },
+        {
+          "penalty": 0.009689922480620143,
+          "value": 99.99999999999999
+        },
+        {
+          "penalty": 0.86953125,
+          "value": 96.64670658682634
+        },
+        {
+          "penalty": 0.5652173913043479,
+          "value": 23.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 24.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": null,
+          "value": null
+        }
+      ],
+      "prestige_level": 2,
+      "score": 0.863916845790095,
+      "seconds": 2.9387351,
+      "strategy": "milestone_hybrid",
+      "variation": 8
+    },
+    {
+      "actions": 269,
+      "elapsed_seconds": 155.0,
+      "forced_seconds": 99.0,
+      "measurements": [
+        {
+          "penalty": 0.040969452303111206,
+          "value": 0.46441947565543074
+        },
+        {
+          "penalty": 0.18416486543849492,
+          "value": 5.804347826086956
+        },
+        {
+          "penalty": 0.07455012853470437,
+          "value": 155.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": 0.25,
+          "value": 20.0
+        },
+        {
+          "penalty": 0.4796217802412781,
+          "value": 7.832080200501252
+        },
+        {
+          "penalty": 0.0,
+          "value": 23.0
+        },
+        {
+          "penalty": 0.39873795027904624,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.6666666666666666,
+          "value": 2.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.8800309597523219,
+          "value": 103.35483870967742
+        },
+        {
+          "penalty": 0.5652173913043479,
+          "value": 23.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 20.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": null,
+          "value": null
+        }
+      ],
+      "prestige_level": 2,
+      "score": 0.8490214516860383,
+      "seconds": 7.8185632,
+      "strategy": "prestige_cycles",
+      "variation": 8
+    },
+    {
+      "actions": 269,
+      "elapsed_seconds": 155.0,
+      "forced_seconds": 99.0,
+      "measurements": [
+        {
+          "penalty": 0.040969452303111206,
+          "value": 0.46441947565543074
+        },
+        {
+          "penalty": 0.18416486543849492,
+          "value": 5.804347826086956
+        },
+        {
+          "penalty": 0.07455012853470437,
+          "value": 155.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": 0.25,
+          "value": 20.0
+        },
+        {
+          "penalty": 0.4796217802412781,
+          "value": 7.832080200501252
+        },
+        {
+          "penalty": 0.0,
+          "value": 23.0
+        },
+        {
+          "penalty": 0.39873795027904624,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.6666666666666666,
+          "value": 2.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.8800309597523219,
+          "value": 103.35483870967742
+        },
+        {
+          "penalty": 0.5652173913043479,
+          "value": 23.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 20.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": null,
+          "value": null
+        }
+      ],
+      "optimizer_evaluations": 3234,
+      "optimizer_passes": 1,
+      "prestige_level": 2,
+      "score": 0.8490214516860383,
+      "seconds": 10.4187568,
+      "strategy": "reference",
+      "variation": 8
+    },
+    {
+      "actions": 500,
+      "elapsed_seconds": 1231.0,
+      "forced_seconds": 98.0,
+      "measurements": [
+        {
+          "penalty": 0.03233667888698845,
+          "value": 2.418
+        },
+        {
+          "penalty": 0.0016625103906899416,
+          "value": 1.2468827930174564
+        },
+        {
+          "penalty": 0.0,
+          "value": 1231.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": 0.21052631578947367,
+          "value": 22.0
+        },
+        {
+          "penalty": 0.49097215138223005,
+          "value": 3.5470941883767537
+        },
+        {
+          "penalty": 0.0,
+          "value": 22.0
+        },
+        {
+          "penalty": 0.4827590138458421,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.8,
+          "value": 0.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 24.37043054427295
+        },
+        {
+          "penalty": 0.5238095238095238,
+          "value": 21.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 22.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": null,
+          "value": null
+        }
+      ],
+      "prestige_level": 0,
+      "score": 0.901642434670968,
+      "seconds": 0.0100583,
+      "strategy": "greedy",
+      "variation": 9
+    },
+    {
+      "actions": 229,
+      "elapsed_seconds": 13822.0,
+      "forced_seconds": 22.0,
+      "measurements": [
+        {
+          "penalty": 0.04758612437185116,
+          "value": 59.96506550218341
+        },
+        {
+          "penalty": 0.006457739791073124,
+          "value": 1.6962962962962962
+        },
+        {
+          "penalty": 0.8697728259296773,
+          "value": 13822.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": 0.6666666666666666,
+          "value": 90.0
+        },
+        {
+          "penalty": 0.49192200557103066,
+          "value": 3.1798245614035086
+        },
+        {
+          "penalty": 0.9977898924414322,
+          "value": 13574.0
+        },
+        {
+          "penalty": 0.5650136141236844,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.8,
+          "value": 0.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.4738484963837077,
+          "value": 0.9940674287367964
+        },
+        {
+          "penalty": 0.5238095238095238,
+          "value": 21.0
+        },
+        {
+          "penalty": 0.9977864679406773,
+          "value": 13553.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": null,
+          "value": null
+        }
+      ],
+      "prestige_level": 0,
+      "score": 0.5845001989642243,
+      "seconds": 1.2899565,
+      "strategy": "lookahead",
+      "variation": 9
+    },
+    {
+      "actions": 180,
+      "elapsed_seconds": 279.0,
+      "forced_seconds": 80.0,
+      "measurements": [
+        {
+          "penalty": 0.03280423280423273,
+          "value": 1.0055555555555555
+        },
+        {
+          "penalty": 0.048389355742296906,
+          "value": 2.1176470588235294
+        },
+        {
+          "penalty": 0.011532125205930808,
+          "value": 279.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": 0.6938775510204082,
+          "value": 98.0
+        },
+        {
+          "penalty": 0.4769395607071543,
+          "value": 8.817504655493481
+        },
+        {
+          "penalty": 0.6938775510204082,
+          "value": 98.0
+        },
+        {
+          "penalty": 0.1940539353774326,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.8,
+          "value": 0.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.4655172413793104,
+          "value": 38.70967741935484
+        },
+        {
+          "penalty": 0.5238095238095238,
+          "value": 21.0
+        },
+        {
+          "penalty": 0.6938775510204082,
+          "value": 98.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": null,
+          "value": null
+        }
+      ],
+      "prestige_level": 0,
+      "score": 0.7761304964355624,
+      "seconds": 0.0077096,
+      "strategy": "opportunist",
+      "variation": 9
+    },
+    {
+      "actions": 218,
+      "elapsed_seconds": 271.0,
+      "forced_seconds": 79.0,
+      "measurements": [
+        {
+          "penalty": 0.036151157710790645,
+          "value": 0.7981651376146789
+        },
+        {
+          "penalty": 0.003003003003003003,
+          "value": 1.472972972972973
+        },
+        {
+          "penalty": 0.015855658829961726,
+          "value": 271.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": 0.6907216494845361,
+          "value": 97.0
+        },
+        {
+          "penalty": 0.49156513589503276,
+          "value": 3.3179723502304146
+        },
+        {
+          "penalty": 0.6907216494845361,
+          "value": 97.0
+        },
+        {
+          "penalty": 0.21962339561023772,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.8,
+          "value": 0.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.6462140992167102,
+          "value": 48.26568265682657
+        },
+        {
+          "penalty": 0.5238095238095238,
+          "value": 21.0
+        },
+        {
+          "penalty": 0.6907216494845361,
+          "value": 97.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": null,
+          "value": null
+        }
+      ],
+      "prestige_level": 0,
+      "score": 0.7823846415752322,
+      "seconds": 4.709099,
+      "strategy": "hybrid",
+      "variation": 9
+    },
+    {
+      "actions": 312,
+      "elapsed_seconds": 139.0,
+      "forced_seconds": 93.0,
+      "measurements": [
+        {
+          "penalty": 0.042165898617511396,
+          "value": 0.36774193548387096
+        },
+        {
+          "penalty": 0.12634677673613431,
+          "value": 4.626865671641791
+        },
+        {
+          "penalty": 0.08210096889342172,
+          "value": 139.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": 0.45454545454545453,
+          "value": 5.0
+        },
+        {
+          "penalty": 0.4841832902094984,
+          "value": 6.132686084142395
+        },
+        {
+          "penalty": 0.0,
+          "value": 21.0
+        },
+        {
+          "penalty": 0.3389475771828713,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.6666666666666666,
+          "value": 2.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 99.99999999999999
+        },
+        {
+          "penalty": 0.9121365360303413,
+          "value": 133.81294964028777
+        },
+        {
+          "penalty": 0.5238095238095238,
+          "value": 21.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 11.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": null,
+          "value": null
+        }
+      ],
+      "prestige_level": 2,
+      "score": 0.8639018222209828,
+      "seconds": 2.5961793,
+      "strategy": "milestone_hybrid",
+      "variation": 9
+    },
+    {
+      "actions": 317,
+      "elapsed_seconds": 138.0,
+      "forced_seconds": 94.0,
+      "measurements": [
+        {
+          "penalty": 0.041647770219198674,
+          "value": 0.37142857142857144
+        },
+        {
+          "penalty": 0.11989933928084572,
+          "value": 4.436619718309859
+        },
+        {
+          "penalty": 0.08256880733944955,
+          "value": 138.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": 0.45454545454545453,
+          "value": 5.0
+        },
+        {
+          "penalty": 0.4848658846690181,
+          "value": 5.875796178343949
+        },
+        {
+          "penalty": 0.0,
+          "value": 21.0
+        },
+        {
+          "penalty": 0.3611811724894164,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.6666666666666666,
+          "value": 2.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.9144981412639405,
+          "value": 136.95652173913044
+        },
+        {
+          "penalty": 0.5238095238095238,
+          "value": 21.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 11.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": null,
+          "value": null
+        }
+      ],
+      "prestige_level": 2,
+      "score": 0.8650711315219638,
+      "seconds": 9.3370964,
+      "strategy": "prestige_cycles",
+      "variation": 9
+    },
+    {
+      "actions": 317,
+      "elapsed_seconds": 138.0,
+      "forced_seconds": 94.0,
+      "measurements": [
+        {
+          "penalty": 0.041647770219198674,
+          "value": 0.37142857142857144
+        },
+        {
+          "penalty": 0.11989933928084572,
+          "value": 4.436619718309859
+        },
+        {
+          "penalty": 0.08256880733944955,
+          "value": 138.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": 0.45454545454545453,
+          "value": 5.0
+        },
+        {
+          "penalty": 0.4848658846690181,
+          "value": 5.875796178343949
+        },
+        {
+          "penalty": 0.0,
+          "value": 21.0
+        },
+        {
+          "penalty": 0.3611811724894164,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.6666666666666666,
+          "value": 2.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.9144981412639405,
+          "value": 136.95652173913044
+        },
+        {
+          "penalty": 0.5238095238095238,
+          "value": 21.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 11.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": null,
+          "value": null
+        }
+      ],
+      "optimizer_evaluations": 3810,
+      "optimizer_passes": 1,
+      "prestige_level": 2,
+      "score": 0.8650711315219638,
+      "seconds": 15.6406329,
+      "strategy": "reference",
+      "variation": 9
+    },
+    {
+      "actions": 488,
+      "elapsed_seconds": 749.0,
+      "forced_seconds": 106.0,
+      "measurements": [
+        {
+          "penalty": 0.021446535022354638,
+          "value": 1.5122950819672132
+        },
+        {
+          "penalty": 0.0011967750062988156,
+          "value": 1.291005291005291
+        },
+        {
+          "penalty": 0.0,
+          "value": 749.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": 0.3877551020408163,
+          "value": 11.0
+        },
+        {
+          "penalty": 0.49127755144677737,
+          "value": 3.4291581108829567
+        },
+        {
+          "penalty": 0.0,
+          "value": 28.0
+        },
+        {
+          "penalty": 0.4072752559673317,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.8,
+          "value": 0.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.47622377622377626,
+          "value": 39.09212283044059
+        },
+        {
+          "penalty": 0.6428571428571428,
+          "value": 28.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 11.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": null,
+          "value": null
+        }
+      ],
+      "prestige_level": 0,
+      "score": 0.8855088353486414,
+      "seconds": 0.0063643,
+      "strategy": "greedy",
+      "variation": 10
+    },
+    {
+      "actions": 215,
+      "elapsed_seconds": 10033.0,
+      "forced_seconds": 29.0,
+      "measurements": [
+        {
+          "penalty": 0.04919203046302832,
+          "value": 46.45116279069767
+        },
+        {
+          "penalty": 0.006426202321724709,
+          "value": 1.6044776119402986
+        },
+        {
+          "penalty": 0.8205920462473836,
+          "value": 10033.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": 0.34782608695652173,
+          "value": 46.0
+        },
+        {
+          "penalty": 0.4907792980368828,
+          "value": 3.621495327102804
+        },
+        {
+          "penalty": 0.9969614099058038,
+          "value": 9873.0
+        },
+        {
+          "penalty": 0.5661839726473616,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.8,
+          "value": 0.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.46564763527907965,
+          "value": 1.2857570018937505
+        },
+        {
+          "penalty": 0.6428571428571428,
+          "value": 28.0
+        },
+        {
+          "penalty": 0.9969527679024885,
+          "value": 9845.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": null,
+          "value": null
+        }
+      ],
+      "prestige_level": 0,
+      "score": 0.5724646299575339,
+      "seconds": 0.7624655,
+      "strategy": "lookahead",
+      "variation": 10
+    },
+    {
+      "actions": 159,
+      "elapsed_seconds": 210.0,
+      "forced_seconds": 58.0,
+      "measurements": [
+        {
+          "penalty": 0.04050872138054953,
+          "value": 0.9937106918238994
+        },
+        {
+          "penalty": 0.0815886699507389,
+          "value": 2.7413793103448274
+        },
+        {
+          "penalty": 0.047619047619047616,
+          "value": 210.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": 0.42307692307692313,
+          "value": 52.0
+        },
+        {
+          "penalty": 0.47479224376731305,
+          "value": 9.599156118143458
+        },
+        {
+          "penalty": 0.42307692307692313,
+          "value": 52.0
+        },
+        {
+          "penalty": 0.17681818181818182,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.8,
+          "value": 0.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.6067415730337079,
+          "value": 45.42857142857143
+        },
+        {
+          "penalty": 0.6428571428571428,
+          "value": 28.0
+        },
+        {
+          "penalty": 0.42307692307692313,
+          "value": 52.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": null,
+          "value": null
+        }
+      ],
+      "prestige_level": 0,
+      "score": 0.787306795622508,
+      "seconds": 0.0044694,
+      "strategy": "opportunist",
+      "variation": 10
+    },
+    {
+      "actions": 254,
+      "elapsed_seconds": 203.0,
+      "forced_seconds": 63.0,
+      "measurements": [
+        {
+          "penalty": 0.04166828284395474,
+          "value": 0.6141732283464567
+        },
+        {
+          "penalty": 0.0034201525914233093,
+          "value": 1.4033149171270718
+        },
+        {
+          "penalty": 0.0511333684765419,
+          "value": 203.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": 0.3617021276595745,
+          "value": 47.0
+        },
+        {
+          "penalty": 0.49026192075218267,
+          "value": 3.8208168642951255
+        },
+        {
+          "penalty": 0.3617021276595745,
+          "value": 47.0
+        },
+        {
+          "penalty": 0.22081977554416224,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.8,
+          "value": 0.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.8184257602862254,
+          "value": 75.07389162561576
+        },
+        {
+          "penalty": 0.6428571428571428,
+          "value": 28.0
+        },
+        {
+          "penalty": 0.3617021276595745,
+          "value": 47.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": null,
+          "value": null
+        }
+      ],
+      "prestige_level": 0,
+      "score": 0.8095917737879014,
+      "seconds": 2.8281462,
+      "strategy": "hybrid",
+      "variation": 10
+    },
+    {
+      "actions": 219,
+      "elapsed_seconds": 135.0,
+      "forced_seconds": 70.0,
+      "measurements": [
+        {
+          "penalty": 0.044617435712025914,
+          "value": 0.5412844036697247
+        },
+        {
+          "penalty": 0.2191823688087275,
+          "value": 6.8125
+        },
+        {
+          "penalty": 0.08396946564885496,
+          "value": 135.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": 0.4642857142857143,
+          "value": 4.0
+        },
+        {
+          "penalty": 0.4880062917813607,
+          "value": 4.685099846390169
+        },
+        {
+          "penalty": 0.0,
+          "value": 29.0
+        },
+        {
+          "penalty": 0.3085227272727272,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.75,
+          "value": 1.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.869942196531792,
+          "value": 96.88888888888889
+        },
+        {
+          "penalty": 0.6428571428571428,
+          "value": 28.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 13.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": null,
+          "value": null
+        }
+      ],
+      "prestige_level": 1,
+      "score": 0.8274593585435371,
+      "seconds": 1.8637026,
+      "strategy": "milestone_hybrid",
+      "variation": 10
+    },
+    {
+      "actions": 219,
+      "elapsed_seconds": 135.0,
+      "forced_seconds": 69.0,
+      "measurements": [
+        {
+          "penalty": 0.044617435712025914,
+          "value": 0.5412844036697247
+        },
+        {
+          "penalty": 0.20893297523732307,
+          "value": 6.606060606060606
+        },
+        {
+          "penalty": 0.08396946564885496,
+          "value": 135.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": 0.4642857142857143,
+          "value": 4.0
+        },
+        {
+          "penalty": 0.4880062917813607,
+          "value": 4.685099846390169
+        },
+        {
+          "penalty": 0.0,
+          "value": 29.0
+        },
+        {
+          "penalty": 0.3085227272727272,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.75,
+          "value": 1.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.869942196531792,
+          "value": 96.88888888888889
+        },
+        {
+          "penalty": 0.6428571428571428,
+          "value": 28.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 13.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": null,
+          "value": null
+        }
+      ],
+      "prestige_level": 1,
+      "score": 0.8291675908054378,
+      "seconds": 5.1629839,
+      "strategy": "prestige_cycles",
+      "variation": 10
+    },
+    {
+      "actions": 219,
+      "elapsed_seconds": 135.0,
+      "forced_seconds": 69.0,
+      "measurements": [
+        {
+          "penalty": 0.044617435712025914,
+          "value": 0.5412844036697247
+        },
+        {
+          "penalty": 0.20893297523732307,
+          "value": 6.606060606060606
+        },
+        {
+          "penalty": 0.08396946564885496,
+          "value": 135.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": 0.4642857142857143,
+          "value": 4.0
+        },
+        {
+          "penalty": 0.4880062917813607,
+          "value": 4.685099846390169
+        },
+        {
+          "penalty": 0.0,
+          "value": 29.0
+        },
+        {
+          "penalty": 0.3085227272727272,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.75,
+          "value": 1.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.869942196531792,
+          "value": 96.88888888888889
+        },
+        {
+          "penalty": 0.6428571428571428,
+          "value": 28.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 13.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": null,
+          "value": null
+        }
+      ],
+      "optimizer_evaluations": 2634,
+      "optimizer_passes": 1,
+      "prestige_level": 1,
+      "score": 0.8291675908054378,
+      "seconds": 9.8848634,
+      "strategy": "reference",
+      "variation": 10
+    },
+    {
+      "actions": 500,
+      "elapsed_seconds": 1234.0,
+      "forced_seconds": 65.0,
+      "measurements": [
+        {
+          "penalty": 0.03416231609807459,
+          "value": 2.424
+        },
+        {
+          "penalty": 0.0016835016835016834,
+          "value": 1.2626262626262625
+        },
+        {
+          "penalty": 0.0,
+          "value": 1234.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": 0.21052631578947367,
+          "value": 22.0
+        },
+        {
+          "penalty": 0.49252517034475746,
+          "value": 2.9458917835671343
+        },
+        {
+          "penalty": 0.0,
+          "value": 22.0
+        },
+        {
+          "penalty": 0.5036050207525926,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.8,
+          "value": 0.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 24.311183144246353
+        },
+        {
+          "penalty": 0.37499999999999994,
+          "value": 16.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 22.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": null,
+          "value": null
+        }
+      ],
+      "prestige_level": 0,
+      "score": 0.9258319776867248,
+      "seconds": 0.0075408,
+      "strategy": "greedy",
+      "variation": 11
+    },
+    {
+      "actions": 231,
+      "elapsed_seconds": 10536.0,
+      "forced_seconds": 17.0,
+      "measurements": [
+        {
+          "penalty": 0.0474860069192366,
+          "value": 45.21212121212121
+        },
+        {
+          "penalty": 0.0062271062271062275,
+          "value": 1.65
+        },
+        {
+          "penalty": 0.8291571753986333,
+          "value": 10536.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": 0.6739130434782609,
+          "value": 92.0
+        },
+        {
+          "penalty": 0.4919933738266152,
+          "value": 3.152173913043478
+        },
+        {
+          "penalty": 0.9970885093167703,
+          "value": 10304.0
+        },
+        {
+          "penalty": 0.5625719361268499,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.8,
+          "value": 0.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.4647973178908869,
+          "value": 1.315489749430524
+        },
+        {
+          "penalty": 0.37499999999999994,
+          "value": 16.0
+        },
+        {
+          "penalty": 0.9970839813374804,
+          "value": 10288.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": null,
+          "value": null
+        }
+      ],
+      "prestige_level": 0,
+      "score": 0.6162599538663844,
+      "seconds": 1.5895691,
+      "strategy": "lookahead",
+      "variation": 11
+    },
+    {
+      "actions": 183,
+      "elapsed_seconds": 254.0,
+      "forced_seconds": 61.0,
+      "measurements": [
+        {
+          "penalty": 0.03171350507416075,
+          "value": 0.8524590163934426
+        },
+        {
+          "penalty": 0.0527674608207265,
+          "value": 2.2048192771084336
+        },
+        {
+          "penalty": 0.024918743228602384,
+          "value": 254.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": 0.6938775510204082,
+          "value": 98.0
+        },
+        {
+          "penalty": 0.4799504714734736,
+          "value": 7.710622710622712
+        },
+        {
+          "penalty": 0.6938775510204082,
+          "value": 98.0
+        },
+        {
+          "penalty": 0.2661057095297032,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.8,
+          "value": 0.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.5694915254237288,
+          "value": 43.22834645669291
+        },
+        {
+          "penalty": 0.37499999999999994,
+          "value": 16.0
+        },
+        {
+          "penalty": 0.6938775510204082,
+          "value": 98.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": null,
+          "value": null
+        }
+      ],
+      "prestige_level": 0,
+      "score": 0.7983348724636568,
+      "seconds": 0.007656,
+      "strategy": "opportunist",
+      "variation": 11
+    },
+    {
+      "actions": 249,
+      "elapsed_seconds": 248.0,
+      "forced_seconds": 63.0,
+      "measurements": [
+        {
+          "penalty": 0.03382577930770694,
+          "value": 0.6224899598393574
+        },
+        {
+          "penalty": 0.002585034013605442,
+          "value": 1.4228571428571428
+        },
+        {
+          "penalty": 0.028077753779697626,
+          "value": 248.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": 0.6774193548387096,
+          "value": 93.0
+        },
+        {
+          "penalty": 0.49014904916909374,
+          "value": 3.8642473118279566
+        },
+        {
+          "penalty": 0.6774193548387096,
+          "value": 93.0
+        },
+        {
+          "penalty": 0.23289397711539772,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.8,
+          "value": 0.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.751503006012024,
+          "value": 60.24193548387097
+        },
+        {
+          "penalty": 0.37499999999999994,
+          "value": 16.0
+        },
+        {
+          "penalty": 0.6774193548387096,
+          "value": 93.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": null,
+          "value": null
+        }
+      ],
+      "prestige_level": 0,
+      "score": 0.8082110497920956,
+      "seconds": 4.6127104,
+      "strategy": "hybrid",
+      "variation": 11
+    },
+    {
+      "actions": 293,
+      "elapsed_seconds": 112.0,
+      "forced_seconds": 72.0,
+      "measurements": [
+        {
+          "penalty": 0.04088937980690547,
+          "value": 0.3230240549828179
+        },
+        {
+          "penalty": 0.12473149278704836,
+          "value": 5.388888888888889
+        },
+        {
+          "penalty": 0.09456740442655935,
+          "value": 112.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": 0.45454545454545453,
+          "value": 5.0
+        },
+        {
+          "penalty": 0.4845208117315953,
+          "value": 6.005747126436781
+        },
+        {
+          "penalty": 0.0,
+          "value": 16.0
+        },
+        {
+          "penalty": 0.4000487629803729,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.6666666666666666,
+          "value": 2.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.926412614980289,
+          "value": 155.89285714285714
+        },
+        {
+          "penalty": 0.37499999999999994,
+          "value": 16.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 7.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": null,
+          "value": null
+        }
+      ],
+      "prestige_level": 2,
+      "score": 0.8873203905287634,
+      "seconds": 2.9191427,
+      "strategy": "milestone_hybrid",
+      "variation": 11
+    },
+    {
+      "actions": 296,
+      "elapsed_seconds": 111.0,
+      "forced_seconds": 72.0,
+      "measurements": [
+        {
+          "penalty": 0.04079608033689655,
+          "value": 0.3231292517006803
+        },
+        {
+          "penalty": 0.108755679657319,
+          "value": 4.819672131147541
+        },
+        {
+          "penalty": 0.09502262443438914,
+          "value": 111.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": 0.45454545454545453,
+          "value": 5.0
+        },
+        {
+          "penalty": 0.48558888076079,
+          "value": 5.602957906712172
+        },
+        {
+          "penalty": 0.0,
+          "value": 16.0
+        },
+        {
+          "penalty": 0.3663954581220493,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.6666666666666666,
+          "value": 2.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.9280155642023347,
+          "value": 158.9189189189189
+        },
+        {
+          "penalty": 0.37499999999999994,
+          "value": 16.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 7.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": null,
+          "value": null
+        }
+      ],
+      "prestige_level": 2,
+      "score": 0.8899382558724164,
+      "seconds": 9.1801294,
+      "strategy": "prestige_cycles",
+      "variation": 11
+    },
+    {
+      "actions": 296,
+      "elapsed_seconds": 111.0,
+      "forced_seconds": 72.0,
+      "measurements": [
+        {
+          "penalty": 0.04079608033689655,
+          "value": 0.3231292517006803
+        },
+        {
+          "penalty": 0.108755679657319,
+          "value": 4.819672131147541
+        },
+        {
+          "penalty": 0.09502262443438914,
+          "value": 111.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": 0.45454545454545453,
+          "value": 5.0
+        },
+        {
+          "penalty": 0.48558888076079,
+          "value": 5.602957906712172
+        },
+        {
+          "penalty": 0.0,
+          "value": 16.0
+        },
+        {
+          "penalty": 0.3663954581220493,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.6666666666666666,
+          "value": 2.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.9280155642023347,
+          "value": 158.9189189189189
+        },
+        {
+          "penalty": 0.37499999999999994,
+          "value": 16.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 7.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": null,
+          "value": null
+        }
+      ],
+      "optimizer_evaluations": 3558,
+      "optimizer_passes": 1,
+      "prestige_level": 2,
+      "score": 0.8899382558724164,
+      "seconds": 15.0768905,
+      "strategy": "reference",
+      "variation": 11
+    },
+    {
+      "actions": 468,
+      "elapsed_seconds": 1582.0,
+      "forced_seconds": 50.0,
+      "measurements": [
+        {
+          "penalty": 0.0343932508740339,
+          "value": 3.324786324786325
+        },
+        {
+          "penalty": 0.0022408963585434176,
+          "value": 1.3109243697478992
+        },
+        {
+          "penalty": 0.0,
+          "value": 1582.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": 0.11764705882352941,
+          "value": 26.0
+        },
+        {
+          "penalty": 0.4928506787330317,
+          "value": 2.8194147037830124
+        },
+        {
+          "penalty": 0.0,
+          "value": 26.0
+        },
+        {
+          "penalty": 0.5147815002489756,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.8,
+          "value": 0.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 17.74968394437421
+        },
+        {
+          "penalty": 0.0,
+          "value": 10.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 26.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": null,
+          "value": null
+        }
+      ],
+      "prestige_level": 0,
+      "score": 0.9881621003155646,
+      "seconds": 0.0066645,
+      "strategy": "greedy",
+      "variation": 12
+    },
+    {
+      "actions": 205,
+      "elapsed_seconds": 18601.0,
+      "forced_seconds": 11.0,
+      "measurements": [
+        {
+          "penalty": 0.048626005634260526,
+          "value": 90.18048780487806
+        },
+        {
+          "penalty": 0.007175925925925925,
+          "value": 1.7083333333333333
+        },
+        {
+          "penalty": 0.903231009085533,
+          "value": 18601.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": 0.7368421052631579,
+          "value": 114.0
+        },
+        {
+          "penalty": 0.4882943143812709,
+          "value": 4.57516339869281
+        },
+        {
+          "penalty": 0.9983567946541052,
+          "value": 18257.0
+        },
+        {
+          "penalty": 0.5646796074216696,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.8,
+          "value": 0.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.4829033692872233,
+          "value": 0.6612547712488576
+        },
+        {
+          "penalty": 0.0,
+          "value": 10.0
+        },
+        {
+          "penalty": 0.9983558941195814,
+          "value": 18247.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": null,
+          "value": null
+        }
+      ],
+      "prestige_level": 0,
+      "score": 0.6656641932667398,
+      "seconds": 0.9952139,
+      "strategy": "lookahead",
+      "variation": 12
+    },
+    {
+      "actions": 178,
+      "elapsed_seconds": 307.0,
+      "forced_seconds": 44.0,
+      "measurements": [
+        {
+          "penalty": 0.022739432851792373,
+          "value": 1.0393258426966292
+        },
+        {
+          "penalty": 0.058576389189313904,
+          "value": 2.2531645569620253
+        },
+        {
+          "penalty": 0.0,
+          "value": 307.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": 0.7540983606557377,
+          "value": 122.0
+        },
+        {
+          "penalty": 0.48596321393998054,
+          "value": 5.4613935969868175
+        },
+        {
+          "penalty": 0.7540983606557377,
+          "value": 122.0
+        },
+        {
+          "penalty": 0.23204797849335285,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.8,
+          "value": 0.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.32378854625550646,
+          "value": 34.78827361563518
+        },
+        {
+          "penalty": 0.0,
+          "value": 10.0
+        },
+        {
+          "penalty": 0.7540983606557377,
+          "value": 122.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": null,
+          "value": null
+        }
+      ],
+      "prestige_level": 0,
+      "score": 0.8569743974085606,
+      "seconds": 0.004657,
+      "strategy": "opportunist",
+      "variation": 12
+    },
+    {
+      "actions": 226,
+      "elapsed_seconds": 301.0,
+      "forced_seconds": 45.0,
+      "measurements": [
+        {
+          "penalty": 0.027391487568478663,
+          "value": 0.8008849557522124
+        },
+        {
+          "penalty": 0.005592841163310961,
+          "value": 1.516778523489933
+        },
+        {
+          "penalty": 0.0,
+          "value": 301.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": 0.75,
+          "value": 120.0
+        },
+        {
+          "penalty": 0.4884425918908677,
+          "value": 4.518518518518519
+        },
+        {
+          "penalty": 0.75,
+          "value": 120.0
+        },
+        {
+          "penalty": 0.2792671067136002,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.8,
+          "value": 0.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.6007957559681698,
+          "value": 45.04983388704319
+        },
+        {
+          "penalty": 0.0,
+          "value": 10.0
+        },
+        {
+          "penalty": 0.75,
+          "value": 120.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": null,
+          "value": null
+        }
+      ],
+      "prestige_level": 0,
+      "score": 0.8649373639499551,
+      "seconds": 3.2776713,
+      "strategy": "hybrid",
+      "variation": 12
+    },
+    {
+      "actions": 285,
+      "elapsed_seconds": 103.0,
+      "forced_seconds": 50.0,
+      "measurements": [
+        {
+          "penalty": 0.03920578832239599,
+          "value": 0.27208480565371024
+        },
+        {
+          "penalty": 0.11554774915430653,
+          "value": 4.639344262295082
+        },
+        {
+          "penalty": 0.09864797195793691,
+          "value": 103.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": 0.3181818181818182,
+          "value": 16.0
+        },
+        {
+          "penalty": 0.4826479131631249,
+          "value": 6.708037825059101
+        },
+        {
+          "penalty": 0.0,
+          "value": 16.0
+        },
+        {
+          "penalty": 0.3849833976869124,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.6666666666666666,
+          "value": 2.0
+        },
+        {
+          "penalty": 0.07766373411534691,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.9309651474530831,
+          "value": 164.85436893203882
+        },
+        {
+          "penalty": 0.0,
+          "value": 10.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 16.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": null,
+          "value": null
+        }
+      ],
+      "prestige_level": 2,
+      "score": 0.951232117040494,
+      "seconds": 2.2801677,
+      "strategy": "milestone_hybrid",
+      "variation": 12
+    },
+    {
+      "actions": 296,
+      "elapsed_seconds": 102.0,
+      "forced_seconds": 54.0,
+      "measurements": [
+        {
+          "penalty": 0.03935860058309027,
+          "value": 0.2687074829931973
+        },
+        {
+          "penalty": 0.1518427581446972,
+          "value": 5.157894736842105
+        },
+        {
+          "penalty": 0.09909909909909909,
+          "value": 102.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": 0.3181818181818182,
+          "value": 16.0
+        },
+        {
+          "penalty": 0.4815382800519051,
+          "value": 7.121729237770193
+        },
+        {
+          "penalty": 0.0,
+          "value": 16.0
+        },
+        {
+          "penalty": 0.3729137398308322,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.6666666666666666,
+          "value": 2.0
+        },
+        {
+          "penalty": 0.06851851851851849,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.9346153846153846,
+          "value": 172.94117647058823
+        },
+        {
+          "penalty": 0.0,
+          "value": 10.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 16.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": null,
+          "value": null
+        }
+      ],
+      "prestige_level": 2,
+      "score": 0.9450568235983372,
+      "seconds": 9.3764071,
+      "strategy": "prestige_cycles",
+      "variation": 12
+    },
+    {
+      "actions": 296,
+      "elapsed_seconds": 102.0,
+      "forced_seconds": 54.0,
+      "measurements": [
+        {
+          "penalty": 0.03935860058309027,
+          "value": 0.2687074829931973
+        },
+        {
+          "penalty": 0.1518427581446972,
+          "value": 5.157894736842105
+        },
+        {
+          "penalty": 0.09909909909909909,
+          "value": 102.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": 0.3181818181818182,
+          "value": 16.0
+        },
+        {
+          "penalty": 0.4815382800519051,
+          "value": 7.121729237770193
+        },
+        {
+          "penalty": 0.0,
+          "value": 16.0
+        },
+        {
+          "penalty": 0.3729137398308322,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.6666666666666666,
+          "value": 2.0
+        },
+        {
+          "penalty": 0.06851851851851849,
+          "value": 100.0
+        },
+        {
+          "penalty": 0.9346153846153846,
+          "value": 172.94117647058823
+        },
+        {
+          "penalty": 0.0,
+          "value": 10.0
+        },
+        {
+          "penalty": 0.0,
+          "value": 16.0
+        },
+        {
+          "penalty": null,
+          "value": null
+        },
+        {
+          "penalty": null,
+          "value": null
+        }
+      ],
+      "optimizer_evaluations": 3558,
+      "optimizer_passes": 1,
+      "prestige_level": 2,
+      "score": 0.9450568235983372,
+      "seconds": 13.2964682,
+      "strategy": "reference",
+      "variation": 12
+    }
+  ],
+  "wall_seconds": 324.7051452
+}

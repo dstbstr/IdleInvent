@@ -1,0 +1,34 @@
+[
+  {
+    "converged": true,
+    "economy": 4,
+    "evaluations": 18310,
+    "max_wait": 16.0,
+    "objective_reached": true,
+    "passes": 10,
+    "purchases": 169,
+    "run_id": 14,
+    "seconds": 88.0,
+    "source_run_id": 2,
+    "strategy": "Hill climb",
+    "timed_out": false,
+    "variation": 1,
+    "wall_seconds": 2.9977251
+  },
+  {
+    "converged": true,
+    "economy": 4,
+    "evaluations": 3470,
+    "max_wait": 16.0,
+    "objective_reached": true,
+    "passes": 2,
+    "purchases": 166,
+    "run_id": 15,
+    "seconds": 85.0,
+    "source_run_id": 2,
+    "strategy": "Forward pass",
+    "timed_out": false,
+    "variation": 1,
+    "wall_seconds": 1.3431127
+  }
+]

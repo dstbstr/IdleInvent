@@ -1,0 +1,4577 @@
+{
+  "workers": 1,
+  "policy": "bundle",
+  "wall_seconds": 1.9666047999635339,
+  "platform": "Windows-11-10.0.26300-SP0",
+  "logical_processors": 32,
+  "revision": "f3fe36c7c2d06ffa40bf3bb22652e01b619e3c75",
+  "worktree_dirty": true,
+  "executable_sha256": "89a3f4a7fd0390f4f5f01af2e45ac5a4f0ea2be4471de22597984203412c2f98",
+  "input_sha256": {
+    "inputs/8/variations/1/economy.txt": "9ae405a33939a90600c0da17f5051edb3ef679c32a1e4234ad2f89a304cd4845",
+    "inputs/8/variations/10/economy.txt": "0ae66417959c11975e40af15183c133f698fdcf8f74be37c40abb9f3e92d16c6",
+    "inputs/8/variations/11/economy.txt": "ae24d50d163e1bd08f570155fb871d80448e353142e1c6a6e849a034f1fee283",
+    "inputs/8/variations/12/economy.txt": "219b0bee175028d47898c6de4908ea230831f00b7ae1e1bdd899c7a36f183c6b",
+    "inputs/8/variations/2/economy.txt": "97be37ea5623156cf9903de3850f606a1f7a6d17091da926c325ef0b87b29453",
+    "inputs/8/variations/3/economy.txt": "603cd38919c27124b7971bce4590d9a64af7da12c3746509e5084054f6027206",
+    "inputs/8/variations/4/economy.txt": "c795a79030118cb38f13ab22a90c1ee566a326bc15c94b066f00261a6d9f4a9f",
+    "inputs/8/variations/5/economy.txt": "c8c794e8b7240fec2a86ce58d69a9871f18dfc5a9a88ebf52b36175d53185eaf",
+    "inputs/8/variations/6/economy.txt": "50464559cc902e98f2b2055eab8f6aeb88627dcdcde7a37bcc427f62b2d802ae",
+    "inputs/8/variations/7/economy.txt": "d0246f9374e13fdf2638c9c17231416699a52eb08caa224d07d918940d0bb70c",
+    "inputs/8/variations/8/economy.txt": "21474c54315f7769df2372c0ed0aa83a2fac4a9fd184bfc6a4c493e81b73188c",
+    "inputs/8/variations/9/economy.txt": "a5212b1603547328fdef9ca7b56f76f3ed51ab6571f8de52ee14b4da58176366",
+    "inputs/economy_8.txt": "41449cc584f7533fda3220769c4d7ea7bf08a29451df8fef6fb0fe425a8b480e",
+    "inputs/economy_9.txt": "798d3f592fb438c0e5606e9f102a752ac7dc421b1da77478e7e73e005af27624"
+  },
+  "timing_note": "simulation_seconds excludes scoring; process wall includes startup; concurrent elapsed times overlap",
+  "configurations": [
+    {
+      "feature_mask": 1,
+      "summary": {
+        "fitness": {
+          "tau_b": 0.7435897435897436,
+          "pairs": 13
+        },
+        "top3_reference": [
+          11,
+          1,
+          9
+        ],
+        "top3_recovered": 3,
+        "top8_recovered": 3,
+        "changed_from_archived_opportunist": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12
+        ],
+        "simulation_seconds": 0.0777205,
+        "archived_simulation_seconds": 0.0605594,
+        "errors": [],
+        "attributes": {
+          "purchase_wait": {
+            "value": {
+              "tau_b": 0.761306166786451,
+              "pairs": 13
+            },
+            "penalty": {
+              "tau_b": 0.8645341216049529,
+              "pairs": 13
+            }
+          },
+          "streak_length": {
+            "value": {
+              "tau_b": -0.09152086306448588,
+              "pairs": 13
+            },
+            "penalty": {
+              "tau_b": 0.07692307692307693,
+              "pairs": 13
+            }
+          },
+          "completion_time": {
+            "value": {
+              "tau_b": 0.9804130980300039,
+              "pairs": 13
+            },
+            "penalty": {
+              "tau_b": 1.0,
+              "pairs": 13
+            }
+          },
+          "optimization_gain": {
+            "value": {
+              "tau_b": null,
+              "pairs": 0
+            },
+            "penalty": {
+              "tau_b": null,
+              "pairs": 0
+            }
+          },
+          "final_wait": {
+            "value": {
+              "tau_b": 0.9210778600054461,
+              "pairs": 13
+            },
+            "penalty": {
+              "tau_b": 0.9786452262557865,
+              "pairs": 13
+            }
+          },
+          "accelerating_stretches": {
+            "value": {
+              "tau_b": 0.15384615384615385,
+              "pairs": 13
+            },
+            "penalty": {
+              "tau_b": 0.15384615384615385,
+              "pairs": 13
+            }
+          },
+          "maximum_wait": {
+            "value": {
+              "tau_b": 0.9210778600054461,
+              "pairs": 13
+            },
+            "penalty": {
+              "tau_b": 0.9421279329352287,
+              "pairs": 13
+            }
+          },
+          "progression_phase": {
+            "value": {
+              "tau_b": null,
+              "pairs": 13
+            },
+            "penalty": {
+              "tau_b": 0.4000083249216946,
+              "pairs": 13
+            }
+          },
+          "prestige_count": {
+            "value": {
+              "tau_b": null,
+              "pairs": 13
+            },
+            "penalty": {
+              "tau_b": null,
+              "pairs": 13
+            }
+          },
+          "prestige_cycle": {
+            "value": {
+              "tau_b": null,
+              "pairs": 0
+            },
+            "penalty": {
+              "tau_b": null,
+              "pairs": 0
+            }
+          },
+          "purchase_rate": {
+            "value": {
+              "tau_b": 0.8129201441957019,
+              "pairs": 13
+            },
+            "penalty": {
+              "tau_b": 0.8129201441957019,
+              "pairs": 13
+            }
+          },
+          "forced_wait": {
+            "value": {
+              "tau_b": 1.0,
+              "pairs": 13
+            },
+            "penalty": {
+              "tau_b": 1.0,
+              "pairs": 13
+            }
+          },
+          "strategic_wait": {
+            "value": {
+              "tau_b": 0.9210778600054461,
+              "pairs": 13
+            },
+            "penalty": {
+              "tau_b": 0.9421279329352287,
+              "pairs": 13
+            }
+          },
+          "opening_click_share": {
+            "value": {
+              "tau_b": null,
+              "pairs": 0
+            },
+            "penalty": {
+              "tau_b": null,
+              "pairs": 0
+            }
+          },
+          "later_click_share": {
+            "value": {
+              "tau_b": null,
+              "pairs": 0
+            },
+            "penalty": {
+              "tau_b": null,
+              "pairs": 0
+            }
+          }
+        }
+      },
+      "rows": [
+        {
+          "actions": 228,
+          "elapsed_seconds": 368.0,
+          "forced_seconds": 52.0,
+          "measurements": [
+            {
+              "penalty": 0.02119883040935669,
+              "value": 1.0175438596491229
+            },
+            {
+              "penalty": 0.16406289616815928,
+              "value": 4.56
+            },
+            {
+              "penalty": 0.0,
+              "value": 368.0
+            },
+            {
+              "penalty": null,
+              "value": null
+            },
+            {
+              "penalty": 0.7794117647058824,
+              "value": 136.0
+            },
+            {
+              "penalty": 0.4809451219512195,
+              "value": 7.342143906020557
+            },
+            {
+              "penalty": 0.7794117647058824,
+              "value": 136.0
+            },
+            {
+              "penalty": 0.2488108181571079,
+              "value": 100.0
+            },
+            {
+              "penalty": 0.8,
+              "value": 0.0
+            },
+            {
+              "penalty": null,
+              "value": null
+            },
+            {
+              "penalty": 0.41772151898734167,
+              "value": 37.17391304347826
+            },
+            {
+              "penalty": 0.16666666666666666,
+              "value": 12.0
+            },
+            {
+              "penalty": 0.7794117647058824,
+              "value": 136.0
+            },
+            {
+              "penalty": null,
+              "value": null
+            },
+            {
+              "penalty": null,
+              "value": null
+            }
+          ],
+          "prestige_level": 0,
+          "score": 0.807910168606763,
+          "seconds": 0.0057433,
+          "strategy": "opportunist",
+          "variation": 0,
+          "process_wall_seconds": 0.028251299867406487
+        },
+        {
+          "actions": 363,
+          "elapsed_seconds": 151.0,
+          "forced_seconds": 45.0,
+          "measurements": [
+            {
+              "penalty": 0.03881793137991474,
+              "value": 0.25895316804407714
+            },
+            {
+              "penalty": 0.08312000962000962,
+              "value": 4.84
+            },
+            {
+              "penalty": 0.07644946126218574,
+              "value": 151.0
+            },
+            {
+              "penalty": null,
+              "value": null
+            },
+            {
+              "penalty": 0.47368421052631576,
+              "value": 57.0
+            },
+            {
+              "penalty": 0.4801340354236477,
+              "value": 7.642725598526704
+            },
+            {
+              "penalty": 0.47368421052631576,
+              "value": 57.0
+            },
+            {
+              "penalty": 0.24649774995108586,
+              "value": 100.0
+            },
+            {
+              "penalty": 0.8,
+              "value": 0.0
+            },
+            {
+              "penalty": null,
+              "value": null
+            },
+            {
+              "penalty": 0.9195095948827292,
+              "value": 144.23841059602648
+            },
+            {
+              "penalty": 0.09090909090909091,
+              "value": 11.0
+            },
+            {
+              "penalty": 0.47368421052631576,
+              "value": 57.0
+            },
+            {
+              "penalty": null,
+              "value": null
+            },
+            {
+              "penalty": null,
+              "value": null
+            }
+          ],
+          "prestige_level": 0,
+          "score": 0.8663668941537613,
+          "seconds": 0.0093004,
+          "strategy": "opportunist",
+          "variation": 1,
+          "process_wall_seconds": 0.02966009988449514
+        },
+        {
+          "actions": 234,
+          "elapsed_seconds": 350.0,
+          "forced_seconds": 89.0,
+          "measurements": [
+            {
+              "penalty": 0.026600675430106812,
+              "value": 0.9829059829059829
+            },
+            {
+              "penalty": 0.18104331097752147,
+              "value": 4.875
+            },
+            {
+              "penalty": 0.0,
+              "value": 350.0
+            },
+            {
+              "penalty": null,
+              "value": null
+            },
+            {
+              "penalty": 0.75,
+              "value": 120.0
+            },
+            {
+              "penalty": 0.47636527080680197,
+              "value": 9.027181688125893
+            },
+            {
+              "penalty": 0.75,
+              "value": 120.0
+            },
+            {
+              "penalty": 0.26877180650753535,
+              "value": 100.0
+            },
+            {
+              "penalty": 0.8,
+              "value": 0.0
+            },
+            {
+              "penalty": null,
+              "value": null
+            },
+            {
+              "penalty": 0.5028409090909092,
+              "value": 40.114285714285714
+            },
+            {
+              "penalty": 0.5652173913043479,
+              "value": 23.0
+            },
+            {
+              "penalty": 0.75,
+              "value": 120.0
+            },
+            {
+              "penalty": null,
+              "value": null
+            },
+            {
+              "penalty": null,
+              "value": null
+            }
+          ],
+          "prestige_level": 0,
+          "score": 0.7417563244763195,
+          "seconds": 0.0058475,
+          "strategy": "opportunist",
+          "variation": 2,
+          "process_wall_seconds": 0.026897900039330125
+        },
+        {
+          "actions": 234,
+          "elapsed_seconds": 361.0,
+          "forced_seconds": 105.0,
+          "measurements": [
+            {
+              "penalty": 0.028048874202720293,
+              "value": 1.0299145299145298
+            },
+            {
+              "penalty": 0.17838823665891335,
+              "value": 4.775510204081633
+            },
+            {
+              "penalty": 0.0,
+              "value": 361.0
+            },
+            {
+              "penalty": null,
+              "value": null
+            },
+            {
+              "penalty": 0.75,
+              "value": 120.0
+            },
+            {
+              "penalty": 0.47463359639233366,
+              "value": 9.656652360515022
+            },
+            {
+              "penalty": 0.75,
+              "value": 120.0
+            },
+            {
+              "penalty": 0.27497676720217684,
+              "value": 100.0
+            },
+            {
+              "penalty": 0.8,
+              "value": 0.0
+            },
+            {
+              "penalty": null,
+              "value": null
+            },
+            {
+              "penalty": 0.47067448680351903,
+              "value": 38.89196675900277
+            },
+            {
+              "penalty": 0.6153846153846154,
+              "value": 26.0
+            },
+            {
+              "penalty": 0.75,
+              "value": 120.0
+            },
+            {
+              "penalty": null,
+              "value": null
+            },
+            {
+              "penalty": null,
+              "value": null
+            }
+          ],
+          "prestige_level": 0,
+          "score": 0.7333548999251717,
+          "seconds": 0.005712,
+          "strategy": "opportunist",
+          "variation": 3,
+          "process_wall_seconds": 0.02570180012844503
+        },
+        {
+          "actions": 234,
+          "elapsed_seconds": 348.0,
+          "forced_seconds": 89.0,
+          "measurements": [
+            {
+              "penalty": 0.02700767583710722,
+              "value": 0.9743589743589743
+            },
+            {
+              "penalty": 0.17381980592506902,
+              "value": 4.68
+            },
+            {
+              "penalty": 0.0,
+              "value": 348.0
+            },
+            {
+              "penalty": null,
+              "value": null
+            },
+            {
+              "penalty": 0.75,
+              "value": 120.0
+            },
+            {
+              "penalty": 0.4757762111894405,
+              "value": 9.241773962804004
+            },
+            {
+              "penalty": 0.75,
+              "value": 120.0
+            },
+            {
+              "penalty": 0.2667522297745925,
+              "value": 100.0
+            },
+            {
+              "penalty": 0.8,
+              "value": 0.0
+            },
+            {
+              "penalty": null,
+              "value": null
+            },
+            {
+              "penalty": 0.5084745762711864,
+              "value": 40.3448275862069
+            },
+            {
+              "penalty": 0.5652173913043479,
+              "value": 23.0
+            },
+            {
+              "penalty": 0.75,
+              "value": 120.0
+            },
+            {
+              "penalty": null,
+              "value": null
+            },
+            {
+              "penalty": null,
+              "value": null
+            }
+          ],
+          "prestige_level": 0,
+          "score": 0.742824575182728,
+          "seconds": 0.0056647,
+          "strategy": "opportunist",
+          "variation": 4,
+          "process_wall_seconds": 0.024659900227561593
+        },
+        {
+          "actions": 234,
+          "elapsed_seconds": 349.0,
+          "forced_seconds": 96.0,
+          "measurements": [
+            {
+              "penalty": 0.026600675430106812,
+              "value": 0.9786324786324786
+            },
+            {
+              "penalty": 0.17686264087982667,
+              "value": 4.775510204081633
+            },
+            {
+              "penalty": 0.0,
+              "value": 349.0
+            },
+            {
+              "penalty": null,
+              "value": null
+            },
+            {
+              "penalty": 0.75,
+              "value": 120.0
+            },
+            {
+              "penalty": 0.4751858247616188,
+              "value": 9.456366237482117
+            },
+            {
+              "penalty": 0.75,
+              "value": 120.0
+            },
+            {
+              "penalty": 0.27250030892078303,
+              "value": 100.0
+            },
+            {
+              "penalty": 0.8,
+              "value": 0.0
+            },
+            {
+              "penalty": null,
+              "value": null
+            },
+            {
+              "penalty": 0.5056657223796035,
+              "value": 40.22922636103152
+            },
+            {
+              "penalty": 0.5652173913043479,
+              "value": 23.0
+            },
+            {
+              "penalty": 0.75,
+              "value": 120.0
+            },
+            {
+              "penalty": null,
+              "value": null
+            },
+            {
+              "penalty": null,
+              "value": null
+            }
+          ],
+          "prestige_level": 0,
+          "score": 0.7424531028259352,
+          "seconds": 0.0057594,
+          "strategy": "opportunist",
+          "variation": 5,
+          "process_wall_seconds": 0.025549500016495585
+        },
+        {
+          "actions": 235,
+          "elapsed_seconds": 335.0,
+          "forced_seconds": 101.0,
+          "measurements": [
+            {
+              "penalty": 0.02709538380213675,
+              "value": 0.9276595744680851
+            },
+            {
+              "penalty": 0.18267891952102475,
+              "value": 4.895833333333333
+            },
+            {
+              "penalty": 0.0,
+              "value": 335.0
+            },
+            {
+              "penalty": null,
+              "value": null
+            },
+            {
+              "penalty": 0.7435897435897436,
+              "value": 117.0
+            },
+            {
+              "penalty": 0.47470817120622566,
+              "value": 9.629629629629628
+            },
+            {
+              "penalty": 0.7435897435897436,
+              "value": 117.0
+            },
+            {
+              "penalty": 0.27159333449926953,
+              "value": 100.0
+            },
+            {
+              "penalty": 0.8,
+              "value": 0.0
+            },
+            {
+              "penalty": null,
+              "value": null
+            },
+            {
+              "penalty": 0.5472972972972974,
+              "value": 42.08955223880597
+            },
+            {
+              "penalty": 0.5652173913043479,
+              "value": 23.0
+            },
+            {
+              "penalty": 0.7435897435897436,
+              "value": 117.0
+            },
+            {
+              "penalty": null,
+              "value": null
+            },
+            {
+              "penalty": null,
+              "value": null
+            }
+          ],
+          "prestige_level": 0,
+          "score": 0.7423871963301016,
+          "seconds": 0.005691,
+          "strategy": "opportunist",
+          "variation": 6,
+          "process_wall_seconds": 0.026380500057712197
+        },
+        {
+          "actions": 235,
+          "elapsed_seconds": 320.0,
+          "forced_seconds": 87.0,
+          "measurements": [
+            {
+              "penalty": 0.027355623100303893,
+              "value": 0.8638297872340426
+            },
+            {
+              "penalty": 0.17888612759719089,
+              "value": 4.795918367346939
+            },
+            {
+              "penalty": 0.0,
+              "value": 320.0
+            },
+            {
+              "penalty": null,
+              "value": null
+            },
+            {
+              "penalty": 0.7435897435897436,
+              "value": 117.0
+            },
+            {
+              "penalty": 0.4741179114540415,
+              "value": 9.843304843304843
+            },
+            {
+              "penalty": 0.7435897435897436,
+              "value": 117.0
+            },
+            {
+              "penalty": 0.28673800323883125,
+              "value": 100.0
+            },
+            {
+              "penalty": 0.8,
+              "value": 0.0
+            },
+            {
+              "penalty": null,
+              "value": null
+            },
+            {
+              "penalty": 0.5844155844155844,
+              "value": 44.0625
+            },
+            {
+              "penalty": 0.5,
+              "value": 20.0
+            },
+            {
+              "penalty": 0.7435897435897436,
+              "value": 117.0
+            },
+            {
+              "penalty": null,
+              "value": null
+            },
+            {
+              "penalty": null,
+              "value": null
+            }
+          ],
+          "prestige_level": 0,
+          "score": 0.7538021471020763,
+          "seconds": 0.0056649,
+          "strategy": "opportunist",
+          "variation": 7,
+          "process_wall_seconds": 0.02635039994493127
+        },
+        {
+          "actions": 235,
+          "elapsed_seconds": 335.0,
+          "forced_seconds": 101.0,
+          "measurements": [
+            {
+              "penalty": 0.027298018047324187,
+              "value": 0.9276595744680851
+            },
+            {
+              "penalty": 0.17463241436925647,
+              "value": 4.7
+            },
+            {
+              "penalty": 0.0,
+              "value": 335.0
+            },
+            {
+              "penalty": null,
+              "value": null
+            },
+            {
+              "penalty": 0.7435897435897436,
+              "value": 117.0
+            },
+            {
+              "penalty": 0.47529710740713055,
+              "value": 9.415954415954415
+            },
+            {
+              "penalty": 0.7435897435897436,
+              "value": 117.0
+            },
+            {
+              "penalty": 0.27159333449926953,
+              "value": 100.0
+            },
+            {
+              "penalty": 0.8,
+              "value": 0.0
+            },
+            {
+              "penalty": null,
+              "value": null
+            },
+            {
+              "penalty": 0.5472972972972974,
+              "value": 42.08955223880597
+            },
+            {
+              "penalty": 0.5652173913043479,
+              "value": 23.0
+            },
+            {
+              "penalty": 0.7435897435897436,
+              "value": 117.0
+            },
+            {
+              "penalty": null,
+              "value": null
+            },
+            {
+              "penalty": null,
+              "value": null
+            }
+          ],
+          "prestige_level": 0,
+          "score": 0.7436607357736672,
+          "seconds": 0.0056704,
+          "strategy": "opportunist",
+          "variation": 8,
+          "process_wall_seconds": 0.02622419991530478
+        },
+        {
+          "actions": 229,
+          "elapsed_seconds": 228.0,
+          "forced_seconds": 89.0,
+          "measurements": [
+            {
+              "penalty": 0.029423996672904903,
+              "value": 0.8602620087336245
+            },
+            {
+              "penalty": 0.1875204240825741,
+              "value": 4.872340425531915
+            },
+            {
+              "penalty": 0.038461538461538464,
+              "value": 228.0
+            },
+            {
+              "penalty": null,
+              "value": null
+            },
+            {
+              "penalty": 0.03225806451612903,
+              "value": 31.0
+            },
+            {
+              "penalty": 0.47802197802197804,
+              "value": 8.421052631578947
+            },
+            {
+              "penalty": 0.03225806451612903,
+              "value": 31.0
+            },
+            {
+              "penalty": 0.23874400310648483,
+              "value": 100.0
+            },
+            {
+              "penalty": 0.8,
+              "value": 0.0
+            },
+            {
+              "penalty": null,
+              "value": null
+            },
+            {
+              "penalty": 0.7516339869281047,
+              "value": 60.26315789473684
+            },
+            {
+              "penalty": 0.5238095238095238,
+              "value": 21.0
+            },
+            {
+              "penalty": 0.03225806451612903,
+              "value": 31.0
+            },
+            {
+              "penalty": null,
+              "value": null
+            },
+            {
+              "penalty": null,
+              "value": null
+            }
+          ],
+          "prestige_level": 0,
+          "score": 0.8598504092974041,
+          "seconds": 0.0056264,
+          "strategy": "opportunist",
+          "variation": 9,
+          "process_wall_seconds": 0.025455599883571267
+        },
+        {
+          "actions": 191,
+          "elapsed_seconds": 194.0,
+          "forced_seconds": 78.0,
+          "measurements": [
+            {
+              "penalty": 0.03771095005974939,
+              "value": 0.774869109947644
+            },
+            {
+              "penalty": 0.13714959081091804,
+              "value": 4.1521739130434785
+            },
+            {
+              "penalty": 0.055613850996852045,
+              "value": 194.0
+            },
+            {
+              "penalty": null,
+              "value": null
+            },
+            {
+              "penalty": 0.34782608695652173,
+              "value": 46.0
+            },
+            {
+              "penalty": 0.4808743169398907,
+              "value": 7.368421052631579
+            },
+            {
+              "penalty": 0.34782608695652173,
+              "value": 46.0
+            },
+            {
+              "penalty": 0.17912632471169168,
+              "value": 100.0
+            },
+            {
+              "penalty": 0.8,
+              "value": 0.0
+            },
+            {
+              "penalty": null,
+              "value": null
+            },
+            {
+              "penalty": 0.7440633245382586,
+              "value": 59.07216494845361
+            },
+            {
+              "penalty": 0.6428571428571428,
+              "value": 28.0
+            },
+            {
+              "penalty": 0.34782608695652173,
+              "value": 46.0
+            },
+            {
+              "penalty": null,
+              "value": null
+            },
+            {
+              "penalty": null,
+              "value": null
+            }
+          ],
+          "prestige_level": 0,
+          "score": 0.7901885713765111,
+          "seconds": 0.0049053,
+          "strategy": "opportunist",
+          "variation": 10,
+          "process_wall_seconds": 0.024291899986565113
+        },
+        {
+          "actions": 249,
+          "elapsed_seconds": 203.0,
+          "forced_seconds": 70.0,
+          "measurements": [
+            {
+              "penalty": 0.029427232740485684,
+              "value": 0.6907630522088354
+            },
+            {
+              "penalty": 0.19441872872323995,
+              "value": 5.081632653061225
+            },
+            {
+              "penalty": 0.0511333684765419,
+              "value": 203.0
+            },
+            {
+              "penalty": null,
+              "value": null
+            },
+            {
+              "penalty": 0.03225806451612903,
+              "value": 31.0
+            },
+            {
+              "penalty": 0.48365604830314385,
+              "value": 6.330645161290323
+            },
+            {
+              "penalty": 0.03225806451612903,
+              "value": 31.0
+            },
+            {
+              "penalty": 0.25510769147134915,
+              "value": 100.0
+            },
+            {
+              "penalty": 0.8,
+              "value": 0.0
+            },
+            {
+              "penalty": null,
+              "value": null
+            },
+            {
+              "penalty": 0.8134191176470589,
+              "value": 73.5960591133005
+            },
+            {
+              "penalty": 0.37499999999999994,
+              "value": 16.0
+            },
+            {
+              "penalty": 0.03225806451612903,
+              "value": 31.0
+            },
+            {
+              "penalty": null,
+              "value": null
+            },
+            {
+              "penalty": null,
+              "value": null
+            }
+          ],
+          "prestige_level": 0,
+          "score": 0.8813892288005195,
+          "seconds": 0.0062531,
+          "strategy": "opportunist",
+          "variation": 11,
+          "process_wall_seconds": 0.025891399942338467
+        },
+        {
+          "actions": 234,
+          "elapsed_seconds": 266.0,
+          "forced_seconds": 54.0,
+          "measurements": [
+            {
+              "penalty": 0.022588522588522546,
+              "value": 0.7264957264957265
+            },
+            {
+              "penalty": 0.1687113012300982,
+              "value": 4.775510204081633
+            },
+            {
+              "penalty": 0.018538713195201745,
+              "value": 266.0
+            },
+            {
+              "penalty": null,
+              "value": null
+            },
+            {
+              "penalty": 0.6875,
+              "value": 96.0
+            },
+            {
+              "penalty": 0.47738317757009346,
+              "value": 8.6552217453505
+            },
+            {
+              "penalty": 0.6875,
+              "value": 96.0
+            },
+            {
+              "penalty": 0.2833686683497164,
+              "value": 100.0
+            },
+            {
+              "penalty": 0.8,
+              "value": 0.0
+            },
+            {
+              "penalty": null,
+              "value": null
+            },
+            {
+              "penalty": 0.694954128440367,
+              "value": 52.78195488721804
+            },
+            {
+              "penalty": 0.0,
+              "value": 10.0
+            },
+            {
+              "penalty": 0.6875,
+              "value": 96.0
+            },
+            {
+              "penalty": null,
+              "value": null
+            },
+            {
+              "penalty": null,
+              "value": null
+            }
+          ],
+          "prestige_level": 0,
+          "score": 0.8466788233996092,
+          "seconds": 0.0058821,
+          "strategy": "opportunist",
+          "variation": 12,
+          "process_wall_seconds": 0.026417899876832962
+        }
+      ]
+    },
+    {
+      "feature_mask": 3,
+      "summary": {
+        "fitness": {
+          "tau_b": 0.4358974358974359,
+          "pairs": 13
+        },
+        "top3_reference": [
+          12,
+          1,
+          0
+        ],
+        "top3_recovered": 1,
+        "top8_recovered": 3,
+        "changed_from_archived_opportunist": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12
+        ],
+        "simulation_seconds": 0.0842988,
+        "archived_simulation_seconds": 0.082493,
+        "errors": [],
+        "attributes": {
+          "purchase_wait": {
+            "value": {
+              "tau_b": 0.4516223023309455,
+              "pairs": 13
+            },
+            "penalty": {
+              "tau_b": 0.7096921893772001,
+              "pairs": 13
+            }
+          },
+          "streak_length": {
+            "value": {
+              "tau_b": -0.30071140721188216,
+              "pairs": 13
+            },
+            "penalty": {
+              "tau_b": -0.2564102564102564,
+              "pairs": 13
+            }
+          },
+          "completion_time": {
+            "value": {
+              "tau_b": 0.6322712232633237,
+              "pairs": 13
+            },
+            "penalty": {
+              "tau_b": 0.6084869844593311,
+              "pairs": 13
+            }
+          },
+          "optimization_gain": {
+            "value": {
+              "tau_b": null,
+              "pairs": 0
+            },
+            "penalty": {
+              "tau_b": null,
+              "pairs": 0
+            }
+          },
+          "final_wait": {
+            "value": {
+              "tau_b": 0.7352941176470589,
+              "pairs": 13
+            },
+            "penalty": {
+              "tau_b": -0.7352941176470589,
+              "pairs": 13
+            }
+          },
+          "accelerating_stretches": {
+            "value": {
+              "tau_b": 0.41025641025641024,
+              "pairs": 13
+            },
+            "penalty": {
+              "tau_b": 0.41025641025641024,
+              "pairs": 13
+            }
+          },
+          "maximum_wait": {
+            "value": {
+              "tau_b": 0.2518587616520329,
+              "pairs": 13
+            },
+            "penalty": {
+              "tau_b": null,
+              "pairs": 13
+            }
+          },
+          "progression_phase": {
+            "value": {
+              "tau_b": null,
+              "pairs": 13
+            },
+            "penalty": {
+              "tau_b": 0.6322712232633237,
+              "pairs": 13
+            }
+          },
+          "prestige_count": {
+            "value": {
+              "tau_b": null,
+              "pairs": 13
+            },
+            "penalty": {
+              "tau_b": null,
+              "pairs": 13
+            }
+          },
+          "prestige_cycle": {
+            "value": {
+              "tau_b": null,
+              "pairs": 13
+            },
+            "penalty": {
+              "tau_b": null,
+              "pairs": 13
+            }
+          },
+          "purchase_rate": {
+            "value": {
+              "tau_b": 0.4258153136263201,
+              "pairs": 13
+            },
+            "penalty": {
+              "tau_b": 0.4258153136263201,
+              "pairs": 13
+            }
+          },
+          "forced_wait": {
+            "value": {
+              "tau_b": 1.0,
+              "pairs": 13
+            },
+            "penalty": {
+              "tau_b": 1.0,
+              "pairs": 13
+            }
+          },
+          "strategic_wait": {
+            "value": {
+              "tau_b": 0.7299464530922297,
+              "pairs": 13
+            },
+            "penalty": {
+              "tau_b": null,
+              "pairs": 13
+            }
+          },
+          "opening_click_share": {
+            "value": {
+              "tau_b": null,
+              "pairs": 0
+            },
+            "penalty": {
+              "tau_b": null,
+              "pairs": 0
+            }
+          },
+          "later_click_share": {
+            "value": {
+              "tau_b": null,
+              "pairs": 0
+            },
+            "penalty": {
+              "tau_b": null,
+              "pairs": 0
+            }
+          }
+        }
+      },
+      "rows": [
+        {
+          "actions": 228,
+          "elapsed_seconds": 368.0,
+          "forced_seconds": 51.0,
+          "measurements": [
+            {
+              "penalty": 0.02119883040935669,
+              "value": 1.0175438596491229
+            },
+            {
+              "penalty": 0.16406289616815928,
+              "value": 4.56
+            },
+            {
+              "penalty": 0.0,
+              "value": 368.0
+            },
+            {
+              "penalty": null,
+              "value": null
+            },
+            {
+              "penalty": 0.7794117647058824,
+              "value": 136.0
+            },
+            {
+              "penalty": 0.4809451219512195,
+              "value": 7.342143906020557
+            },
+            {
+              "penalty": 0.7794117647058824,
+              "value": 136.0
+            },
+            {
+              "penalty": 0.2488108181571079,
+              "value": 100.0
+            },
+            {
+              "penalty": 0.8,
+              "value": 0.0
+            },
+            {
+              "penalty": 0.0,
+              "value": 100.0
+            },
+            {
+              "penalty": 0.41772151898734167,
+              "value": 37.17391304347826
+            },
+            {
+              "penalty": 0.16666666666666666,
+              "value": 12.0
+            },
+            {
+              "penalty": 0.7794117647058824,
+              "value": 136.0
+            },
+            {
+              "penalty": null,
+              "value": null
+            },
+            {
+              "penalty": null,
+              "value": null
+            }
+          ],
+          "prestige_level": 0,
+          "score": 0.807910168606763,
+          "seconds": 0.0062125,
+          "strategy": "opportunist",
+          "variation": 0,
+          "process_wall_seconds": 0.027210199972614646
+        },
+        {
+          "actions": 363,
+          "elapsed_seconds": 151.0,
+          "forced_seconds": 45.0,
+          "measurements": [
+            {
+              "penalty": 0.03881793137991474,
+              "value": 0.25895316804407714
+            },
+            {
+              "penalty": 0.08312000962000962,
+              "value": 4.84
+            },
+            {
+              "penalty": 0.07644946126218574,
+              "value": 151.0
+            },
+            {
+              "penalty": null,
+              "value": null
+            },
+            {
+              "penalty": 0.47368421052631576,
+              "value": 57.0
+            },
+            {
+              "penalty": 0.4801340354236477,
+              "value": 7.642725598526704
+            },
+            {
+              "penalty": 0.47368421052631576,
+              "value": 57.0
+            },
+            {
+              "penalty": 0.24649774995108586,
+              "value": 100.0
+            },
+            {
+              "penalty": 0.8,
+              "value": 0.0
+            },
+            {
+              "penalty": 0.0,
+              "value": 100.0
+            },
+            {
+              "penalty": 0.9195095948827292,
+              "value": 144.23841059602648
+            },
+            {
+              "penalty": 0.09090909090909091,
+              "value": 11.0
+            },
+            {
+              "penalty": 0.47368421052631576,
+              "value": 57.0
+            },
+            {
+              "penalty": null,
+              "value": null
+            },
+            {
+              "penalty": null,
+              "value": null
+            }
+          ],
+          "prestige_level": 0,
+          "score": 0.8663668941537613,
+          "seconds": 0.0102826,
+          "strategy": "opportunist",
+          "variation": 1,
+          "process_wall_seconds": 0.032686399994418025
+        },
+        {
+          "actions": 234,
+          "elapsed_seconds": 350.0,
+          "forced_seconds": 86.0,
+          "measurements": [
+            {
+              "penalty": 0.026600675430106812,
+              "value": 0.9829059829059829
+            },
+            {
+              "penalty": 0.18104331097752147,
+              "value": 4.875
+            },
+            {
+              "penalty": 0.0,
+              "value": 350.0
+            },
+            {
+              "penalty": null,
+              "value": null
+            },
+            {
+              "penalty": 0.75,
+              "value": 120.0
+            },
+            {
+              "penalty": 0.47636527080680197,
+              "value": 9.027181688125893
+            },
+            {
+              "penalty": 0.75,
+              "value": 120.0
+            },
+            {
+              "penalty": 0.26877180650753535,
+              "value": 100.0
+            },
+            {
+              "penalty": 0.8,
+              "value": 0.0
+            },
+            {
+              "penalty": 0.0,
+              "value": 100.0
+            },
+            {
+              "penalty": 0.5028409090909092,
+              "value": 40.114285714285714
+            },
+            {
+              "penalty": 0.5652173913043479,
+              "value": 23.0
+            },
+            {
+              "penalty": 0.75,
+              "value": 120.0
+            },
+            {
+              "penalty": null,
+              "value": null
+            },
+            {
+              "penalty": null,
+              "value": null
+            }
+          ],
+          "prestige_level": 0,
+          "score": 0.7417563244763195,
+          "seconds": 0.0061007,
+          "strategy": "opportunist",
+          "variation": 2,
+          "process_wall_seconds": 0.027134600095450878
+        },
+        {
+          "actions": 234,
+          "elapsed_seconds": 361.0,
+          "forced_seconds": 94.0,
+          "measurements": [
+            {
+              "penalty": 0.028048874202720293,
+              "value": 1.0299145299145298
+            },
+            {
+              "penalty": 0.17838823665891335,
+              "value": 4.775510204081633
+            },
+            {
+              "penalty": 0.0,
+              "value": 361.0
+            },
+            {
+              "penalty": null,
+              "value": null
+            },
+            {
+              "penalty": 0.75,
+              "value": 120.0
+            },
+            {
+              "penalty": 0.47463359639233366,
+              "value": 9.656652360515022
+            },
+            {
+              "penalty": 0.75,
+              "value": 120.0
+            },
+            {
+              "penalty": 0.27497676720217684,
+              "value": 100.0
+            },
+            {
+              "penalty": 0.8,
+              "value": 0.0
+            },
+            {
+              "penalty": 0.0,
+              "value": 100.0
+            },
+            {
+              "penalty": 0.47067448680351903,
+              "value": 38.89196675900277
+            },
+            {
+              "penalty": 0.6153846153846154,
+              "value": 26.0
+            },
+            {
+              "penalty": 0.75,
+              "value": 120.0
+            },
+            {
+              "penalty": null,
+              "value": null
+            },
+            {
+              "penalty": null,
+              "value": null
+            }
+          ],
+          "prestige_level": 0,
+          "score": 0.7333548999251717,
+          "seconds": 0.0060645,
+          "strategy": "opportunist",
+          "variation": 3,
+          "process_wall_seconds": 0.027680200058966875
+        },
+        {
+          "actions": 234,
+          "elapsed_seconds": 348.0,
+          "forced_seconds": 86.0,
+          "measurements": [
+            {
+              "penalty": 0.02700767583710722,
+              "value": 0.9743589743589743
+            },
+            {
+              "penalty": 0.17381980592506902,
+              "value": 4.68
+            },
+            {
+              "penalty": 0.0,
+              "value": 348.0
+            },
+            {
+              "penalty": null,
+              "value": null
+            },
+            {
+              "penalty": 0.75,
+              "value": 120.0
+            },
+            {
+              "penalty": 0.4757762111894405,
+              "value": 9.241773962804004
+            },
+            {
+              "penalty": 0.75,
+              "value": 120.0
+            },
+            {
+              "penalty": 0.2667522297745925,
+              "value": 100.0
+            },
+            {
+              "penalty": 0.8,
+              "value": 0.0
+            },
+            {
+              "penalty": 0.0,
+              "value": 100.0
+            },
+            {
+              "penalty": 0.5084745762711864,
+              "value": 40.3448275862069
+            },
+            {
+              "penalty": 0.5652173913043479,
+              "value": 23.0
+            },
+            {
+              "penalty": 0.75,
+              "value": 120.0
+            },
+            {
+              "penalty": null,
+              "value": null
+            },
+            {
+              "penalty": null,
+              "value": null
+            }
+          ],
+          "prestige_level": 0,
+          "score": 0.742824575182728,
+          "seconds": 0.0061761,
+          "strategy": "opportunist",
+          "variation": 4,
+          "process_wall_seconds": 0.027493500150740147
+        },
+        {
+          "actions": 234,
+          "elapsed_seconds": 349.0,
+          "forced_seconds": 87.0,
+          "measurements": [
+            {
+              "penalty": 0.026600675430106812,
+              "value": 0.9786324786324786
+            },
+            {
+              "penalty": 0.17686264087982667,
+              "value": 4.775510204081633
+            },
+            {
+              "penalty": 0.0,
+              "value": 349.0
+            },
+            {
+              "penalty": null,
+              "value": null
+            },
+            {
+              "penalty": 0.75,
+              "value": 120.0
+            },
+            {
+              "penalty": 0.4751858247616188,
+              "value": 9.456366237482117
+            },
+            {
+              "penalty": 0.75,
+              "value": 120.0
+            },
+            {
+              "penalty": 0.27250030892078303,
+              "value": 100.0
+            },
+            {
+              "penalty": 0.8,
+              "value": 0.0
+            },
+            {
+              "penalty": 0.0,
+              "value": 100.0
+            },
+            {
+              "penalty": 0.5056657223796035,
+              "value": 40.22922636103152
+            },
+            {
+              "penalty": 0.5652173913043479,
+              "value": 23.0
+            },
+            {
+              "penalty": 0.75,
+              "value": 120.0
+            },
+            {
+              "penalty": null,
+              "value": null
+            },
+            {
+              "penalty": null,
+              "value": null
+            }
+          ],
+          "prestige_level": 0,
+          "score": 0.7424531028259352,
+          "seconds": 0.0061714,
+          "strategy": "opportunist",
+          "variation": 5,
+          "process_wall_seconds": 0.02825279999524355
+        },
+        {
+          "actions": 235,
+          "elapsed_seconds": 335.0,
+          "forced_seconds": 85.0,
+          "measurements": [
+            {
+              "penalty": 0.02709538380213675,
+              "value": 0.9276595744680851
+            },
+            {
+              "penalty": 0.18267891952102475,
+              "value": 4.895833333333333
+            },
+            {
+              "penalty": 0.0,
+              "value": 335.0
+            },
+            {
+              "penalty": null,
+              "value": null
+            },
+            {
+              "penalty": 0.7435897435897436,
+              "value": 117.0
+            },
+            {
+              "penalty": 0.47470817120622566,
+              "value": 9.629629629629628
+            },
+            {
+              "penalty": 0.7435897435897436,
+              "value": 117.0
+            },
+            {
+              "penalty": 0.27159333449926953,
+              "value": 100.0
+            },
+            {
+              "penalty": 0.8,
+              "value": 0.0
+            },
+            {
+              "penalty": 0.0,
+              "value": 100.0
+            },
+            {
+              "penalty": 0.5472972972972974,
+              "value": 42.08955223880597
+            },
+            {
+              "penalty": 0.5652173913043479,
+              "value": 23.0
+            },
+            {
+              "penalty": 0.7435897435897436,
+              "value": 117.0
+            },
+            {
+              "penalty": null,
+              "value": null
+            },
+            {
+              "penalty": null,
+              "value": null
+            }
+          ],
+          "prestige_level": 0,
+          "score": 0.7423871963301016,
+          "seconds": 0.0066649,
+          "strategy": "opportunist",
+          "variation": 6,
+          "process_wall_seconds": 0.029085200047120452
+        },
+        {
+          "actions": 235,
+          "elapsed_seconds": 320.0,
+          "forced_seconds": 77.0,
+          "measurements": [
+            {
+              "penalty": 0.027355623100303893,
+              "value": 0.8638297872340426
+            },
+            {
+              "penalty": 0.17888612759719089,
+              "value": 4.795918367346939
+            },
+            {
+              "penalty": 0.0,
+              "value": 320.0
+            },
+            {
+              "penalty": null,
+              "value": null
+            },
+            {
+              "penalty": 0.7435897435897436,
+              "value": 117.0
+            },
+            {
+              "penalty": 0.4741179114540415,
+              "value": 9.843304843304843
+            },
+            {
+              "penalty": 0.7435897435897436,
+              "value": 117.0
+            },
+            {
+              "penalty": 0.28673800323883125,
+              "value": 100.0
+            },
+            {
+              "penalty": 0.8,
+              "value": 0.0
+            },
+            {
+              "penalty": 0.0,
+              "value": 100.0
+            },
+            {
+              "penalty": 0.5844155844155844,
+              "value": 44.0625
+            },
+            {
+              "penalty": 0.5,
+              "value": 20.0
+            },
+            {
+              "penalty": 0.7435897435897436,
+              "value": 117.0
+            },
+            {
+              "penalty": null,
+              "value": null
+            },
+            {
+              "penalty": null,
+              "value": null
+            }
+          ],
+          "prestige_level": 0,
+          "score": 0.7538021471020763,
+          "seconds": 0.0063823,
+          "strategy": "opportunist",
+          "variation": 7,
+          "process_wall_seconds": 0.026899599935859442
+        },
+        {
+          "actions": 235,
+          "elapsed_seconds": 335.0,
+          "forced_seconds": 83.0,
+          "measurements": [
+            {
+              "penalty": 0.027298018047324187,
+              "value": 0.9276595744680851
+            },
+            {
+              "penalty": 0.17463241436925647,
+              "value": 4.7
+            },
+            {
+              "penalty": 0.0,
+              "value": 335.0
+            },
+            {
+              "penalty": null,
+              "value": null
+            },
+            {
+              "penalty": 0.7435897435897436,
+              "value": 117.0
+            },
+            {
+              "penalty": 0.47529710740713055,
+              "value": 9.415954415954415
+            },
+            {
+              "penalty": 0.7435897435897436,
+              "value": 117.0
+            },
+            {
+              "penalty": 0.27159333449926953,
+              "value": 100.0
+            },
+            {
+              "penalty": 0.8,
+              "value": 0.0
+            },
+            {
+              "penalty": 0.0,
+              "value": 100.0
+            },
+            {
+              "penalty": 0.5472972972972974,
+              "value": 42.08955223880597
+            },
+            {
+              "penalty": 0.5652173913043479,
+              "value": 23.0
+            },
+            {
+              "penalty": 0.7435897435897436,
+              "value": 117.0
+            },
+            {
+              "penalty": null,
+              "value": null
+            },
+            {
+              "penalty": null,
+              "value": null
+            }
+          ],
+          "prestige_level": 0,
+          "score": 0.7436607357736672,
+          "seconds": 0.006165,
+          "strategy": "opportunist",
+          "variation": 8,
+          "process_wall_seconds": 0.026459800079464912
+        },
+        {
+          "actions": 229,
+          "elapsed_seconds": 228.0,
+          "forced_seconds": 82.0,
+          "measurements": [
+            {
+              "penalty": 0.029423996672904903,
+              "value": 0.8602620087336245
+            },
+            {
+              "penalty": 0.1875204240825741,
+              "value": 4.872340425531915
+            },
+            {
+              "penalty": 0.038461538461538464,
+              "value": 228.0
+            },
+            {
+              "penalty": null,
+              "value": null
+            },
+            {
+              "penalty": 0.03225806451612903,
+              "value": 31.0
+            },
+            {
+              "penalty": 0.47802197802197804,
+              "value": 8.421052631578947
+            },
+            {
+              "penalty": 0.03225806451612903,
+              "value": 31.0
+            },
+            {
+              "penalty": 0.23874400310648483,
+              "value": 100.0
+            },
+            {
+              "penalty": 0.8,
+              "value": 0.0
+            },
+            {
+              "penalty": 0.0,
+              "value": 100.0
+            },
+            {
+              "penalty": 0.7516339869281047,
+              "value": 60.26315789473684
+            },
+            {
+              "penalty": 0.5238095238095238,
+              "value": 21.0
+            },
+            {
+              "penalty": 0.03225806451612903,
+              "value": 31.0
+            },
+            {
+              "penalty": null,
+              "value": null
+            },
+            {
+              "penalty": null,
+              "value": null
+            }
+          ],
+          "prestige_level": 0,
+          "score": 0.8598504092974041,
+          "seconds": 0.0060954,
+          "strategy": "opportunist",
+          "variation": 9,
+          "process_wall_seconds": 0.0261502000503242
+        },
+        {
+          "actions": 191,
+          "elapsed_seconds": 194.0,
+          "forced_seconds": 76.0,
+          "measurements": [
+            {
+              "penalty": 0.03771095005974939,
+              "value": 0.774869109947644
+            },
+            {
+              "penalty": 0.13714959081091804,
+              "value": 4.1521739130434785
+            },
+            {
+              "penalty": 0.055613850996852045,
+              "value": 194.0
+            },
+            {
+              "penalty": null,
+              "value": null
+            },
+            {
+              "penalty": 0.34782608695652173,
+              "value": 46.0
+            },
+            {
+              "penalty": 0.4808743169398907,
+              "value": 7.368421052631579
+            },
+            {
+              "penalty": 0.34782608695652173,
+              "value": 46.0
+            },
+            {
+              "penalty": 0.17912632471169168,
+              "value": 100.0
+            },
+            {
+              "penalty": 0.8,
+              "value": 0.0
+            },
+            {
+              "penalty": 0.0,
+              "value": 100.0
+            },
+            {
+              "penalty": 0.7440633245382586,
+              "value": 59.07216494845361
+            },
+            {
+              "penalty": 0.6428571428571428,
+              "value": 28.0
+            },
+            {
+              "penalty": 0.34782608695652173,
+              "value": 46.0
+            },
+            {
+              "penalty": null,
+              "value": null
+            },
+            {
+              "penalty": null,
+              "value": null
+            }
+          ],
+          "prestige_level": 0,
+          "score": 0.7901885713765111,
+          "seconds": 0.0051655,
+          "strategy": "opportunist",
+          "variation": 10,
+          "process_wall_seconds": 0.024426599964499474
+        },
+        {
+          "actions": 249,
+          "elapsed_seconds": 203.0,
+          "forced_seconds": 65.0,
+          "measurements": [
+            {
+              "penalty": 0.029427232740485684,
+              "value": 0.6907630522088354
+            },
+            {
+              "penalty": 0.19441872872323995,
+              "value": 5.081632653061225
+            },
+            {
+              "penalty": 0.0511333684765419,
+              "value": 203.0
+            },
+            {
+              "penalty": null,
+              "value": null
+            },
+            {
+              "penalty": 0.03225806451612903,
+              "value": 31.0
+            },
+            {
+              "penalty": 0.48365604830314385,
+              "value": 6.330645161290323
+            },
+            {
+              "penalty": 0.03225806451612903,
+              "value": 31.0
+            },
+            {
+              "penalty": 0.25510769147134915,
+              "value": 100.0
+            },
+            {
+              "penalty": 0.8,
+              "value": 0.0
+            },
+            {
+              "penalty": 0.0,
+              "value": 100.0
+            },
+            {
+              "penalty": 0.8134191176470589,
+              "value": 73.5960591133005
+            },
+            {
+              "penalty": 0.37499999999999994,
+              "value": 16.0
+            },
+            {
+              "penalty": 0.03225806451612903,
+              "value": 31.0
+            },
+            {
+              "penalty": null,
+              "value": null
+            },
+            {
+              "penalty": null,
+              "value": null
+            }
+          ],
+          "prestige_level": 0,
+          "score": 0.8813892288005195,
+          "seconds": 0.00661,
+          "strategy": "opportunist",
+          "variation": 11,
+          "process_wall_seconds": 0.02733579999767244
+        },
+        {
+          "actions": 234,
+          "elapsed_seconds": 266.0,
+          "forced_seconds": 43.0,
+          "measurements": [
+            {
+              "penalty": 0.022588522588522546,
+              "value": 0.7264957264957265
+            },
+            {
+              "penalty": 0.1687113012300982,
+              "value": 4.775510204081633
+            },
+            {
+              "penalty": 0.018538713195201745,
+              "value": 266.0
+            },
+            {
+              "penalty": null,
+              "value": null
+            },
+            {
+              "penalty": 0.6875,
+              "value": 96.0
+            },
+            {
+              "penalty": 0.47738317757009346,
+              "value": 8.6552217453505
+            },
+            {
+              "penalty": 0.6875,
+              "value": 96.0
+            },
+            {
+              "penalty": 0.2833686683497164,
+              "value": 100.0
+            },
+            {
+              "penalty": 0.8,
+              "value": 0.0
+            },
+            {
+              "penalty": 0.0,
+              "value": 100.0
+            },
+            {
+              "penalty": 0.694954128440367,
+              "value": 52.78195488721804
+            },
+            {
+              "penalty": 0.0,
+              "value": 10.0
+            },
+            {
+              "penalty": 0.6875,
+              "value": 96.0
+            },
+            {
+              "penalty": null,
+              "value": null
+            },
+            {
+              "penalty": null,
+              "value": null
+            }
+          ],
+          "prestige_level": 0,
+          "score": 0.8466788233996092,
+          "seconds": 0.0062079,
+          "strategy": "opportunist",
+          "variation": 12,
+          "process_wall_seconds": 0.027598900021985173
+        }
+      ]
+    },
+    {
+      "feature_mask": 5,
+      "summary": {
+        "fitness": {
+          "tau_b": 0.7435897435897436,
+          "pairs": 13
+        },
+        "top3_reference": [
+          10,
+          11,
+          9
+        ],
+        "top3_recovered": 3,
+        "top8_recovered": 3,
+        "changed_from_archived_opportunist": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12
+        ],
+        "simulation_seconds": 0.1153309,
+        "archived_simulation_seconds": 0.0889386,
+        "errors": [],
+        "attributes": {
+          "purchase_wait": {
+            "value": {
+              "tau_b": 0.9677620764234547,
+              "pairs": 13
+            },
+            "penalty": {
+              "tau_b": 0.6666666666666666,
+              "pairs": 13
+            }
+          },
+          "streak_length": {
+            "value": {
+              "tau_b": -0.24516639269394186,
+              "pairs": 13
+            },
+            "penalty": {
+              "tau_b": -0.11613144917081457,
+              "pairs": 13
+            }
+          },
+          "completion_time": {
+            "value": {
+              "tau_b": 0.993485272670404,
+              "pairs": 13
+            },
+            "penalty": {
+              "tau_b": 0.9542979995151943,
+              "pairs": 13
+            }
+          },
+          "optimization_gain": {
+            "value": {
+              "tau_b": null,
+              "pairs": 0
+            },
+            "penalty": {
+              "tau_b": null,
+              "pairs": 0
+            }
+          },
+          "final_wait": {
+            "value": {
+              "tau_b": 0.9080069661426653,
+              "pairs": 13
+            },
+            "penalty": {
+              "tau_b": 0.9647574015265818,
+              "pairs": 13
+            }
+          },
+          "accelerating_stretches": {
+            "value": {
+              "tau_b": 0.15585730003983936,
+              "pairs": 13
+            },
+            "penalty": {
+              "tau_b": 0.15585730003983936,
+              "pairs": 13
+            }
+          },
+          "maximum_wait": {
+            "value": {
+              "tau_b": 0.9080069661426653,
+              "pairs": 13
+            },
+            "penalty": {
+              "tau_b": 0.928950669521923,
+              "pairs": 13
+            }
+          },
+          "progression_phase": {
+            "value": {
+              "tau_b": null,
+              "pairs": 13
+            },
+            "penalty": {
+              "tau_b": 0.4415956834462115,
+              "pairs": 13
+            }
+          },
+          "prestige_count": {
+            "value": {
+              "tau_b": null,
+              "pairs": 13
+            },
+            "penalty": {
+              "tau_b": null,
+              "pairs": 13
+            }
+          },
+          "prestige_cycle": {
+            "value": {
+              "tau_b": null,
+              "pairs": 0
+            },
+            "penalty": {
+              "tau_b": null,
+              "pairs": 0
+            }
+          },
+          "purchase_rate": {
+            "value": {
+              "tau_b": 0.9677620764234547,
+              "pairs": 13
+            },
+            "penalty": {
+              "tau_b": 0.9677620764234547,
+              "pairs": 13
+            }
+          },
+          "forced_wait": {
+            "value": {
+              "tau_b": null,
+              "pairs": 13
+            },
+            "penalty": {
+              "tau_b": null,
+              "pairs": 13
+            }
+          },
+          "strategic_wait": {
+            "value": {
+              "tau_b": 0.9080069661426653,
+              "pairs": 13
+            },
+            "penalty": {
+              "tau_b": 0.928950669521923,
+              "pairs": 13
+            }
+          },
+          "opening_click_share": {
+            "value": {
+              "tau_b": 0.5132023220686198,
+              "pairs": 13
+            },
+            "penalty": {
+              "tau_b": 0.5395203898670106,
+              "pairs": 13
+            }
+          },
+          "later_click_share": {
+            "value": {
+              "tau_b": 0.5128205128205128,
+              "pairs": 13
+            },
+            "penalty": {
+              "tau_b": 0.5691604887655424,
+              "pairs": 13
+            }
+          }
+        }
+      },
+      "rows": [
+        {
+          "actions": 272,
+          "elapsed_seconds": 344.0,
+          "forced_seconds": 9.333,
+          "measurements": [
+            {
+              "penalty": 0.024684873949579775,
+              "value": 0.7647058823529411
+            },
+            {
+              "penalty": 0.09438340297473423,
+              "value": 3.2
+            },
+            {
+              "penalty": 0.0,
+              "value": 344.0
+            },
+            {
+              "penalty": null,
+              "value": null
+            },
+            {
+              "penalty": 0.7794117647058824,
+              "value": 136.0
+            },
+            {
+              "penalty": 0.4869043862417166,
+              "value": 5.104551045510455
+            },
+            {
+              "penalty": 0.7794117647058824,
+              "value": 136.0
+            },
+            {
+              "penalty": 0.30721949673595345,
+              "value": 100.0
+            },
+            {
+              "penalty": 0.8,
+              "value": 0.0
+            },
+            {
+              "penalty": null,
+              "value": null
+            },
+            {
+              "penalty": 0.6355932203389831,
+              "value": 47.44186046511628
+            },
+            {
+              "penalty": 0.0,
+              "value": 1.667
+            },
+            {
+              "penalty": 0.7794117647058824,
+              "value": 136.0
+            },
+            {
+              "penalty": 0.321405539535704,
+              "value": 40.67184588029316
+            },
+            {
+              "penalty": 0.0,
+              "value": 0.16361964292298375
+            }
+          ],
+          "prestige_level": 0,
+          "score": 0.8461391807367039,
+          "seconds": 0.0090801,
+          "strategy": "opportunist",
+          "variation": 0,
+          "process_wall_seconds": 0.030379900010302663
+        },
+        {
+          "actions": 391,
+          "elapsed_seconds": 129.0,
+          "forced_seconds": 11.667,
+          "measurements": [
+            {
+              "penalty": 0.039215686274509685,
+              "value": 0.18414322250639387
+            },
+            {
+              "penalty": 0.05755398947201483,
+              "value": 3.6203703703703702
+            },
+            {
+              "penalty": 0.0867579908675799,
+              "value": 129.0
+            },
+            {
+              "penalty": null,
+              "value": null
+            },
+            {
+              "penalty": 0.47368421052631576,
+              "value": 57.0
+            },
+            {
+              "penalty": 0.4829871851524524,
+              "value": 6.581196581196581
+            },
+            {
+              "penalty": 0.47368421052631576,
+              "value": 57.0
+            },
+            {
+              "penalty": 0.2556701030927835,
+              "value": 100.0
+            },
+            {
+              "penalty": 0.8,
+              "value": 0.0
+            },
+            {
+              "penalty": null,
+              "value": null
+            },
+            {
+              "penalty": 0.9382183908045977,
+              "value": 181.86046511627907
+            },
+            {
+              "penalty": 0.0,
+              "value": 1.667
+            },
+            {
+              "penalty": 0.47368421052631576,
+              "value": 57.0
+            },
+            {
+              "penalty": 0.3231598144296444,
+              "value": 40.74757692448203
+            },
+            {
+              "penalty": 0.0,
+              "value": 0.2713884818743604
+            }
+          ],
+          "prestige_level": 0,
+          "score": 0.8839287394308449,
+          "seconds": 0.0119623,
+          "strategy": "opportunist",
+          "variation": 1,
+          "process_wall_seconds": 0.034823200199753046
+        },
+        {
+          "actions": 276,
+          "elapsed_seconds": 302.334,
+          "forced_seconds": 31.0,
+          "measurements": [
+            {
+              "penalty": 0.025135578927416965,
+              "value": 0.6642536231884059
+            },
+            {
+              "penalty": 0.10496716346430991,
+              "value": 3.325301204819277
+            },
+            {
+              "penalty": 0.0,
+              "value": 302.334
+            },
+            {
+              "penalty": null,
+              "value": null
+            },
+            {
+              "penalty": 0.7478991596638656,
+              "value": 119.0
+            },
+            {
+              "penalty": 0.47965941343424795,
+              "value": 7.818181818181818
+            },
+            {
+              "penalty": 0.7478991596638656,
+              "value": 119.0
+            },
+            {
+              "penalty": 0.25750247465380227,
+              "value": 100.0
+            },
+            {
+              "penalty": 0.8,
+              "value": 0.0
+            },
+            {
+              "penalty": null,
+              "value": null
+            },
+            {
+              "penalty": 0.7124276631929781,
+              "value": 54.77385937406974
+            },
+            {
+              "penalty": 0.0,
+              "value": 2.0
+            },
+            {
+              "penalty": 0.7478991596638656,
+              "value": 119.0
+            },
+            {
+              "penalty": 0.18082284185559339,
+              "value": 60.33751322073218
+            },
+            {
+              "penalty": 0.003996349953230022,
+              "value": 0.755728039042043
+            }
+          ],
+          "prestige_level": 0,
+          "score": 0.8494770865028316,
+          "seconds": 0.0088729,
+          "strategy": "opportunist",
+          "variation": 2,
+          "process_wall_seconds": 0.02973730000667274
+        },
+        {
+          "actions": 276,
+          "elapsed_seconds": 307.0,
+          "forced_seconds": 33.0,
+          "measurements": [
+            {
+              "penalty": 0.02587991718426495,
+              "value": 0.677536231884058
+            },
+            {
+              "penalty": 0.11239278040897471,
+              "value": 3.5384615384615383
+            },
+            {
+              "penalty": 0.0,
+              "value": 307.0
+            },
+            {
+              "penalty": null,
+              "value": null
+            },
+            {
+              "penalty": 0.75,
+              "value": 120.0
+            },
+            {
+              "penalty": 0.4816211121583412,
+              "value": 7.090909090909091
+            },
+            {
+              "penalty": 0.75,
+              "value": 120.0
+            },
+            {
+              "penalty": 0.25142724251350884,
+              "value": 100.0
+            },
+            {
+              "penalty": 0.8,
+              "value": 0.0
+            },
+            {
+              "penalty": null,
+              "value": null
+            },
+            {
+              "penalty": 0.7053742802303263,
+              "value": 53.9413680781759
+            },
+            {
+              "penalty": 0.0,
+              "value": 2.0
+            },
+            {
+              "penalty": 0.75,
+              "value": 120.0
+            },
+            {
+              "penalty": 0.13748009738960784,
+              "value": 64.91360693614658
+            },
+            {
+              "penalty": 0.0047943975137896685,
+              "value": 0.8310374965664599
+            }
+          ],
+          "prestige_level": 0,
+          "score": 0.8476412308704158,
+          "seconds": 0.0088808,
+          "strategy": "opportunist",
+          "variation": 3,
+          "process_wall_seconds": 0.03433759999461472
+        },
+        {
+          "actions": 276,
+          "elapsed_seconds": 300.334,
+          "forced_seconds": 31.0,
+          "measurements": [
+            {
+              "penalty": 0.025480644489873833,
+              "value": 0.6533840579710145
+            },
+            {
+              "penalty": 0.09866076653735452,
+              "value": 3.1724137931034484
+            },
+            {
+              "penalty": 0.0,
+              "value": 300.334
+            },
+            {
+              "penalty": null,
+              "value": null
+            },
+            {
+              "penalty": 0.75,
+              "value": 120.0
+            },
+            {
+              "penalty": 0.47965941343424795,
+              "value": 7.818181818181818
+            },
+            {
+              "penalty": 0.75,
+              "value": 120.0
+            },
+            {
+              "penalty": 0.2550631332766786,
+              "value": 100.0
+            },
+            {
+              "penalty": 0.8,
+              "value": 0.0
+            },
+            {
+              "penalty": null,
+              "value": null
+            },
+            {
+              "penalty": 0.7154127800540494,
+              "value": 55.13861234492265
+            },
+            {
+              "penalty": 0.0,
+              "value": 2.0
+            },
+            {
+              "penalty": 0.75,
+              "value": 120.0
+            },
+            {
+              "penalty": 0.18082284185559339,
+              "value": 60.33751322073218
+            },
+            {
+              "penalty": 0.004026285158872197,
+              "value": 0.7612856025422307
+            }
+          ],
+          "prestige_level": 0,
+          "score": 0.8500629907471495,
+          "seconds": 0.008923,
+          "strategy": "opportunist",
+          "variation": 4,
+          "process_wall_seconds": 0.03004999994300306
+        },
+        {
+          "actions": 276,
+          "elapsed_seconds": 302.334,
+          "forced_seconds": 29.332,
+          "measurements": [
+            {
+              "penalty": 0.024909189562654116,
+              "value": 0.6642536231884059
+            },
+            {
+              "penalty": 0.10496716346430991,
+              "value": 3.325301204819277
+            },
+            {
+              "penalty": 0.0,
+              "value": 302.334
+            },
+            {
+              "penalty": null,
+              "value": null
+            },
+            {
+              "penalty": 0.7478991596638656,
+              "value": 119.0
+            },
+            {
+              "penalty": 0.4788376500315856,
+              "value": 8.121212121212121
+            },
+            {
+              "penalty": 0.7478991596638656,
+              "value": 119.0
+            },
+            {
+              "penalty": 0.25750247465380227,
+              "value": 100.0
+            },
+            {
+              "penalty": 0.8,
+              "value": 0.0
+            },
+            {
+              "penalty": null,
+              "value": null
+            },
+            {
+              "penalty": 0.7124276631929781,
+              "value": 54.77385937406974
+            },
+            {
+              "penalty": 0.0,
+              "value": 2.0
+            },
+            {
+              "penalty": 0.7478991596638656,
+              "value": 119.0
+            },
+            {
+              "penalty": 0.18082284185559339,
+              "value": 60.33751322073218
+            },
+            {
+              "penalty": 0.003996349953230022,
+              "value": 0.7557037953071831
+            }
+          ],
+          "prestige_level": 0,
+          "score": 0.8495525496244193,
+          "seconds": 0.00889,
+          "strategy": "opportunist",
+          "variation": 5,
+          "process_wall_seconds": 0.03005290008150041
+        },
+        {
+          "actions": 276,
+          "elapsed_seconds": 288.0,
+          "forced_seconds": 38.666,
+          "measurements": [
+            {
+              "penalty": 0.025707384403036517,
+              "value": 0.6195652173913043
+            },
+            {
+              "penalty": 0.11014113810166437,
+              "value": 3.45
+            },
+            {
+              "penalty": 0.006622516556291391,
+              "value": 288.0
+            },
+            {
+              "penalty": null,
+              "value": null
+            },
+            {
+              "penalty": 0.7435897435897436,
+              "value": 117.0
+            },
+            {
+              "penalty": 0.4803149606299213,
+              "value": 7.575757575757574
+            },
+            {
+              "penalty": 0.7435897435897436,
+              "value": 117.0
+            },
+            {
+              "penalty": 0.2580777853814098,
+              "value": 100.0
+            },
+            {
+              "penalty": 0.8,
+              "value": 0.0
+            },
+            {
+              "penalty": null,
+              "value": null
+            },
+            {
+              "penalty": 0.7333333333333333,
+              "value": 57.5
+            },
+            {
+              "penalty": 0.0,
+              "value": 2.0
+            },
+            {
+              "penalty": 0.7435897435897436,
+              "value": 117.0
+            },
+            {
+              "penalty": 0.20973493177087277,
+              "value": 56.947468754120315
+            },
+            {
+              "penalty": 0.00647625322901286,
+              "value": 0.990056047248962
+            }
+          ],
+          "prestige_level": 0,
+          "score": 0.8480386388243711,
+          "seconds": 0.0087874,
+          "strategy": "opportunist",
+          "variation": 6,
+          "process_wall_seconds": 0.029480000026524067
+        },
+        {
+          "actions": 277,
+          "elapsed_seconds": 277.0,
+          "forced_seconds": 28.333,
+          "measurements": [
+            {
+              "penalty": 0.026989857314767,
+              "value": 0.5776173285198556
+            },
+            {
+              "penalty": 0.11288087245025041,
+              "value": 3.5974025974025974
+            },
+            {
+              "penalty": 0.012616566099835436,
+              "value": 277.0
+            },
+            {
+              "penalty": null,
+              "value": null
+            },
+            {
+              "penalty": 0.7435897435897436,
+              "value": 117.0
+            },
+            {
+              "penalty": 0.4805520702634881,
+              "value": 7.487922705314009
+            },
+            {
+              "penalty": 0.7435897435897436,
+              "value": 117.0
+            },
+            {
+              "penalty": 0.2656512526560052,
+              "value": 100.0
+            },
+            {
+              "penalty": 0.8,
+              "value": 0.0
+            },
+            {
+              "penalty": null,
+              "value": null
+            },
+            {
+              "penalty": 0.75,
+              "value": 60.0
+            },
+            {
+              "penalty": 0.0,
+              "value": 2.0
+            },
+            {
+              "penalty": 0.7435897435897436,
+              "value": 117.0
+            },
+            {
+              "penalty": 0.2037467838037285,
+              "value": 57.70876885872715
+            },
+            {
+              "penalty": 0.004608205142431109,
+              "value": 0.8294762134465201
+            }
+          ],
+          "prestige_level": 0,
+          "score": 0.8461555172051061,
+          "seconds": 0.0088513,
+          "strategy": "opportunist",
+          "variation": 7,
+          "process_wall_seconds": 0.029439300065860152
+        },
+        {
+          "actions": 277,
+          "elapsed_seconds": 288.0,
+          "forced_seconds": 36.664,
+          "measurements": [
+            {
+              "penalty": 0.025958397799552974,
+              "value": 0.6173285198555957
+            },
+            {
+              "penalty": 0.1091800950475414,
+              "value": 3.419753086419753
+            },
+            {
+              "penalty": 0.006622516556291391,
+              "value": 288.0
+            },
+            {
+              "penalty": null,
+              "value": null
+            },
+            {
+              "penalty": 0.7435897435897436,
+              "value": 117.0
+            },
+            {
+              "penalty": 0.4805520702634881,
+              "value": 7.487922705314009
+            },
+            {
+              "penalty": 0.7435897435897436,
+              "value": 117.0
+            },
+            {
+              "penalty": 0.2580777853814098,
+              "value": 100.0
+            },
+            {
+              "penalty": 0.8,
+              "value": 0.0
+            },
+            {
+              "penalty": null,
+              "value": null
+            },
+            {
+              "penalty": 0.7348066298342542,
+              "value": 57.708333333333336
+            },
+            {
+              "penalty": 0.0,
+              "value": 2.0
+            },
+            {
+              "penalty": 0.7435897435897436,
+              "value": 117.0
+            },
+            {
+              "penalty": 0.20897599422489357,
+              "value": 57.08592561342774
+            },
+            {
+              "penalty": 0.006441504256898196,
+              "value": 0.989759960048959
+            }
+          ],
+          "prestige_level": 0,
+          "score": 0.8481151415345528,
+          "seconds": 0.00898,
+          "strategy": "opportunist",
+          "variation": 8,
+          "process_wall_seconds": 0.030123099917545915
+        },
+        {
+          "actions": 261,
+          "elapsed_seconds": 178.0,
+          "forced_seconds": 19.332,
+          "measurements": [
+            {
+              "penalty": 0.02882685641306324,
+              "value": 0.5632183908045977
+            },
+            {
+              "penalty": 0.11528169686064423,
+              "value": 3.48
+            },
+            {
+              "penalty": 0.06347554630593133,
+              "value": 178.0
+            },
+            {
+              "penalty": null,
+              "value": null
+            },
+            {
+              "penalty": 0.03225806451612903,
+              "value": 31.0
+            },
+            {
+              "penalty": 0.48412698412698413,
+              "value": 6.153846153846154
+            },
+            {
+              "penalty": 0.03225806451612903,
+              "value": 31.0
+            },
+            {
+              "penalty": 0.22716573767406673,
+              "value": 100.0
+            },
+            {
+              "penalty": 0.8,
+              "value": 0.0
+            },
+            {
+              "penalty": null,
+              "value": null
+            },
+            {
+              "penalty": 0.852892561983471,
+              "value": 87.97752808988764
+            },
+            {
+              "penalty": 0.0,
+              "value": 1.667
+            },
+            {
+              "penalty": 0.03225806451612903,
+              "value": 31.0
+            },
+            {
+              "penalty": 0.2044947739721963,
+              "value": 55.33331415914143
+            },
+            {
+              "penalty": 0.0093656442640203,
+              "value": 1.31342671354762
+            }
+          ],
+          "prestige_level": 0,
+          "score": 0.9552218299151947,
+          "seconds": 0.0081118,
+          "strategy": "opportunist",
+          "variation": 9,
+          "process_wall_seconds": 0.028864300111308694
+        },
+        {
+          "actions": 215,
+          "elapsed_seconds": 136.334,
+          "forced_seconds": 19.334,
+          "measurements": [
+            {
+              "penalty": 0.03322259136212617,
+              "value": 0.42015813953488373
+            },
+            {
+              "penalty": 0.11982547179915601,
+              "value": 3.5833333333333335
+            },
+            {
+              "penalty": 0.08334716800107554,
+              "value": 136.334
+            },
+            {
+              "penalty": null,
+              "value": null
+            },
+            {
+              "penalty": 0.34782608695652173,
+              "value": 46.0
+            },
+            {
+              "penalty": 0.4824667472793228,
+              "value": 6.775700934579439
+            },
+            {
+              "penalty": 0.34782608695652173,
+              "value": 46.0
+            },
+            {
+              "penalty": 0.19268000286457637,
+              "value": 100.0
+            },
+            {
+              "penalty": 0.8,
+              "value": 0.0
+            },
+            {
+              "penalty": null,
+              "value": null
+            },
+            {
+              "penalty": 0.8659886841267157,
+              "value": 94.62056420262003
+            },
+            {
+              "penalty": 0.0,
+              "value": 2.0
+            },
+            {
+              "penalty": 0.34782608695652173,
+              "value": 46.0
+            },
+            {
+              "penalty": 0.0,
+              "value": 88.85994429199505
+            },
+            {
+              "penalty": 0.08262085311125224,
+              "value": 7.592729761477362
+            }
+          ],
+          "prestige_level": 0,
+          "score": 0.8970926817531656,
+          "seconds": 0.0066768,
+          "strategy": "opportunist",
+          "variation": 10,
+          "process_wall_seconds": 0.026136300060898066
+        },
+        {
+          "actions": 280,
+          "elapsed_seconds": 170.0,
+          "forced_seconds": 14.333,
+          "measurements": [
+            {
+              "penalty": 0.029761904761904687,
+              "value": 0.49642857142857144
+            },
+            {
+              "penalty": 0.13003460930641897,
+              "value": 3.835616438356164
+            },
+            {
+              "penalty": 0.06735751295336788,
+              "value": 170.0
+            },
+            {
+              "penalty": null,
+              "value": null
+            },
+            {
+              "penalty": 0.03225806451612903,
+              "value": 31.0
+            },
+            {
+              "penalty": 0.4859511745739291,
+              "value": 5.465949820788531
+            },
+            {
+              "penalty": 0.03225806451612903,
+              "value": 31.0
+            },
+            {
+              "penalty": 0.21539770021092738,
+              "value": 100.0
+            },
+            {
+              "penalty": 0.8,
+              "value": 0.0
+            },
+            {
+              "penalty": null,
+              "value": null
+            },
+            {
+              "penalty": 0.873134328358209,
+              "value": 98.82352941176471
+            },
+            {
+              "penalty": 0.0,
+              "value": 1.667
+            },
+            {
+              "penalty": 0.03225806451612903,
+              "value": 31.0
+            },
+            {
+              "penalty": 0.2559808349599822,
+              "value": 50.96484161239804
+            },
+            {
+              "penalty": 0.0,
+              "value": 0.6008298161471233
+            }
+          ],
+          "prestige_level": 0,
+          "score": 0.9518043339500457,
+          "seconds": 0.0086569,
+          "strategy": "opportunist",
+          "variation": 11,
+          "process_wall_seconds": 0.029799200128763914
+        },
+        {
+          "actions": 272,
+          "elapsed_seconds": 246.0,
+          "forced_seconds": 10.335,
+          "measurements": [
+            {
+              "penalty": 0.026085434173669406,
+              "value": 0.5514705882352942
+            },
+            {
+              "penalty": 0.10315227669207129,
+              "value": 3.317073170731707
+            },
+            {
+              "penalty": 0.029126213592233007,
+              "value": 246.0
+            },
+            {
+              "penalty": null,
+              "value": null
+            },
+            {
+              "penalty": 0.6875,
+              "value": 96.0
+            },
+            {
+              "penalty": 0.48430066603235017,
+              "value": 6.088560885608856
+            },
+            {
+              "penalty": 0.6875,
+              "value": 96.0
+            },
+            {
+              "penalty": 0.2643939474131223,
+              "value": 100.0
+            },
+            {
+              "penalty": 0.8,
+              "value": 0.0
+            },
+            {
+              "penalty": null,
+              "value": null
+            },
+            {
+              "penalty": 0.7842105263157895,
+              "value": 66.34146341463415
+            },
+            {
+              "penalty": 0.0,
+              "value": 1.667
+            },
+            {
+              "penalty": 0.6875,
+              "value": 96.0
+            },
+            {
+              "penalty": 0.45015172169440276,
+              "value": 25.451540186609705
+            },
+            {
+              "penalty": 0.0,
+              "value": 0.12298899386731794
+            }
+          ],
+          "prestige_level": 0,
+          "score": 0.8546751068947261,
+          "seconds": 0.0086576,
+          "strategy": "opportunist",
+          "variation": 12,
+          "process_wall_seconds": 0.029366199858486652
+        }
+      ]
+    },
+    {
+      "feature_mask": 7,
+      "summary": {
+        "fitness": {
+          "tau_b": 0.3076923076923077,
+          "pairs": 13
+        },
+        "top3_reference": [
+          11,
+          4,
+          2
+        ],
+        "top3_recovered": 1,
+        "top8_recovered": 3,
+        "changed_from_archived_opportunist": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12
+        ],
+        "simulation_seconds": 0.1234846,
+        "archived_simulation_seconds": 0.0888067,
+        "errors": [],
+        "attributes": {
+          "purchase_wait": {
+            "value": {
+              "tau_b": 0.47742929103557097,
+              "pairs": 13
+            },
+            "penalty": {
+              "tau_b": 0.5897435897435898,
+              "pairs": 13
+            }
+          },
+          "streak_length": {
+            "value": {
+              "tau_b": -0.14193843787544003,
+              "pairs": 13
+            },
+            "penalty": {
+              "tau_b": -0.012903494352312729,
+              "pairs": 13
+            }
+          },
+          "completion_time": {
+            "value": {
+              "tau_b": 0.7631578947368421,
+              "pairs": 13
+            },
+            "penalty": {
+              "tau_b": 0.8268139856400355,
+              "pairs": 13
+            }
+          },
+          "optimization_gain": {
+            "value": {
+              "tau_b": null,
+              "pairs": 0
+            },
+            "penalty": {
+              "tau_b": null,
+              "pairs": 0
+            }
+          },
+          "final_wait": {
+            "value": {
+              "tau_b": 0.6666666666666666,
+              "pairs": 13
+            },
+            "penalty": {
+              "tau_b": -0.6666666666666666,
+              "pairs": 13
+            }
+          },
+          "accelerating_stretches": {
+            "value": {
+              "tau_b": 0.28573838340637214,
+              "pairs": 13
+            },
+            "penalty": {
+              "tau_b": 0.28573838340637214,
+              "pairs": 13
+            }
+          },
+          "maximum_wait": {
+            "value": {
+              "tau_b": 0.6896715738353066,
+              "pairs": 13
+            },
+            "penalty": {
+              "tau_b": null,
+              "pairs": 13
+            }
+          },
+          "progression_phase": {
+            "value": {
+              "tau_b": null,
+              "pairs": 13
+            },
+            "penalty": {
+              "tau_b": -0.20780973338645245,
+              "pairs": 13
+            }
+          },
+          "prestige_count": {
+            "value": {
+              "tau_b": null,
+              "pairs": 13
+            },
+            "penalty": {
+              "tau_b": null,
+              "pairs": 13
+            }
+          },
+          "prestige_cycle": {
+            "value": {
+              "tau_b": null,
+              "pairs": 13
+            },
+            "penalty": {
+              "tau_b": null,
+              "pairs": 13
+            }
+          },
+          "purchase_rate": {
+            "value": {
+              "tau_b": 0.6322712232633237,
+              "pairs": 13
+            },
+            "penalty": {
+              "tau_b": 0.6322712232633237,
+              "pairs": 13
+            }
+          },
+          "forced_wait": {
+            "value": {
+              "tau_b": null,
+              "pairs": 13
+            },
+            "penalty": {
+              "tau_b": null,
+              "pairs": 13
+            }
+          },
+          "strategic_wait": {
+            "value": {
+              "tau_b": 0.7172584367887189,
+              "pairs": 13
+            },
+            "penalty": {
+              "tau_b": null,
+              "pairs": 13
+            }
+          },
+          "opening_click_share": {
+            "value": {
+              "tau_b": 0.9282830396540711,
+              "pairs": 13
+            },
+            "penalty": {
+              "tau_b": 0.7452413135250994,
+              "pairs": 13
+            }
+          },
+          "later_click_share": {
+            "value": {
+              "tau_b": 0.41025641025641024,
+              "pairs": 13
+            },
+            "penalty": {
+              "tau_b": 0.2877792581275633,
+              "pairs": 13
+            }
+          }
+        }
+      },
+      "rows": [
+        {
+          "actions": 272,
+          "elapsed_seconds": 344.0,
+          "forced_seconds": 9.333,
+          "measurements": [
+            {
+              "penalty": 0.024684873949579775,
+              "value": 0.7647058823529411
+            },
+            {
+              "penalty": 0.09438340297473423,
+              "value": 3.2
+            },
+            {
+              "penalty": 0.0,
+              "value": 344.0
+            },
+            {
+              "penalty": null,
+              "value": null
+            },
+            {
+              "penalty": 0.7794117647058824,
+              "value": 136.0
+            },
+            {
+              "penalty": 0.4869043862417166,
+              "value": 5.104551045510455
+            },
+            {
+              "penalty": 0.7794117647058824,
+              "value": 136.0
+            },
+            {
+              "penalty": 0.30721949673595345,
+              "value": 100.0
+            },
+            {
+              "penalty": 0.8,
+              "value": 0.0
+            },
+            {
+              "penalty": 0.0,
+              "value": 100.0
+            },
+            {
+              "penalty": 0.6355932203389831,
+              "value": 47.44186046511628
+            },
+            {
+              "penalty": 0.0,
+              "value": 1.667
+            },
+            {
+              "penalty": 0.7794117647058824,
+              "value": 136.0
+            },
+            {
+              "penalty": 0.321405539535704,
+              "value": 40.67184588029316
+            },
+            {
+              "penalty": 0.0,
+              "value": 0.16361964292298375
+            }
+          ],
+          "prestige_level": 0,
+          "score": 0.8461391807367039,
+          "seconds": 0.009682,
+          "strategy": "opportunist",
+          "variation": 0,
+          "process_wall_seconds": 0.03250190010294318
+        },
+        {
+          "actions": 391,
+          "elapsed_seconds": 129.0,
+          "forced_seconds": 11.667,
+          "measurements": [
+            {
+              "penalty": 0.039215686274509685,
+              "value": 0.18414322250639387
+            },
+            {
+              "penalty": 0.05755398947201483,
+              "value": 3.6203703703703702
+            },
+            {
+              "penalty": 0.0867579908675799,
+              "value": 129.0
+            },
+            {
+              "penalty": null,
+              "value": null
+            },
+            {
+              "penalty": 0.47368421052631576,
+              "value": 57.0
+            },
+            {
+              "penalty": 0.4829871851524524,
+              "value": 6.581196581196581
+            },
+            {
+              "penalty": 0.47368421052631576,
+              "value": 57.0
+            },
+            {
+              "penalty": 0.2556701030927835,
+              "value": 100.0
+            },
+            {
+              "penalty": 0.8,
+              "value": 0.0
+            },
+            {
+              "penalty": 0.0,
+              "value": 100.0
+            },
+            {
+              "penalty": 0.9382183908045977,
+              "value": 181.86046511627907
+            },
+            {
+              "penalty": 0.0,
+              "value": 1.667
+            },
+            {
+              "penalty": 0.47368421052631576,
+              "value": 57.0
+            },
+            {
+              "penalty": 0.3231598144296444,
+              "value": 40.74757692448203
+            },
+            {
+              "penalty": 0.0,
+              "value": 0.2713884818743604
+            }
+          ],
+          "prestige_level": 0,
+          "score": 0.8839287394308449,
+          "seconds": 0.0126383,
+          "strategy": "opportunist",
+          "variation": 1,
+          "process_wall_seconds": 0.035805399995297194
+        },
+        {
+          "actions": 276,
+          "elapsed_seconds": 302.334,
+          "forced_seconds": 31.0,
+          "measurements": [
+            {
+              "penalty": 0.025135578927416965,
+              "value": 0.6642536231884059
+            },
+            {
+              "penalty": 0.10496716346430991,
+              "value": 3.325301204819277
+            },
+            {
+              "penalty": 0.0,
+              "value": 302.334
+            },
+            {
+              "penalty": null,
+              "value": null
+            },
+            {
+              "penalty": 0.7478991596638656,
+              "value": 119.0
+            },
+            {
+              "penalty": 0.47965941343424795,
+              "value": 7.818181818181818
+            },
+            {
+              "penalty": 0.7478991596638656,
+              "value": 119.0
+            },
+            {
+              "penalty": 0.25750247465380227,
+              "value": 100.0
+            },
+            {
+              "penalty": 0.8,
+              "value": 0.0
+            },
+            {
+              "penalty": 0.0,
+              "value": 100.0
+            },
+            {
+              "penalty": 0.7124276631929781,
+              "value": 54.77385937406974
+            },
+            {
+              "penalty": 0.0,
+              "value": 2.0
+            },
+            {
+              "penalty": 0.7478991596638656,
+              "value": 119.0
+            },
+            {
+              "penalty": 0.18082284185559339,
+              "value": 60.33751322073218
+            },
+            {
+              "penalty": 0.003996349953230022,
+              "value": 0.755728039042043
+            }
+          ],
+          "prestige_level": 0,
+          "score": 0.8494770865028316,
+          "seconds": 0.009485,
+          "strategy": "opportunist",
+          "variation": 2,
+          "process_wall_seconds": 0.030367600033059716
+        },
+        {
+          "actions": 276,
+          "elapsed_seconds": 307.0,
+          "forced_seconds": 33.0,
+          "measurements": [
+            {
+              "penalty": 0.02587991718426495,
+              "value": 0.677536231884058
+            },
+            {
+              "penalty": 0.11239278040897471,
+              "value": 3.5384615384615383
+            },
+            {
+              "penalty": 0.0,
+              "value": 307.0
+            },
+            {
+              "penalty": null,
+              "value": null
+            },
+            {
+              "penalty": 0.75,
+              "value": 120.0
+            },
+            {
+              "penalty": 0.4816211121583412,
+              "value": 7.090909090909091
+            },
+            {
+              "penalty": 0.75,
+              "value": 120.0
+            },
+            {
+              "penalty": 0.25142724251350884,
+              "value": 100.0
+            },
+            {
+              "penalty": 0.8,
+              "value": 0.0
+            },
+            {
+              "penalty": 0.0,
+              "value": 100.0
+            },
+            {
+              "penalty": 0.7053742802303263,
+              "value": 53.9413680781759
+            },
+            {
+              "penalty": 0.0,
+              "value": 2.0
+            },
+            {
+              "penalty": 0.75,
+              "value": 120.0
+            },
+            {
+              "penalty": 0.13748009738960784,
+              "value": 64.91360693614658
+            },
+            {
+              "penalty": 0.0047943975137896685,
+              "value": 0.8310374965664599
+            }
+          ],
+          "prestige_level": 0,
+          "score": 0.8476412308704158,
+          "seconds": 0.0093835,
+          "strategy": "opportunist",
+          "variation": 3,
+          "process_wall_seconds": 0.03209539991803467
+        },
+        {
+          "actions": 276,
+          "elapsed_seconds": 300.334,
+          "forced_seconds": 31.0,
+          "measurements": [
+            {
+              "penalty": 0.025480644489873833,
+              "value": 0.6533840579710145
+            },
+            {
+              "penalty": 0.09866076653735452,
+              "value": 3.1724137931034484
+            },
+            {
+              "penalty": 0.0,
+              "value": 300.334
+            },
+            {
+              "penalty": null,
+              "value": null
+            },
+            {
+              "penalty": 0.75,
+              "value": 120.0
+            },
+            {
+              "penalty": 0.47965941343424795,
+              "value": 7.818181818181818
+            },
+            {
+              "penalty": 0.75,
+              "value": 120.0
+            },
+            {
+              "penalty": 0.2550631332766786,
+              "value": 100.0
+            },
+            {
+              "penalty": 0.8,
+              "value": 0.0
+            },
+            {
+              "penalty": 0.0,
+              "value": 100.0
+            },
+            {
+              "penalty": 0.7154127800540494,
+              "value": 55.13861234492265
+            },
+            {
+              "penalty": 0.0,
+              "value": 2.0
+            },
+            {
+              "penalty": 0.75,
+              "value": 120.0
+            },
+            {
+              "penalty": 0.18082284185559339,
+              "value": 60.33751322073218
+            },
+            {
+              "penalty": 0.004026285158872197,
+              "value": 0.7612856025422307
+            }
+          ],
+          "prestige_level": 0,
+          "score": 0.8500629907471495,
+          "seconds": 0.0094501,
+          "strategy": "opportunist",
+          "variation": 4,
+          "process_wall_seconds": 0.031524999998509884
+        },
+        {
+          "actions": 276,
+          "elapsed_seconds": 302.334,
+          "forced_seconds": 29.332,
+          "measurements": [
+            {
+              "penalty": 0.024909189562654116,
+              "value": 0.6642536231884059
+            },
+            {
+              "penalty": 0.10496716346430991,
+              "value": 3.325301204819277
+            },
+            {
+              "penalty": 0.0,
+              "value": 302.334
+            },
+            {
+              "penalty": null,
+              "value": null
+            },
+            {
+              "penalty": 0.7478991596638656,
+              "value": 119.0
+            },
+            {
+              "penalty": 0.4788376500315856,
+              "value": 8.121212121212121
+            },
+            {
+              "penalty": 0.7478991596638656,
+              "value": 119.0
+            },
+            {
+              "penalty": 0.25750247465380227,
+              "value": 100.0
+            },
+            {
+              "penalty": 0.8,
+              "value": 0.0
+            },
+            {
+              "penalty": 0.0,
+              "value": 100.0
+            },
+            {
+              "penalty": 0.7124276631929781,
+              "value": 54.77385937406974
+            },
+            {
+              "penalty": 0.0,
+              "value": 2.0
+            },
+            {
+              "penalty": 0.7478991596638656,
+              "value": 119.0
+            },
+            {
+              "penalty": 0.18082284185559339,
+              "value": 60.33751322073218
+            },
+            {
+              "penalty": 0.003996349953230022,
+              "value": 0.7557037953071831
+            }
+          ],
+          "prestige_level": 0,
+          "score": 0.8495525496244193,
+          "seconds": 0.0094458,
+          "strategy": "opportunist",
+          "variation": 5,
+          "process_wall_seconds": 0.03206970007158816
+        },
+        {
+          "actions": 276,
+          "elapsed_seconds": 288.0,
+          "forced_seconds": 38.666,
+          "measurements": [
+            {
+              "penalty": 0.025707384403036517,
+              "value": 0.6195652173913043
+            },
+            {
+              "penalty": 0.11014113810166437,
+              "value": 3.45
+            },
+            {
+              "penalty": 0.006622516556291391,
+              "value": 288.0
+            },
+            {
+              "penalty": null,
+              "value": null
+            },
+            {
+              "penalty": 0.7435897435897436,
+              "value": 117.0
+            },
+            {
+              "penalty": 0.4803149606299213,
+              "value": 7.575757575757574
+            },
+            {
+              "penalty": 0.7435897435897436,
+              "value": 117.0
+            },
+            {
+              "penalty": 0.2580777853814098,
+              "value": 100.0
+            },
+            {
+              "penalty": 0.8,
+              "value": 0.0
+            },
+            {
+              "penalty": 0.0,
+              "value": 100.0
+            },
+            {
+              "penalty": 0.7333333333333333,
+              "value": 57.5
+            },
+            {
+              "penalty": 0.0,
+              "value": 2.0
+            },
+            {
+              "penalty": 0.7435897435897436,
+              "value": 117.0
+            },
+            {
+              "penalty": 0.20973493177087277,
+              "value": 56.947468754120315
+            },
+            {
+              "penalty": 0.00647625322901286,
+              "value": 0.990056047248962
+            }
+          ],
+          "prestige_level": 0,
+          "score": 0.8480386388243711,
+          "seconds": 0.0096757,
+          "strategy": "opportunist",
+          "variation": 6,
+          "process_wall_seconds": 0.03296330012381077
+        },
+        {
+          "actions": 277,
+          "elapsed_seconds": 277.0,
+          "forced_seconds": 27.333,
+          "measurements": [
+            {
+              "penalty": 0.026989857314767,
+              "value": 0.5776173285198556
+            },
+            {
+              "penalty": 0.11288087245025041,
+              "value": 3.5974025974025974
+            },
+            {
+              "penalty": 0.012616566099835436,
+              "value": 277.0
+            },
+            {
+              "penalty": null,
+              "value": null
+            },
+            {
+              "penalty": 0.7435897435897436,
+              "value": 117.0
+            },
+            {
+              "penalty": 0.4805520702634881,
+              "value": 7.487922705314009
+            },
+            {
+              "penalty": 0.7435897435897436,
+              "value": 117.0
+            },
+            {
+              "penalty": 0.2656512526560052,
+              "value": 100.0
+            },
+            {
+              "penalty": 0.8,
+              "value": 0.0
+            },
+            {
+              "penalty": 0.0,
+              "value": 100.0
+            },
+            {
+              "penalty": 0.75,
+              "value": 60.0
+            },
+            {
+              "penalty": 0.0,
+              "value": 2.0
+            },
+            {
+              "penalty": 0.7435897435897436,
+              "value": 117.0
+            },
+            {
+              "penalty": 0.2037467838037285,
+              "value": 57.70876885872715
+            },
+            {
+              "penalty": 0.004608205142431109,
+              "value": 0.8294762134465201
+            }
+          ],
+          "prestige_level": 0,
+          "score": 0.8461555172051061,
+          "seconds": 0.0096135,
+          "strategy": "opportunist",
+          "variation": 7,
+          "process_wall_seconds": 0.03246690006926656
+        },
+        {
+          "actions": 277,
+          "elapsed_seconds": 288.0,
+          "forced_seconds": 36.664,
+          "measurements": [
+            {
+              "penalty": 0.025958397799552974,
+              "value": 0.6173285198555957
+            },
+            {
+              "penalty": 0.1091800950475414,
+              "value": 3.419753086419753
+            },
+            {
+              "penalty": 0.006622516556291391,
+              "value": 288.0
+            },
+            {
+              "penalty": null,
+              "value": null
+            },
+            {
+              "penalty": 0.7435897435897436,
+              "value": 117.0
+            },
+            {
+              "penalty": 0.4805520702634881,
+              "value": 7.487922705314009
+            },
+            {
+              "penalty": 0.7435897435897436,
+              "value": 117.0
+            },
+            {
+              "penalty": 0.2580777853814098,
+              "value": 100.0
+            },
+            {
+              "penalty": 0.8,
+              "value": 0.0
+            },
+            {
+              "penalty": 0.0,
+              "value": 100.0
+            },
+            {
+              "penalty": 0.7348066298342542,
+              "value": 57.708333333333336
+            },
+            {
+              "penalty": 0.0,
+              "value": 2.0
+            },
+            {
+              "penalty": 0.7435897435897436,
+              "value": 117.0
+            },
+            {
+              "penalty": 0.20897599422489357,
+              "value": 57.08592561342774
+            },
+            {
+              "penalty": 0.006441504256898196,
+              "value": 0.989759960048959
+            }
+          ],
+          "prestige_level": 0,
+          "score": 0.8481151415345528,
+          "seconds": 0.0095472,
+          "strategy": "opportunist",
+          "variation": 8,
+          "process_wall_seconds": 0.031034399988129735
+        },
+        {
+          "actions": 261,
+          "elapsed_seconds": 178.0,
+          "forced_seconds": 19.332,
+          "measurements": [
+            {
+              "penalty": 0.02882685641306324,
+              "value": 0.5632183908045977
+            },
+            {
+              "penalty": 0.11528169686064423,
+              "value": 3.48
+            },
+            {
+              "penalty": 0.06347554630593133,
+              "value": 178.0
+            },
+            {
+              "penalty": null,
+              "value": null
+            },
+            {
+              "penalty": 0.03225806451612903,
+              "value": 31.0
+            },
+            {
+              "penalty": 0.48412698412698413,
+              "value": 6.153846153846154
+            },
+            {
+              "penalty": 0.03225806451612903,
+              "value": 31.0
+            },
+            {
+              "penalty": 0.22716573767406673,
+              "value": 100.0
+            },
+            {
+              "penalty": 0.8,
+              "value": 0.0
+            },
+            {
+              "penalty": 0.0,
+              "value": 100.0
+            },
+            {
+              "penalty": 0.852892561983471,
+              "value": 87.97752808988764
+            },
+            {
+              "penalty": 0.0,
+              "value": 1.667
+            },
+            {
+              "penalty": 0.03225806451612903,
+              "value": 31.0
+            },
+            {
+              "penalty": 0.2044947739721963,
+              "value": 55.33331415914143
+            },
+            {
+              "penalty": 0.0093656442640203,
+              "value": 1.31342671354762
+            }
+          ],
+          "prestige_level": 0,
+          "score": 0.9552218299151947,
+          "seconds": 0.008815,
+          "strategy": "opportunist",
+          "variation": 9,
+          "process_wall_seconds": 0.030873199924826622
+        },
+        {
+          "actions": 215,
+          "elapsed_seconds": 136.334,
+          "forced_seconds": 19.334,
+          "measurements": [
+            {
+              "penalty": 0.03322259136212617,
+              "value": 0.42015813953488373
+            },
+            {
+              "penalty": 0.11982547179915601,
+              "value": 3.5833333333333335
+            },
+            {
+              "penalty": 0.08334716800107554,
+              "value": 136.334
+            },
+            {
+              "penalty": null,
+              "value": null
+            },
+            {
+              "penalty": 0.34782608695652173,
+              "value": 46.0
+            },
+            {
+              "penalty": 0.4824667472793228,
+              "value": 6.775700934579439
+            },
+            {
+              "penalty": 0.34782608695652173,
+              "value": 46.0
+            },
+            {
+              "penalty": 0.19268000286457637,
+              "value": 100.0
+            },
+            {
+              "penalty": 0.8,
+              "value": 0.0
+            },
+            {
+              "penalty": 0.0,
+              "value": 100.0
+            },
+            {
+              "penalty": 0.8659886841267157,
+              "value": 94.62056420262003
+            },
+            {
+              "penalty": 0.0,
+              "value": 2.0
+            },
+            {
+              "penalty": 0.34782608695652173,
+              "value": 46.0
+            },
+            {
+              "penalty": 0.0,
+              "value": 88.85994429199505
+            },
+            {
+              "penalty": 0.08262085311125224,
+              "value": 7.592729761477362
+            }
+          ],
+          "prestige_level": 0,
+          "score": 0.8970926817531656,
+          "seconds": 0.0071838,
+          "strategy": "opportunist",
+          "variation": 10,
+          "process_wall_seconds": 0.02806770009920001
+        },
+        {
+          "actions": 280,
+          "elapsed_seconds": 170.0,
+          "forced_seconds": 14.333,
+          "measurements": [
+            {
+              "penalty": 0.029761904761904687,
+              "value": 0.49642857142857144
+            },
+            {
+              "penalty": 0.13003460930641897,
+              "value": 3.835616438356164
+            },
+            {
+              "penalty": 0.06735751295336788,
+              "value": 170.0
+            },
+            {
+              "penalty": null,
+              "value": null
+            },
+            {
+              "penalty": 0.03225806451612903,
+              "value": 31.0
+            },
+            {
+              "penalty": 0.4859511745739291,
+              "value": 5.465949820788531
+            },
+            {
+              "penalty": 0.03225806451612903,
+              "value": 31.0
+            },
+            {
+              "penalty": 0.21539770021092738,
+              "value": 100.0
+            },
+            {
+              "penalty": 0.8,
+              "value": 0.0
+            },
+            {
+              "penalty": 0.0,
+              "value": 100.0
+            },
+            {
+              "penalty": 0.873134328358209,
+              "value": 98.82352941176471
+            },
+            {
+              "penalty": 0.0,
+              "value": 1.667
+            },
+            {
+              "penalty": 0.03225806451612903,
+              "value": 31.0
+            },
+            {
+              "penalty": 0.2559808349599822,
+              "value": 50.96484161239804
+            },
+            {
+              "penalty": 0.0,
+              "value": 0.6008298161471233
+            }
+          ],
+          "prestige_level": 0,
+          "score": 0.9518043339500457,
+          "seconds": 0.0092616,
+          "strategy": "opportunist",
+          "variation": 11,
+          "process_wall_seconds": 0.03074459987692535
+        },
+        {
+          "actions": 272,
+          "elapsed_seconds": 246.0,
+          "forced_seconds": 10.335,
+          "measurements": [
+            {
+              "penalty": 0.026085434173669406,
+              "value": 0.5514705882352942
+            },
+            {
+              "penalty": 0.10315227669207129,
+              "value": 3.317073170731707
+            },
+            {
+              "penalty": 0.029126213592233007,
+              "value": 246.0
+            },
+            {
+              "penalty": null,
+              "value": null
+            },
+            {
+              "penalty": 0.6875,
+              "value": 96.0
+            },
+            {
+              "penalty": 0.48430066603235017,
+              "value": 6.088560885608856
+            },
+            {
+              "penalty": 0.6875,
+              "value": 96.0
+            },
+            {
+              "penalty": 0.2643939474131223,
+              "value": 100.0
+            },
+            {
+              "penalty": 0.8,
+              "value": 0.0
+            },
+            {
+              "penalty": 0.0,
+              "value": 100.0
+            },
+            {
+              "penalty": 0.7842105263157895,
+              "value": 66.34146341463415
+            },
+            {
+              "penalty": 0.0,
+              "value": 1.667
+            },
+            {
+              "penalty": 0.6875,
+              "value": 96.0
+            },
+            {
+              "penalty": 0.45015172169440276,
+              "value": 25.451540186609705
+            },
+            {
+              "penalty": 0.0,
+              "value": 0.12298899386731794
+            }
+          ],
+          "prestige_level": 0,
+          "score": 0.8546751068947261,
+          "seconds": 0.0093031,
+          "strategy": "opportunist",
+          "variation": 12,
+          "process_wall_seconds": 0.03234919998794794
+        }
+      ]
+    }
+  ]
+}

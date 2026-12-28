@@ -1,0 +1,41 @@
+[
+  {
+    "economy": 4,
+    "max_wait": 19.0,
+    "objective_reached": true,
+    "purchases": 53,
+    "run_id": 4,
+    "seconds": 115.0,
+    "source_run_id": null,
+    "strategy": "Opportunist",
+    "timed_out": false,
+    "variation": 83,
+    "wall_seconds": 0.0032376
+  },
+  {
+    "economy": 4,
+    "max_wait": 19.0,
+    "objective_reached": true,
+    "purchases": 62,
+    "run_id": 5,
+    "seconds": 106.0,
+    "source_run_id": null,
+    "strategy": "Hybrid 1",
+    "timed_out": false,
+    "variation": 83,
+    "wall_seconds": 0.3301418
+  },
+  {
+    "economy": 4,
+    "max_wait": 19.0,
+    "objective_reached": true,
+    "purchases": 60,
+    "run_id": 6,
+    "seconds": 104.0,
+    "source_run_id": null,
+    "strategy": "Hybrid 3",
+    "timed_out": false,
+    "variation": 83,
+    "wall_seconds": 7.0764038
+  }
+]

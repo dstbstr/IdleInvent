@@ -1,0 +1,174 @@
+{
+  "benchmark_completed": 23,
+  "benchmark_seconds": 1308.5712530000003,
+  "benchmark_started": 25,
+  "benchmark_unfinished": 2,
+  "completed": [
+    {
+      "benchmark_seconds": 62.4322732,
+      "optimization_seconds": 13.3724468,
+      "score": 0.4900881319215404,
+      "total_seconds": 75.8165068
+    },
+    {
+      "benchmark_seconds": 52.8516371,
+      "optimization_seconds": 15.009131,
+      "score": 0.5529968686914644,
+      "total_seconds": 67.8754158
+    },
+    {
+      "benchmark_seconds": 46.0510432,
+      "optimization_seconds": 13.8175106,
+      "score": 0.48044217496599406,
+      "total_seconds": 59.8789494
+    },
+    {
+      "benchmark_seconds": 85.9919347,
+      "optimization_seconds": 11.5771378,
+      "score": 0.44942853998418475,
+      "total_seconds": 97.5805032
+    },
+    {
+      "benchmark_seconds": 75.6376547,
+      "optimization_seconds": 10.6634713,
+      "score": 0.5546796515721947,
+      "total_seconds": 86.3086798
+    },
+    {
+      "benchmark_seconds": 89.574244,
+      "optimization_seconds": 15.0015579,
+      "score": 0.46406376333292765,
+      "total_seconds": 104.5856407
+    },
+    {
+      "benchmark_seconds": 50.7224767,
+      "optimization_seconds": 13.726606,
+      "score": 0.5384170069564902,
+      "total_seconds": 64.462087
+    },
+    {
+      "benchmark_seconds": 23.3465985,
+      "optimization_seconds": 6.6962366,
+      "score": 0.5995557738193329,
+      "total_seconds": 30.0528432
+    },
+    {
+      "benchmark_seconds": 59.2399012,
+      "optimization_seconds": 15.0081547,
+      "score": 0.5501559273736026,
+      "total_seconds": 74.2607176
+    },
+    {
+      "benchmark_seconds": 46.4531362,
+      "optimization_seconds": 15.0111116,
+      "score": 0.5504583355150776,
+      "total_seconds": 61.4812683
+    },
+    {
+      "benchmark_seconds": 53.7230745,
+      "optimization_seconds": 13.7717683,
+      "score": 0.5402375203155437,
+      "total_seconds": 67.5021317
+    },
+    {
+      "benchmark_seconds": 48.1379994,
+      "optimization_seconds": 15.0037676,
+      "score": 0.5453770336637438,
+      "total_seconds": 63.1560662
+    },
+    {
+      "benchmark_seconds": 39.1656913,
+      "optimization_seconds": 9.1224284,
+      "score": 0.5125580145487502,
+      "total_seconds": 48.3011233
+    },
+    {
+      "benchmark_seconds": 27.5964772,
+      "optimization_seconds": 6.0435607,
+      "score": 0.5404894070013428,
+      "total_seconds": 33.6490821
+    },
+    {
+      "benchmark_seconds": 75.5828499,
+      "optimization_seconds": 9.4503045,
+      "score": 0.5549630296054352,
+      "total_seconds": 85.0397451
+    },
+    {
+      "benchmark_seconds": 45.9977175,
+      "optimization_seconds": 15.0066554,
+      "score": 0.5435405948993776,
+      "total_seconds": 61.0211824
+    },
+    {
+      "benchmark_seconds": 42.85181,
+      "optimization_seconds": 15.0020976,
+      "score": 0.5543775365306259,
+      "total_seconds": 57.8698464
+    },
+    {
+      "benchmark_seconds": 53.3701631,
+      "optimization_seconds": 10.7702291,
+      "score": 0.5476942949940521,
+      "total_seconds": 64.1532138
+    },
+    {
+      "benchmark_seconds": 49.2349291,
+      "optimization_seconds": 14.9055389,
+      "score": 0.5529370440007131,
+      "total_seconds": 64.1505925
+    },
+    {
+      "benchmark_seconds": 45.761674,
+      "optimization_seconds": 15.0097316,
+      "score": 0.5408842172993658,
+      "total_seconds": 60.7876745
+    },
+    {
+      "benchmark_seconds": 38.1789067,
+      "optimization_seconds": 15.013846,
+      "score": 0.5566307014193792,
+      "total_seconds": 53.2078064
+    },
+    {
+      "benchmark_seconds": 24.1434161,
+      "optimization_seconds": 6.9535464,
+      "score": 0.5644427916717505,
+      "total_seconds": 31.1065472
+    }
+  ],
+  "cpu_seconds": 2187.78125,
+  "duplicates": 17,
+  "filtered": 50,
+  "finalists": 8,
+  "goal": 1000000000.0,
+  "kept": [
+    {
+      "benchmark_seconds": 23.3465985,
+      "optimization_seconds": 6.6962366,
+      "score": 0.5995557738193329,
+      "total_seconds": 30.0528432
+    },
+    {
+      "benchmark_seconds": 24.1434161,
+      "optimization_seconds": 6.9535464,
+      "score": 0.5644427916717505,
+      "total_seconds": 31.1065472
+    },
+    {
+      "benchmark_seconds": 38.1789067,
+      "optimization_seconds": 15.013846,
+      "score": 0.5566307014193792,
+      "total_seconds": 53.2078064
+    }
+  ],
+  "logical_processors": 32,
+  "optimization_seconds": 277.7593918,
+  "passes": 3,
+  "rejected": 5,
+  "screened": 97,
+  "seed": 0,
+  "stop": "Time budget",
+  "wall_seconds": 300.0199136,
+  "workers": 31
+}

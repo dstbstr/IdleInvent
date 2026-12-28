@@ -42,6 +42,7 @@
 
 ## Documentation
 
+- Record economy experiments in `experiments` with their hypothesis, method, conclusions, and links to available raw results.
 - Use comments very sparingly, only for valuable context that cannot be inferred from the code. Put high-level codebase principles in Markdown rather than scattering them through code comments.
 - Keep documentation terse and focused on stable component intent and purpose, rather than explaining implementation details, capabilities, or public surface at length.
 - Update inaccurate documentation directly when the replacement is similar in length, and remove stale documentation of any length. Flag additions of more than 2-3 sentences for review.

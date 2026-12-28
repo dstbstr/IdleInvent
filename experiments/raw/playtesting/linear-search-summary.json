@@ -1,0 +1,35 @@
+[
+  {
+    "economy_id": 8,
+    "variation_id": 1,
+    "scenario_id": 1,
+    "score": 0.7918061861547516,
+    "seconds": 230,
+    "purchases": 65,
+    "max_wait": 31.0,
+    "final_wait": 30,
+    "unreadable_runs": []
+  },
+  {
+    "economy_id": 8,
+    "variation_id": 2,
+    "scenario_id": 1,
+    "score": 0.7915123861670771,
+    "seconds": 231,
+    "purchases": 66,
+    "max_wait": 31.0,
+    "final_wait": 30,
+    "unreadable_runs": []
+  },
+  {
+    "economy_id": 8,
+    "variation_id": 3,
+    "scenario_id": 1,
+    "score": 0.7910030094655465,
+    "seconds": 234,
+    "purchases": 64,
+    "max_wait": 31.0,
+    "final_wait": 30,
+    "unreadable_runs": []
+  }
+]
