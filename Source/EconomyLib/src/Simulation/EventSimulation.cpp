@@ -657,8 +657,12 @@ namespace {
 			if(reset != result->Actions.end() && Better(*routeScore, best.Score)) {
 				best = SearchResult{*routeScore, result->Actions.front().GeneratorIndex};
 				auto counts = context.State.Generators;
-				for(auto action = result->Actions.begin(); action != reset; ++action)
-					best.Plan.emplace_back(action->GeneratorIndex, ++counts[action->GeneratorIndex].Count);
+				auto clicks = context.State.ClickUpgrades;
+				for(auto action = result->Actions.begin(); action != reset; ++action) {
+					auto index = action->GeneratorIndex;
+					// Click upgrades are indexed past the generators.
+					best.Plan.emplace_back(index, index < counts.size() ? ++counts[index].Count : ++clicks);
+				}
 				best.Plan.emplace_back(context.State.Generators.size(), context.State.PrestigeLevel + 1);
 			}
 		}

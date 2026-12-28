@@ -990,6 +990,22 @@ namespace {
 		EXPECT_TRUE(cancelled->Actions.empty());
 	}
 
+	TEST(EventSimulationTest, MilestoneHybridPlansClickUpgradesBeforePrestige) {
+		Economy economy{.Generators = {{.Name = "Farm", .OutputResource = "food",
+			.Income = Curve{"x"}, .Costs = {{"food", Curve{"1000000"}}}}},
+			.Prestige = PrestigeRule{"food", "200 * 10 ^ p"},
+			.Click = ClickRule{"food", "1 + 10 * x", "food", "5 * 1.5 ^ x"}};
+		SimulationState state{.Generators = {{}}};
+		SimulationOptions options{.Goal = SimulationGoal::ResourceBalance, .TimeLimit = OneSecond * 20000,
+			.Targets = {{"food", 2000}}, .PrestigeResetCounts = {1}, .Clicking = ClickMode::ThreePerSecond};
+		auto result = RunEventSimulation(economy, state, options, StrategyKind::MilestoneHybrid, 42);
+		ASSERT_TRUE(result) << result.error();
+		EXPECT_EQ(result->Stop, SimulationStop::ObjectiveReached);
+		auto reset = std::ranges::find(result->Actions, size_t{1}, &SimulationAction::GeneratorIndex);
+		ASSERT_NE(reset, result->Actions.end());
+		EXPECT_NE(std::ranges::find(result->Actions.begin(), reset, size_t{2}, &SimulationAction::GeneratorIndex), reset);
+	}
+
 	TEST(EventSimulationTest, MilestoneHybridBuildsTowardPrestigeAndResetsAtFirstEligibility) {
 		Economy economy{.Generators = {{.Name = "Farm", .OutputResource = "food",
 			.Income = Curve{"x"}, .Costs = {{"food", Curve{"10 * 2 ^ x"}}}}}};
