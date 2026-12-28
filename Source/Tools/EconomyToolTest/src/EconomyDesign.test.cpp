@@ -98,6 +98,13 @@ TEST(EconomyDesignTest, AcceptsLongIntegerDurationsAndRejectsInvalidInputsAndMul
 	ASSERT_TRUE(longGame) << longGame.error();
 	EXPECT_GT(longGame->Scenario.Economy.Generators.front().Income.Evaluate({{"x", 1}}), 0);
 	EXPECT_EQ(longGame->Search.SearchSeconds, 2 * 86400);
+	design.Workers = 2;
+	auto tuned = PrepareEconomyDesign(design);
+	ASSERT_TRUE(tuned);
+	EXPECT_EQ(tuned->Search.Workers, 2);
+	design.Workers = -1;
+	EXPECT_FALSE(PrepareEconomyDesign(design));
+	design.Workers = 0;
 	design.Goal = std::numeric_limits<double>::infinity();
 	EXPECT_FALSE(PrepareEconomyDesign(design));
 	design.Goal = 1000;
@@ -153,6 +160,7 @@ TEST_F(DesignFilesTest, SettingsRoundTripAndFailedSavePreservesPreviousSettings)
 	design.TargetMatch.reset();
 	design.PlayTimeMinutes = 525600;
 	design.ProgressionConsistency = 87;
+	design.Workers = 3;
 	EXPECT_FALSE(LoadEconomyDesign(Root));
 	SaveEconomyDesign(Root, design);
 	EXPECT_EQ(LoadEconomyDesign(Root), design);
@@ -172,8 +180,12 @@ TEST_F(DesignFilesTest, OlderDesignsDefaultProgressionConsistencyWithoutChanging
 	nlohmann::json value;
 	{ std::ifstream input(Root / "design.json"); input >> value; }
 	value.erase("progression_consistency");
+	value.erase("workers");
 	std::ofstream(Root / "design.json", std::ios::trunc) << value.dump();
 	EXPECT_EQ(LoadEconomyDesign(Root), design);
+	value["workers"] = 0.5;
+	std::ofstream(Root / "design.json", std::ios::trunc) << value.dump();
+	EXPECT_THROW(LoadEconomyDesign(Root), std::invalid_argument);
 }
 
 TEST_F(DesignFilesTest, SavesAndPromotesRealCandidatesWithoutOverwritingCollectionAndRetriesWithoutDuplicates) {

@@ -16,6 +16,23 @@ namespace {
 	using namespace EconomyTool;
 	using Clock = std::chrono::steady_clock;
 
+	class StageTimer {
+	public:
+		StageTimer(GenerationStage& stage, std::stop_token token) : m_Stage(stage), m_Token(token) { ++stage.Started; }
+		~StageTimer() {
+			m_Stage.WorkerSeconds += std::chrono::duration<double>(Clock::now() - m_Started).count();
+			if(m_Completed) ++m_Stage.Completed;
+			else if(m_Token.stop_requested()) ++m_Stage.Unfinished;
+			else ++m_Stage.Failed;
+		}
+		void Complete() { m_Completed = true; }
+	private:
+		GenerationStage& m_Stage;
+		std::stop_token m_Token;
+		Clock::time_point m_Started{Clock::now()};
+		bool m_Completed{};
+	};
+
 	class Deadline {
 	public:
 		Deadline(double seconds, std::stop_token parent) : m_Expires(Clock::now() + std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(seconds))) {
@@ -423,17 +440,22 @@ namespace {
 
 	std::expected<GenerationCandidate, std::string> Finalize(Ui::SimulationRun source, std::vector<double> magnitudes,
 		std::vector<std::optional<GenerationShape>> shapes, std::vector<BaseTime> intervals,
-		const FitnessTargets& targets, const GenerationSettings& settings, size_t workers, std::stop_token token) {
+		const FitnessTargets& targets, const GenerationSettings& settings, size_t workers, std::stop_token token,
+		GenerationDiagnostics& diagnostics) {
+		auto finalizedAt = Clock::now();
+		StageTimer finalization(diagnostics.Finalization, token);
 		if(settings.IntelligentFinalists) {
+			StageTimer timing(diagnostics.Benchmark, token);
 			auto inputs = source.Inputs;
 			inputs.Strategy = source.Economy.Prestige ? GE::StrategyKind::PrestigeCycles : GE::StrategyKind::MilestoneHybrid;
-			auto benchmark = Ui::RunSimulation(source.Economy, inputs, token);
+			auto benchmark = Ui::RunSimulation(source.Economy, inputs, token, &diagnostics.Solver);
 			if(!benchmark) return std::unexpected(benchmark.error());
 			if(token.stop_requested())
 				return std::unexpected("Intelligent finalist benchmark stopped at the overall search limit.");
 			if(inputs.Goal != GE::SimulationGoal::TimeLimit && benchmark->Result.Stop != GE::SimulationStop::ObjectiveReached)
 				return std::unexpected("Intelligent finalist benchmark did not reach the objective.");
 			source = std::move(*benchmark);
+			timing.Complete();
 		}
 		Deadline deadline(settings.OptimizerSeconds, token);
 		auto prepared = Ui::PrepareSimulation(source.Economy, source.Inputs);
@@ -445,7 +467,12 @@ namespace {
 		auto started = Clock::now();
 		std::vector<size_t> sequence;
 		for(auto& action : source.Result.Actions) sequence.push_back(action.GeneratorIndex);
-		auto result = GE::RunHillClimb(source.Economy, prepared->first, prepared->second, sequence, deadline.Token(), {}, optimized.HillClimb->Execution);
+		auto result = [&] {
+			StageTimer timing(diagnostics.Optimization, deadline.Token());
+			auto run = GE::RunHillClimb(source.Economy, prepared->first, prepared->second, sequence, deadline.Token(), {}, optimized.HillClimb->Execution);
+			if(run && !deadline.Token().stop_requested()) timing.Complete();
+			return run;
+		}();
 		if(!result) return std::unexpected(result.error());
 		if(*result) {
 			auto& completed = **result;
@@ -464,7 +491,10 @@ namespace {
 		for(auto [enabled, name] : {std::pair{settings.VaryIncome, "Income"}, {settings.VaryCosts, "Cost"}, {settings.VaryIntervals, "Interval"},
 			{settings.VaryThresholds, "Threshold"}, {settings.VariesPrestige(), "Prestige"}, {settings.VaryClickIncome || settings.VaryClickCosts, "Click"}})
 			if(enabled) { if(!scope.empty()) scope += "+"; scope += name; }
-		return GenerationCandidate{std::move(magnitudes), std::move(source), std::move(optimized), *score, std::move(shapes), std::move(intervals), std::move(scope)};
+		finalization.Complete();
+		return GenerationCandidate{std::move(magnitudes), std::move(source), std::move(optimized), *score, std::move(shapes), std::move(intervals), std::move(scope), {},
+			{diagnostics.Benchmark.WorkerSeconds, diagnostics.Optimization.WorkerSeconds,
+				std::chrono::duration<double>(Clock::now() - finalizedAt).count()}};
 	}
 }
 
@@ -524,6 +554,7 @@ namespace EconomyTool {
 
 	std::expected<GenerationResult, std::string> GenerateEconomies(const Ui::Scenario& scenario, const FitnessTargets& targets,
 		const GenerationSettings& settings, std::stop_token token, const GenerationProgressCallback& progress) {
+		auto started = Clock::now();
 		if(auto valid = ValidateGenerationSettings(settings); !valid) return std::unexpected(valid.error());
 		if(auto valid = ValidateFitnessTargets(targets); !valid) return std::unexpected(valid.error());
 		auto screeningTargets = targets;
@@ -601,46 +632,54 @@ namespace EconomyTool {
 			}
 		};
 		auto report = [&] {
+			output.Diagnostics.WallSeconds = std::chrono::duration<double>(Clock::now() - started).count();
 			if(progress) progress({output.Passes, output.Evaluated, output.Rejected, output.Candidates.size(),
-				output.Candidates.empty() ? std::nullopt : std::optional{output.Candidates.front().Fitness.Score}, output.LastRejection});
+				output.Candidates.empty() ? std::nullopt : std::optional{output.Candidates.front().Fitness.Score}, output.LastRejection,
+				output.Diagnostics, output.Workers});
 		};
 		struct Screening {
 			std::optional<Ui::SimulationRun> Run;
 			double Score{};
 			std::string Error;
 			bool Evaluated{false};
+			GenerationStage Timing;
 		};
 		auto screen = [&](const std::vector<double>& magnitudes, const std::vector<std::optional<GenerationShape>>& shapes,
 			const std::vector<BaseTime>& intervals, const std::vector<double>& thresholds, const std::optional<GE::PrestigeRule>& prestige, bool baseline = false) {
 			Screening result;
 			if(deadline.Token().stop_requested()) return result;
 			result.Evaluated = true;
-			try {
-				if(!baseline) {
-					result.Error = familyOrder.Rejection(shapes);
-					if(!result.Error.empty()) return result;
-				}
-				auto economy = Apply(scenario.Economy, magnitudes, shapes, intervals, settings);
-				economy.Prestige = prestige;
-				if(!baseline) {
-					if(settings.VaryThresholds) ClearGeneratedThresholds(economy, settings.GenerateCostThresholds);
-					result.Error = tierOrder.Rejection(economy);
-					if(!result.Error.empty()) return result;
-				}
-				// Check the underlying tiers before adding bonuses that intentionally allow overtaking.
-				ApplyThresholds(economy, thresholds, settings.GenerateCostThresholds);
-				auto run = Ui::RunSimulation(economy, inputs, deadline.Token());
-				if(!run) { if(!deadline.Token().stop_requested()) result.Error = run.error(); return result; }
-				if(deadline.Token().stop_requested()) return result;
-				auto fitness = EvaluateFitness(*run, screeningTargets);
-				if(!fitness) { result.Error = fitness.error(); return result; }
-				result.Score = fitness->Score;
-				result.Run = std::move(*run);
-			} catch(const std::logic_error& error) { result.Error = error.what(); }
+			[&] {
+				StageTimer timing(result.Timing, deadline.Token());
+				try {
+					if(!baseline) {
+						result.Error = familyOrder.Rejection(shapes);
+						if(!result.Error.empty()) return;
+					}
+					auto economy = Apply(scenario.Economy, magnitudes, shapes, intervals, settings);
+					economy.Prestige = prestige;
+					if(!baseline) {
+						if(settings.VaryThresholds) ClearGeneratedThresholds(economy, settings.GenerateCostThresholds);
+						result.Error = tierOrder.Rejection(economy);
+						if(!result.Error.empty()) return;
+					}
+					// Check the underlying tiers before adding bonuses that intentionally allow overtaking.
+					ApplyThresholds(economy, thresholds, settings.GenerateCostThresholds);
+					auto run = Ui::RunSimulation(economy, inputs, deadline.Token());
+					if(!run) { if(!deadline.Token().stop_requested()) result.Error = run.error(); return; }
+					if(deadline.Token().stop_requested()) return;
+					auto fitness = EvaluateFitness(*run, screeningTargets);
+					if(!fitness) { result.Error = fitness.error(); return; }
+					result.Score = fitness->Score;
+					result.Run = std::move(*run);
+					timing.Complete();
+				} catch(const std::logic_error& error) { result.Error = error.what(); }
+			}();
 			return result;
 		};
 		auto record = [&](const Screening& screened) {
 			if(screened.Evaluated) ++output.Evaluated;
+			output.Diagnostics.Screening.Add(screened.Timing);
 			if(!screened.Error.empty()) reject(screened.Error);
 		};
 		std::vector<double> original(dimensions, 1);
@@ -649,10 +688,15 @@ namespace EconomyTool {
 		if(settings.VaryIntervals)
 			for(auto& generator : scenario.Economy.Generators) originalIntervals.push_back(generator.TimePerIncome);
 		std::vector<GenerationCandidate> parents;
+		auto phaseStarted = Clock::now();
 		auto baseline = screen(original, originalShapes, originalIntervals, {}, scenario.Economy.Prestige, true);
+		output.Diagnostics.ScreeningWallSeconds += std::chrono::duration<double>(Clock::now() - phaseStarted).count();
 		record(baseline);
 		if(baseline.Run) {
-			auto finalized = Finalize(std::move(*baseline.Run), original, originalShapes, originalIntervals, targets, settings, output.Workers, deadline.Token());
+			++output.Diagnostics.Forwarded;
+			phaseStarted = Clock::now();
+			auto finalized = Finalize(std::move(*baseline.Run), original, originalShapes, originalIntervals, targets, settings, output.Workers, deadline.Token(), output.Diagnostics);
+			output.Diagnostics.FinalizationWallSeconds += std::chrono::duration<double>(Clock::now() - phaseStarted).count();
 			if(finalized) { output.BaselineScore = finalized->Fitness.Score; recordOptimization(*finalized); }
 			else if(!deadline.Token().stop_requested()) reject(finalized.error());
 		}
@@ -684,10 +728,12 @@ namespace EconomyTool {
 		for(int pass = 0; pass < settings.MaxPasses && !deadline.Token().stop_requested(); ++pass) {
 			std::vector<Proposal> finalists, batch;
 			auto evaluate = [&] {
+				auto screeningStarted = Clock::now();
 				RunBatch(batch.size(), output.Workers, [&](size_t i) {
 					auto& item = batch[i];
 					item.Screened = screen(item.Magnitudes, item.Shapes, item.PayoutIntervals, item.ThresholdMultipliers, item.Prestige);
 				});
+				output.Diagnostics.ScreeningWallSeconds += std::chrono::duration<double>(Clock::now() - screeningStarted).count();
 				for(auto& proposal : batch) {
 					record(proposal.Screened);
 					if(proposal.Screened.Run) {
@@ -695,11 +741,14 @@ namespace EconomyTool {
 							return SamePlaythrough(existing.Screened.Run->Result, proposal.Screened.Run->Result);
 						};
 						if(std::none_of(finalists.begin(), finalists.end(), [&](auto& existing) { return duplicate(existing) && existing.Screened.Score >= proposal.Screened.Score; })) {
-							std::erase_if(finalists, duplicate);
+							output.Diagnostics.Duplicates += std::erase_if(finalists, duplicate);
 							finalists.push_back(std::move(proposal));
 							std::stable_sort(finalists.begin(), finalists.end(), [](auto& left, auto& right) { return left.Screened.Score > right.Screened.Score; });
-							if(finalists.size() > static_cast<size_t>(settings.Finalists)) finalists.pop_back();
-						}
+							if(finalists.size() > static_cast<size_t>(settings.Finalists)) {
+								finalists.pop_back();
+								++output.Diagnostics.Filtered;
+							}
+						} else ++output.Diagnostics.Duplicates;
 					}
 					report();
 				}
@@ -748,19 +797,28 @@ namespace EconomyTool {
 			auto concurrent = std::min(output.Workers, finalists.size());
 			auto optimizerWorkers = output.Workers / std::max(size_t{1}, concurrent);
 			std::vector<std::optional<std::expected<GenerationCandidate, std::string>>> results(finalists.size());
+			std::vector<GenerationDiagnostics> timings(finalists.size());
+			output.Diagnostics.Forwarded += finalists.size();
+			phaseStarted = Clock::now();
 			RunBatch(finalists.size(), output.Workers, [&](size_t i) {
 				if(deadline.Token().stop_requested()) return;
 				auto& proposal = finalists[i];
 				results[i] = Finalize(std::move(*proposal.Screened.Run), std::move(proposal.Magnitudes), std::move(proposal.Shapes),
-					std::move(proposal.PayoutIntervals), targets, settings, optimizerWorkers, deadline.Token());
+					std::move(proposal.PayoutIntervals), targets, settings, optimizerWorkers, deadline.Token(), timings[i]);
 				if(*results[i]) (**results[i]).ThresholdMultipliers = std::move(proposal.ThresholdMultipliers);
 			});
+			output.Diagnostics.FinalizationWallSeconds += std::chrono::duration<double>(Clock::now() - phaseStarted).count();
 			bool improved = false;
 			for(size_t i = 0; i < finalists.size(); ++i) {
+				output.Diagnostics.Benchmark.Add(timings[i].Benchmark);
+				output.Diagnostics.Optimization.Add(timings[i].Optimization);
+				output.Diagnostics.Finalization.Add(timings[i].Finalization);
+				output.Diagnostics.Solver.Add(timings[i].Solver);
 				if(!results[i]) continue;
 				auto& candidate = *results[i];
 				if(!candidate) { if(!deadline.Token().stop_requested()) reject(candidate.error()); continue; }
 				recordOptimization(*candidate);
+				output.Evaluations.push_back({candidate->Fitness.Score, candidate->Timing});
 				improved |= Retain(parents, *candidate, static_cast<size_t>(settings.Starts));
 				Retain(output.Candidates, std::move(*candidate), static_cast<size_t>(settings.Keep));
 			}
@@ -774,6 +832,7 @@ namespace EconomyTool {
 		if(token.stop_requested()) output.Stop = "Cancelled";
 		else if(deadline.Token().stop_requested()) output.Stop = "Time budget";
 		else if(output.Stop.empty()) output.Stop = "Pass limit";
+		output.Diagnostics.WallSeconds = std::chrono::duration<double>(Clock::now() - started).count();
 		if(output.Candidates.empty() && output.Stop != "Cancelled" && output.Stop != "Time budget")
 			return std::unexpected("No valid candidates. " + output.LastRejection);
 		return output;

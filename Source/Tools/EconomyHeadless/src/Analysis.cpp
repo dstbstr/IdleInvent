@@ -491,6 +491,29 @@ namespace {
 		return {std::move(root), economyId, std::move(*found->second.Value), std::move(targets), settings};
 	}
 
+	Json Diagnostics(const GenerationDiagnostics& diagnostics) {
+		auto stage = [](const GenerationStage& value) {
+			return Json{{"started", value.Started}, {"completed", value.Completed}, {"failed", value.Failed},
+				{"unfinished", value.Unfinished}, {"worker_seconds", value.WorkerSeconds}};
+		};
+		Json solver = Json::object();
+		constexpr std::array names{"search", "plans", "rollout", "branch", "wait", "finish", "cycle", "replay", "reset"};
+		for(size_t i = 0; i < names.size(); ++i) {
+			auto& timing = diagnostics.Solver.Stages[i];
+			solver[names[i]] = {{"calls", timing.Calls}, {"seconds", timing.Seconds}, {"self_seconds", timing.SelfSeconds}};
+		}
+		auto& click = diagnostics.Solver.Click;
+		solver["click"] = {{"requests", click.Requests}, {"parses", click.Parses},
+			{"evaluations", click.Evaluations}, {"hits", click.Hits}};
+		return {{"solver", std::move(solver)}, {"wall_seconds", diagnostics.WallSeconds}, {"screening_wall_seconds", diagnostics.ScreeningWallSeconds},
+			{"finalization_wall_seconds", diagnostics.FinalizationWallSeconds}, {"screening", stage(diagnostics.Screening)},
+			{"benchmark", stage(diagnostics.Benchmark)}, {"optimization", stage(diagnostics.Optimization)},
+			{"finalization", stage(diagnostics.Finalization)}, {"forwarded", diagnostics.Forwarded},
+			{"duplicates", diagnostics.Duplicates}, {"filtered", diagnostics.Filtered},
+			{"awaiting_selection", diagnostics.Screening.Completed - diagnostics.Forwarded - diagnostics.Duplicates - diagnostics.Filtered},
+			{"finalists_not_started", diagnostics.Forwarded - diagnostics.Finalization.Started}};
+	}
+
 	Json SaveGeneration(const GenerationRequest& request, const GenerationResult& generated) {
 		Json candidates = Json::array();
 		for(auto& candidate : generated.Candidates) {
@@ -504,16 +527,23 @@ namespace {
 				shapes.push_back(shape ? Json{{"family", Families.at(static_cast<size_t>(shape->Family))}, {"parameter", shape->Parameter}} : Json(nullptr));
 			Json intervals = Json::array();
 			for(auto interval : candidate.PayoutIntervals) intervals.push_back(std::chrono::duration<double>(interval).count());
-			candidates.push_back({{"economy_id", id(saved.EconomyId)}, {"variation_id", id(saved.VariationId)}, {"scenario_id", id(saved.ScenarioId)},
+			candidates.push_back({{"benchmark_seconds", candidate.Timing.BenchmarkSeconds},
+				{"optimization_seconds", candidate.Timing.OptimizationSeconds}, {"evaluation_seconds", candidate.Timing.TotalSeconds},
+				{"economy_id", id(saved.EconomyId)}, {"variation_id", id(saved.VariationId)}, {"scenario_id", id(saved.ScenarioId)},
 				{"source_run_id", id(saved.SourceRunId)}, {"optimized_run_id", id(saved.OptimizedRunId)},
 				{"score", candidate.Fitness.Score}, {"magnitudes", candidate.Magnitudes}, {"shapes", std::move(shapes)},
 				{"payout_intervals_seconds", std::move(intervals)}, {"threshold_multipliers", candidate.ThresholdMultipliers}, {"save_error", error}});
 			if(auto& rule = candidate.Source.Economy.Prestige; rule)
 				candidates.back()["prestige"] = {{"requirement", rule->Requirement}, {"bonus_per_level", rule->BonusPerLevel}};
 		}
-		return {{"stop", generated.Stop}, {"passes", generated.Passes}, {"evaluated", generated.Evaluated}, {"workers", generated.Workers},
+		Json evaluations = Json::array();
+		for(auto& sample : generated.Evaluations)
+			evaluations.push_back({{"score", sample.Score}, {"benchmark_seconds", sample.Timing.BenchmarkSeconds},
+				{"optimization_seconds", sample.Timing.OptimizationSeconds}, {"evaluation_seconds", sample.Timing.TotalSeconds}});
+		return {{"evaluations", std::move(evaluations)}, {"stop", generated.Stop}, {"passes", generated.Passes}, {"evaluated", generated.Evaluated}, {"workers", generated.Workers},
 			{"optimizer_evaluations", generated.OptimizerEvaluations}, {"optimizer_completed_passes", generated.OptimizerCompletedPasses},
 			{"rejected", generated.Rejected}, {"last_rejection", generated.LastRejection},
+			{"diagnostics", Diagnostics(generated.Diagnostics)},
 			{"baseline_score", generated.BaselineScore ? Json(*generated.BaselineScore) : Json(nullptr)}, {"candidates", std::move(candidates)}};
 	}
 
@@ -551,7 +581,9 @@ namespace {
 			constexpr std::array names{"running", "cancelling", "saving", "completed", "cancelled", "failed"};
 			Json status{{"job_id", id}, {"state", names[static_cast<size_t>(m_State)]}, {"done", !Active()},
 				{"progress", {{"passes", m_Progress.Passes}, {"evaluated", m_Progress.Evaluated}, {"rejected", m_Progress.Rejected},
-					{"kept", m_Progress.Kept}, {"best_score", m_Progress.BestScore ? Json(*m_Progress.BestScore) : Json(nullptr)}}}};
+					{"kept", m_Progress.Kept}, {"best_score", m_Progress.BestScore ? Json(*m_Progress.BestScore) : Json(nullptr)},
+					{"workers", m_Progress.Workers}, {"last_rejection", m_Progress.LastRejection},
+					{"diagnostics", Diagnostics(m_Progress.Diagnostics)}}}};
 			if(!m_Result.is_null()) status["result"] = m_Result;
 			if(m_State == State::Failed) status["error"] = m_Error;
 			return status;
@@ -578,7 +610,8 @@ namespace {
 					if(m_State == State::Cancelling) result->Stop = "Cancelled";
 					m_State = State::Saving;
 					m_Progress = {result->Passes, result->Evaluated, result->Rejected, result->Candidates.size(),
-						result->Candidates.empty() ? std::nullopt : std::optional{result->Candidates.front().Fitness.Score}};
+						result->Candidates.empty() ? std::nullopt : std::optional{result->Candidates.front().Fitness.Score},
+						result->LastRejection, result->Diagnostics, result->Workers};
 				}
 				auto saved = SaveGeneration(request, *result);
 				std::lock_guard lock(m_Mutex);

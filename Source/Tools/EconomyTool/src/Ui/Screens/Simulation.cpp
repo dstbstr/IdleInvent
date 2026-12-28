@@ -7,6 +7,7 @@
 #include <EconomyTool/Ui/ManualSession.h>
 #include <EconomyTool/Ui/FormatAmount.h>
 #include <EconomyTool/Ui/ThresholdProgress.h>
+#include <EconomyTool/Ui/GenerationDiagnostics.h>
 #include <EconomyTool/Ui/ScenarioFiles.h>
 #include <EconomyTool/Ui/PlaylistFiles.h>
 #include <EconomyTool/Ui/SimulationRun.h>
@@ -2022,6 +2023,7 @@ namespace EconomyTool::Ui::Screens::Simulation {
 		ImGui::SeparatorText("Generated candidates");
 		ImGui::Text("%s | Workers: %zu | Passes: %zu | Simulated: %zu | Rejected: %zu", result.Stop.c_str(), result.Workers, result.Passes, result.Evaluated, result.Rejected);
 		if(ImGui::IsItemHovered()) ImGui::SetTooltip("Optimizer: %zu evaluations, %zu completed passes (including the original).", result.OptimizerEvaluations, result.OptimizerCompletedPasses);
+		RenderGenerationDiagnostics(result.Diagnostics, result.Workers);
 		if(result.BaselineScore) ImGui::Text("Original fitness: %.4f", *result.BaselineScore);
 		if(!result.LastRejection.empty() && ImGui::IsItemHovered()) ImGui::SetTooltip("Last rejection: %s", result.LastRejection.c_str());
 		if(result.Candidates.empty()) ImGui::TextDisabled("No completed candidates retained.");

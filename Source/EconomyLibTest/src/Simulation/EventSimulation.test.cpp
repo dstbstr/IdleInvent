@@ -128,6 +128,133 @@ namespace {
 		EXPECT_EQ(result->Actions.front().Elapsed, BaseTime{667});
 	}
 
+	TEST(EventSimulationTest, ClickBenchmarkFixedWork) {
+		Economy economy{.Generators = {
+			{.Name = "Farm", .OutputResource = "food", .Income = Curve{"x"}, .Costs = {{"food", Curve{"10 * 1.15 ^ x"}}}},
+			{.Name = "School", .OutputResource = "food", .Income = Curve{"10 * x"}, .Costs = {{"food", Curve{"100 * 1.15 ^ x"}}}},
+			{.Name = "College", .OutputResource = "food", .Income = Curve{"100 * x"}, .Costs = {{"food", Curve{"1000 * 1.15 ^ x"}}}}
+		}, .Prestige = PrestigeRule{"food", "100 * 10 ^ p"},
+			.Click = ClickRule{"food", "1 * 1.15 ^ x", "food", "10 * 1.2 ^ x", {{5, 2}, {10, 2}}, {{10, 1.2}}}};
+		for(auto& generator : economy.Generators) generator.Thresholds = {{5, 2, 1}, {10, 2, 1}};
+		SimulationState state{.Generators = {{0, ZeroTime}, {0, ZeroTime}, {0, ZeroTime}}};
+		SimulationOptions options{.Goal = SimulationGoal::ResourceBalance, .TimeLimit = OneSecond * 1200,
+			.MaxActions = 1000, .MaxEvents = 100000, .Targets = {{"food", 10000}},
+			.PrestigeResetCounts = {0, 0, 0}, .Clicking = ClickMode::ThreePerSecond};
+		auto started = std::chrono::steady_clock::now();
+		std::string trace;
+		SolverProfile profile;
+		for(int repeat = 0; repeat < 3; ++repeat) {
+			auto result = RunProfiledEventSimulation(economy, state, options, StrategyKind::PrestigeCycles, 42, 1, {}, profile);
+			ASSERT_TRUE(result) << result.error();
+			ASSERT_EQ(result->Stop, SimulationStop::ObjectiveReached);
+			std::string actions = std::to_string(result->Elapsed.count()) + ":" + std::to_string(result->Events);
+			for(auto& action : result->Actions)
+				actions += ";" + std::to_string(action.GeneratorIndex) + "@" + std::to_string(action.Elapsed.count());
+			if(repeat == 0) trace = actions;
+			else EXPECT_EQ(actions, trace);
+		}
+		RecordProperty("seconds", std::to_string(std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count()));
+		RecordProperty("trace", trace);
+		EXPECT_EQ(trace,
+			"53001:210;0@3334;0@6334;0@9334;0@11667;0@14334;3@22334;0@24001;0@25668;0@27001;"
+			"0@28001;0@29668;0@30001;0@31001;0@32001;0@33001;0@34001;1@35001;0@36001;1@37001;"
+			"0@37001;1@38001;1@39001;1@40001;1@41001;1@42001;1@42001;1@43001;1@44001;2@45001;"
+			"2@46001;2@47001;2@48001;2@49001;1@50001;4@50001;4@50001;4@50001;4@50001;4@50001;"
+			"2@50001;4@50001;4@50001;1@51001;4@51001;4@51001;4@51001;4@51001;0@51001;4@51001;"
+			"4@51001;0@51001");
+		RecordProperty("rollouts", std::to_string(profile.Stages[static_cast<size_t>(SolverStage::Rollout)].Calls));
+		RecordProperty("click_requests", std::to_string(profile.Click.Requests));
+		RecordProperty("click_parses", std::to_string(profile.Click.Parses));
+		RecordProperty("click_evaluations", std::to_string(profile.Click.Evaluations));
+		RecordProperty("click_hits", std::to_string(profile.Click.Hits));
+		EXPECT_EQ(profile.Click.Parses, 6u);
+		EXPECT_GT(profile.Click.Hits, profile.Click.Evaluations);
+	}
+
+	TEST(EventSimulationTest, CurveLiteralCacheRefreshesOnEditsAndDefersConversionErrors) {
+		Curve curve{"1.25 + x"};
+		EXPECT_DOUBLE_EQ(curve.Evaluate({{"x", 2}}), 3.25);
+		curve.SetExpression("2.5 * x");
+		auto copy = curve;
+		EXPECT_DOUBLE_EQ(copy.Evaluate({{"x", 2}}), 5);
+		curve.SetExpression("missing + " + std::string(400, '9'));
+		try {
+			(void)curve.Evaluate({});
+			FAIL();
+		} catch(const std::invalid_argument& error) {
+			EXPECT_STREQ(error.what(), "Unknown variable: missing");
+		}
+		EXPECT_THROW(curve.Evaluate({{"missing", 1}}), std::out_of_range);
+		EXPECT_DOUBLE_EQ(copy.Evaluate({{"x", 2}}), 5);
+	}
+
+	TEST(EventSimulationTest, ScalarCurvePreservesThresholdsAndNamedVariableFallback) {
+		Curve curve{"2 * x"};
+		curve.Thresholds = {{5, 2}, {10, 3}};
+		for(auto x : {0.0, 5.0, 10.0})
+			EXPECT_DOUBLE_EQ(curve.Evaluate(x), curve.Evaluate(Math::VarMap{{"x", x}}));
+		curve.SetExpression("other_Count + x");
+		EXPECT_DOUBLE_EQ(curve.Evaluate(Math::VarMap{{"x", 2}, {"other_Count", 3}}), 5);
+		EXPECT_THROW(curve.Evaluate(2), std::invalid_argument);
+		curve.SetExpression("3 * x");
+		EXPECT_DOUBLE_EQ(curve.Evaluate(2), 6);
+		curve.Thresholds = {{-1, 2}};
+		EXPECT_THROW(curve.Evaluate(2), std::invalid_argument);
+	}
+
+	TEST(EventSimulationTest, ClickEvaluatorReusesCurvesAndValuesAcrossThresholdsAndPrestige) {
+		Economy economy{.Prestige = PrestigeRule{"food", "100 * 10 ^ p"},
+			.Click = ClickRule{"food", "1 + x", "food", "10 * 1.2 ^ x", {{5, 2}, {10, 3}}, {{10, 1.2}}}};
+		ClickEvaluator cached(economy);
+		for(auto [upgrades, prestige] : {std::pair{0u, 0u}, {5u, 0u}, {10u, 0u}, {10u, 1u}, {0u, 2u}}) {
+			auto expected = EvaluateClick(economy, upgrades, prestige);
+			auto actual = cached.Evaluate(upgrades, prestige);
+			ASSERT_TRUE(expected && actual);
+			EXPECT_DOUBLE_EQ(actual->Income, expected->Income);
+			EXPECT_DOUBLE_EQ(actual->UpgradeCost, expected->UpgradeCost);
+			auto repeated = cached.Evaluate(upgrades, prestige);
+			ASSERT_TRUE(repeated);
+			EXPECT_DOUBLE_EQ(repeated->Income, actual->Income);
+		}
+		EXPECT_EQ(cached.Stats().Parses, 2u);
+		EXPECT_EQ(cached.Stats().Evaluations, 5u);
+		EXPECT_EQ(cached.Stats().Hits, 5u);
+	}
+
+	TEST(EventSimulationTest, ClickEvaluatorPreservesErrorOrderAndDoesNotCacheInvalidValues) {
+		Economy economy{.Click = ClickRule{"food", "1 / x", "food", "10"}};
+		ClickEvaluator cached(economy);
+		auto invalid = cached.Evaluate(0, 0);
+		ASSERT_FALSE(invalid);
+		EXPECT_EQ(invalid.error(), "Cannot evaluate click curves: Division by zero");
+		EXPECT_FALSE(cached.Evaluate(0, 0));
+		EXPECT_TRUE(cached.Evaluate(1, 0));
+		EXPECT_EQ(cached.Stats().Hits, 0u);
+		EXPECT_EQ(cached.Stats().Parses, 2u);
+		for(auto kind : {0, 1, 2, 3}) {
+			auto broken = economy;
+			broken.Click->Income = "1 + x";
+			if(kind == 0) broken.Click->IncomeThresholds = {{-1, 2}};
+			if(kind == 1) broken.Click->Cost = "missing";
+			if(kind == 2) broken.Click->OutputResource.clear();
+			if(kind == 3) broken.Click.reset();
+			ClickEvaluator evaluator(broken);
+			auto original = EvaluateClick(broken, 0, 0);
+			auto result = evaluator.Evaluate(0, 0);
+			ASSERT_FALSE(original);
+			ASSERT_FALSE(result);
+			EXPECT_EQ(original.error(), result.error());
+		}
+		auto broken = economy;
+		broken.Click->Income = "missing";
+		broken.Click->CostThresholds = {{-1, 2}};
+		ClickEvaluator evaluator(broken);
+		auto result = evaluator.Evaluate(0, 0);
+		ASSERT_FALSE(result);
+		EXPECT_EQ(evaluator.Stats().Parses, 1u);
+		EXPECT_NE(result.error().find("Cannot evaluate click curves:"), std::string::npos);
+	}
+
 	TEST(EventSimulationTest, GreedyWaitsForMultipleResourcesAndSkipsUnreachable) {
 		auto economy = Example();
 		SimulationState state{.Generators = {{1, ZeroTime}, {1, ZeroTime}, {0, ZeroTime}}};
@@ -383,6 +510,38 @@ namespace {
 		EXPECT_TRUE(cancelled->Actions.empty());
 	}
 
+	TEST(EventSimulationTest, SolverProfilesRemainIndependentAcrossConcurrentRuns) {
+		Economy economy{.Generators = {{.Name = "Farm", .OutputResource = "food",
+			.Income = Curve{"x"}, .Costs = {{"food", Curve{"10"}}}}},
+			.Click = ClickRule{"food", "1 + x", "food", "10 * 1.2 ^ x"}};
+		SimulationState state{.Generators = {{1, ZeroTime}}};
+		SimulationOptions options{.Goal = SimulationGoal::ResourceBalance, .TimeLimit = OneSecond * 100,
+			.Targets = {{"food", 100}}, .Clicking = ClickMode::ThreePerSecond};
+		SolverProfile serial;
+		auto baseline = RunProfiledEventSimulation(economy, state, options, StrategyKind::MilestoneHybrid, 42, 1, {}, serial);
+		ASSERT_TRUE(baseline);
+		std::array<SolverProfile, 2> profiles;
+		std::array<std::optional<std::expected<EventSimulationResult, std::string>>, 2> results;
+		{
+			std::jthread first([&] {
+				results[0] = RunProfiledEventSimulation(economy, state, options, StrategyKind::MilestoneHybrid, 42, 1, {}, profiles[0]);
+			});
+			std::jthread second([&] {
+				results[1] = RunProfiledEventSimulation(economy, state, options, StrategyKind::MilestoneHybrid, 42, 1, {}, profiles[1]);
+			});
+		}
+		for(size_t run = 0; run < profiles.size(); ++run) {
+			ASSERT_TRUE(results[run] && *results[run]);
+			EXPECT_EQ((**results[run]).Elapsed, baseline->Elapsed);
+			for(size_t stage = 0; stage < serial.Stages.size(); ++stage)
+				EXPECT_EQ(profiles[run].Stages[stage].Calls, serial.Stages[stage].Calls);
+			EXPECT_EQ(profiles[run].Click.Parses, 2u);
+			EXPECT_EQ(profiles[run].Click.Requests, serial.Click.Requests);
+			EXPECT_EQ(profiles[run].Click.Hits, serial.Click.Hits);
+			EXPECT_GT(profiles[run].Click.Hits, 0u);
+		}
+	}
+
 	TEST(EventSimulationTest, MilestoneHybridCommitsThroughLocalValleyWithSequentialCostsAndIncome) {
 		Economy economy{.Generators = {
 			{.Name = "Starter", .OutputResource = "food", .Income = Curve{"x"}, .Costs = {{"food", Curve{"10000"}}}},
@@ -395,7 +554,8 @@ namespace {
 			.MaxActions = 100, .MaxEvents = 10000, .Targets = {{"food", 200}}};
 		auto old = RunEventSimulation(economy, state, options, StrategyKind::Hybrid, 42, 1);
 		auto result = RunEventSimulation(economy, state, options, StrategyKind::MilestoneHybrid, 42, 1);
-		auto repeated = RunEventSimulation(economy, state, options, StrategyKind::MilestoneHybrid, 42, 1);
+		SolverProfile profile;
+		auto repeated = RunProfiledEventSimulation(economy, state, options, StrategyKind::MilestoneHybrid, 42, 1, {}, profile);
 		ASSERT_TRUE(old);
 		ASSERT_TRUE(result) << result.error();
 		ASSERT_TRUE(repeated);
@@ -412,6 +572,14 @@ namespace {
 			EXPECT_EQ(result->Actions[i].GeneratorIndex, repeated->Actions[i].GeneratorIndex);
 			EXPECT_EQ(result->Actions[i].Elapsed, repeated->Actions[i].Elapsed);
 		}
+		for(auto stage : {SolverStage::Search, SolverStage::Plans, SolverStage::Rollout, SolverStage::Branch, SolverStage::Wait}) {
+			auto& timing = profile.Stages[static_cast<size_t>(stage)];
+			EXPECT_GT(timing.Calls, 0u);
+			EXPECT_GT(timing.Seconds, 0);
+			EXPECT_GE(timing.Seconds, timing.SelfSeconds);
+		}
+		EXPECT_GT(profile.Stages[static_cast<size_t>(SolverStage::Search)].Seconds,
+			profile.Stages[static_cast<size_t>(SolverStage::Search)].SelfSeconds);
 		economy.Generators[1].Thresholds.clear();
 		economy.Generators[1].Income.Thresholds = {{5, 10000}};
 		auto curveThreshold = RunEventSimulation(economy, state, options, StrategyKind::MilestoneHybrid, 42, 1);
@@ -528,9 +696,25 @@ namespace {
 		EXPECT_EQ(result->Actions[1].Elapsed, BaseTime{5500});
 		EXPECT_EQ(result->Events, 42u);
 		EXPECT_EQ(result->Samples.back().Elapsed, result->Elapsed);
-		auto repeated = RunEventSimulation(economy, state, options, StrategyKind::PrestigeCycles, 42);
+		SolverProfile profile;
+		auto repeated = RunProfiledEventSimulation(economy, state, options, StrategyKind::PrestigeCycles, 42, 1, {}, profile);
 		ASSERT_TRUE(repeated);
 		EXPECT_EQ(result->Elapsed, repeated->Elapsed);
+		EXPECT_EQ(result->Stop, repeated->Stop);
+		ASSERT_EQ(result->Actions.size(), repeated->Actions.size());
+		for(size_t i = 0; i < result->Actions.size(); ++i) {
+			EXPECT_EQ(result->Actions[i].GeneratorIndex, repeated->Actions[i].GeneratorIndex);
+			EXPECT_EQ(result->Actions[i].Elapsed, repeated->Actions[i].Elapsed);
+		}
+		for(auto stage : {SolverStage::Finish, SolverStage::Cycle, SolverStage::Replay, SolverStage::Reset}) {
+			auto& timing = profile.Stages[static_cast<size_t>(stage)];
+			EXPECT_GT(timing.Calls, 0u);
+			EXPECT_GE(timing.Seconds, timing.SelfSeconds);
+		}
+		auto calls = profile.Stages[static_cast<size_t>(SolverStage::Search)].Calls;
+		auto unprofiled = RunEventSimulation(economy, state, options, StrategyKind::PrestigeCycles, 42);
+		ASSERT_TRUE(unprofiled);
+		EXPECT_EQ(profile.Stages[static_cast<size_t>(SolverStage::Search)].Calls, calls);
 		options.TimeLimit = OneSecond * 40;
 		auto tight = RunEventSimulation(economy, state, options, StrategyKind::PrestigeCycles, 42);
 		ASSERT_TRUE(tight);
@@ -569,10 +753,13 @@ namespace {
 			.PrestigeResetCounts = {1}};
 		std::stop_source cancellation;
 		std::jthread cancel([&] { std::this_thread::sleep_for(std::chrono::milliseconds{10}); cancellation.request_stop(); });
-		auto result = RunEventSimulation(economy, state, options, StrategyKind::PrestigeCycles, 42, 3, cancellation.get_token());
+		SolverProfile profile;
+		auto result = RunProfiledEventSimulation(economy, state, options, StrategyKind::PrestigeCycles, 42, 3, cancellation.get_token(), profile);
 		ASSERT_TRUE(result);
 		EXPECT_EQ(result->Stop, SimulationStop::Cancelled);
 		EXPECT_TRUE(result->Actions.empty());
+		EXPECT_GT(profile.Stages[static_cast<size_t>(SolverStage::Finish)].Calls, 0u);
+		EXPECT_GT(profile.Stages[static_cast<size_t>(SolverStage::Finish)].Seconds, 0);
 	}
 
 	TEST(EventSimulationTest, PrestigeRespectsGoalPriorityAndRunWideLimits) {

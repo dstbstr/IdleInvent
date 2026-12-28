@@ -3,6 +3,7 @@
 #include <GE/Simulation/DeterministicSimulation.h>
 
 #include <cstdint>
+#include <array>
 #include <functional>
 #include <optional>
 #include <span>
@@ -77,6 +78,24 @@ namespace GE {
 		bool Optimal{};
 		std::string Stop;
 		size_t Neighbors{};
+	};
+
+	enum class SolverStage { Search, Plans, Rollout, Branch, Wait, Finish, Cycle, Replay, Reset, Count };
+	struct SolverStageProfile {
+		size_t Calls{};
+		double Seconds{}, SelfSeconds{};
+	};
+	struct SolverProfile {
+		std::array<SolverStageProfile, static_cast<size_t>(SolverStage::Count)> Stages{};
+		ClickEvaluationStats Click;
+		void Add(const SolverProfile& other) {
+			Click.Add(other.Click);
+			for(size_t i = 0; i < Stages.size(); ++i) {
+				Stages[i].Calls += other.Stages[i].Calls;
+				Stages[i].Seconds += other.Stages[i].Seconds;
+				Stages[i].SelfSeconds += other.Stages[i].SelfSeconds;
+			}
+		}
 	};
 
 	struct EventSimulationResult {
@@ -162,4 +181,8 @@ namespace GE {
 	// Hybrid also considers an Opportunist continuation at every search depth,
 	// including zero planned purchases, and requires an Opportunist-compatible goal.
 	std::expected<EventSimulationResult, std::string> RunEventSimulation(const Economy& economy, SimulationState start, const SimulationOptions& options, StrategyKind strategy, std::uint64_t seed, size_t lookaheadDepth = 1, std::stop_token stopToken = {});
+	// Opt-in task timings; inclusive seconds overlap, self seconds exclude nested profiled work.
+	std::expected<EventSimulationResult, std::string> RunProfiledEventSimulation(const Economy& economy, SimulationState start,
+		const SimulationOptions& options, StrategyKind strategy, std::uint64_t seed, size_t lookaheadDepth,
+		std::stop_token stopToken, SolverProfile& profile);
 }

@@ -32,6 +32,20 @@ Example requests, each on one line:
 
 The desktop's **Design economy** tab combines templates, experience intent, and search controls, saves candidates for playtesting, and can promote a favorite to an independent economy or use it as the next search's starting point. Design settings are saved beside economies and candidates for subsequent refinement.
 
+**Workers** controls the search budget: zero selects logical processors minus one (at least one), and explicit values are capped at logical processors; older designs default to Auto. **Search diagnostics** and generation RPC `diagnostics` report stage outcomes, screening dispositions, total wall seconds, and screening/finalization wall seconds; `worker_seconds` sums task durations, not CPU time, and overlapping stages must not be added (finalization includes benchmarking and optimization). Counts include the baseline; completed screening runs partition into forwarded, duplicate, and filtered runs, while forwarded finalists can remain unstarted at the deadline.
+
+**Benchmark hotspots** (`diagnostics.solver` in RPC) reports operation calls, inclusive seconds, and self seconds excluding nested profiled operations, including work cancelled at the deadline. Intelligent benchmarking is single-threaded per finalist; purchase optimization uses the allocated worker budget, with best-neighbor workers claiming five-item batches by default.
+
+Click curves and the two most recent successful click values are reused within each simulation tree; separate searches and worker threads do not share caches. Benchmark diagnostics include click requests, successful curve parses, evaluation attempts, and value-cache hits (`diagnostics.solver.click`).
+
+Curves retain converted numeric literals beside postfix tokens; conversion failures remain deferred until evaluation reaches the token, and decimal literals fall back to conversion when the locale's decimal separator changes.
+
+Scalar `x` evaluation avoids a variable map for click curves; named generator-count dependencies retain normal map evaluation.
+
+Candidate match tooltips and generation RPC report benchmark, optimization, and total evaluation seconds; RPC `evaluations` includes all completed non-baseline finalists, not just retained candidates, for timing-versus-fitness comparisons.
+
+For Visual Studio CPU profiling, configure and build the Windows `clang-profile` preset from `Source` (`cmake --preset clang-profile`, then `cmake --build --preset clang-profile`) in an x64 developer environment with Clang on PATH. It retains Release optimization and emits CodeView symbols and adjacent executable PDBs under `out\build\clang-profile\Tools`.
+
 **Play all** queues current candidates without duplicating already queued entries; after scoring, **Next game** continues directly from the Run tab. **Remove** hides a candidate from the current table without deleting saved data or queue entries; another search replaces the table while keeping previous saved collections.
 
 **Progression Consistency** favors evenly sized generator eras, aggregated across prestige cycles; higher settings tighten the acceptable shares and increase their fitness weight. It defaults to 50, including when loading older designs; zero disables the preference.

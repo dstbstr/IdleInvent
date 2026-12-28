@@ -29,6 +29,7 @@ namespace {
 				return std::unexpected("Experience parameters must be within [0, 100].");
 		if(design.TargetMatch && (!std::isfinite(*design.TargetMatch) || *design.TargetMatch <= 0 || *design.TargetMatch > 1))
 			return std::unexpected("Target match must be within (0, 1].");
+		if(design.Workers < 0) return std::unexpected("Workers must be nonnegative; zero selects automatically.");
 		return {};
 	}
 }
@@ -127,6 +128,7 @@ namespace EconomyTool {
 		search.Keep = design.Candidates;
 		search.Finalists = std::max(search.Finalists, design.Candidates);
 		search.SearchSeconds = design.SearchTimeSeconds;
+		search.Workers = design.Workers;
 		search.TargetMatch = design.TargetMatch;
 		search.MutationPercent = 75;
 		search.MaxPasses = search.StalledPasses = std::numeric_limits<int>::max();
@@ -146,6 +148,7 @@ namespace EconomyTool {
 			{"search_seconds", design.SearchTimeSeconds}, {"candidates", design.Candidates}, {"prestige", design.Prestige},
 			{"milestones", design.Milestones}, {"clicking", design.Clicking}, {"waiting", design.Waiting},
 			{"progression_consistency", design.ProgressionConsistency},
+			{"workers", design.Workers},
 			{"target_match", design.TargetMatch ? Json(*design.TargetMatch) : Json(nullptr)}}.dump(2) + "\n";
 		std::filesystem::create_directories(directory);
 		if(std::filesystem::exists(temporary)) throw std::runtime_error("Design temporary file already exists.");
@@ -189,6 +192,12 @@ namespace EconomyTool {
 		design.Clicking = value.at("clicking").get<double>();
 		design.Waiting = value.at("waiting").get<double>();
 		design.ProgressionConsistency = value.value("progression_consistency", design.ProgressionConsistency);
+		if(value.contains("workers")) {
+			auto& workers = value.at("workers");
+			if(!workers.is_number_integer() || workers < 0 || workers > std::numeric_limits<int>::max())
+				throw std::invalid_argument("Invalid design integer: workers");
+			design.Workers = workers.get<int>();
+		}
 		design.TargetMatch = value.at("target_match").is_null() ? std::nullopt : std::optional{value.at("target_match").get<double>()};
 		if(auto valid = Validate(design); !valid) throw std::invalid_argument(valid.error());
 		return design;

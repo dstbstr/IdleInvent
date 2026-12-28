@@ -3,6 +3,7 @@
 #include "GE/Economy/Generator.h"
 
 #include <expected>
+#include <array>
 #include <optional>
 #include <string>
 #include <vector>
@@ -42,6 +43,31 @@ namespace GE {
 	struct ClickValues {
 		double Income;
 		double UpgradeCost;
+	};
+	struct ClickEvaluationStats {
+		size_t Requests{}, Parses{}, Evaluations{}, Hits{};
+		void Add(const ClickEvaluationStats& other) {
+			Requests += other.Requests; Parses += other.Parses; Evaluations += other.Evaluations; Hits += other.Hits;
+		}
+	};
+
+	// The referenced economy must remain unchanged for this evaluator's lifetime.
+	class ClickEvaluator {
+	public:
+		explicit ClickEvaluator(const Economy& economy) : m_Economy(economy) {}
+		std::expected<ClickValues, std::string> Evaluate(size_t upgrades, size_t prestigeLevel);
+		const Economy& GetEconomy() const { return m_Economy; }
+		const ClickEvaluationStats& Stats() const { return m_Stats; }
+	private:
+		struct Entry {
+			size_t Upgrades{}, Prestige{};
+			ClickValues Values;
+		};
+		const Economy& m_Economy;
+		std::optional<Curve> m_Income, m_Cost;
+		std::array<std::optional<Entry>, 2> m_Values;
+		size_t m_Next{};
+		ClickEvaluationStats m_Stats;
 	};
 	std::expected<ClickValues, std::string> EvaluateClick(const Economy& economy, size_t upgrades, size_t prestigeLevel);
 }

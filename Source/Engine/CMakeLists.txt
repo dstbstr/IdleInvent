@@ -7,6 +7,9 @@ target_link_libraries(${PROJECT_NAME} PUBLIC
 )
 
 target_include_directories(${PROJECT_NAME} PUBLIC inc)
+if(MSVC)
+    target_compile_options(${PROJECT_NAME} PRIVATE /EHsc)
+endif()
 enable_project_clang_tidy(${PROJECT_NAME})
 
 # Enable precompiled headers for build performance

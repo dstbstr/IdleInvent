@@ -1,6 +1,7 @@
 #include <EconomyTool/EconomyDesign.h>
 #include <EconomyTool/Ui/EconomyFiles.h>
 #include <EconomyTool/Ui/PlaylistFiles.h>
+#include <EconomyTool/Ui/GenerationDiagnostics.h>
 #include <EconomyTool/Ui/Screens/Screens.h>
 
 #include <DesignPatterns/ServiceLocator.h>
@@ -233,6 +234,9 @@ namespace EconomyTool::Ui::Screens::DesignEconomy {
 			ImGui::EndDisabled();
 			SearchRow("Candidates to Keep");
 			ImGui::SliderInt("##Candidates", &settings.Candidates, 1, 5);
+			SearchRow("Workers");
+			ImGui::InputInt("##Workers", &settings.Workers);
+			if(ImGui::IsItemHovered()) ImGui::SetTooltip("0 = Auto (logical processors minus one). Explicit budgets are capped at logical processors.");
 			ImGui::EndTable();
 		}
 		ImGui::Spacing();
@@ -264,12 +268,14 @@ namespace EconomyTool::Ui::Screens::DesignEconomy {
 				ImGui::Text("Evaluated: %zu | Rejected: %zu | Kept: %zu", progress->Evaluated, progress->Rejected, progress->Kept);
 				if(progress->BestScore) ImGui::Text("Best match: %.1f%%", *progress->BestScore * 100);
 				if(!progress->LastRejection.empty()) ImGui::TextWrapped("Last rejection: %s", progress->LastRejection.c_str());
+				RenderGenerationDiagnostics(progress->Diagnostics, progress->Workers);
 			}
 		}
 		if(!state.Error.empty()) ImGui::TextWrapped("%s", state.Error.c_str());
 		if(Unsaved(state) && ImGui::Button("Retry saves")) RetrySaves(state);
 		if(!state.Result) return;
 		ImGui::Text("%s | %zu candidates", state.Result->Stop.c_str(), state.Result->Candidates.size());
+		RenderGenerationDiagnostics(state.Result->Diagnostics, state.Result->Workers);
 		if(state.Result->Candidates.empty()) {
 			ImGui::TextWrapped("No completed candidates. %s", state.Result->LastRejection.c_str());
 			return;
@@ -306,6 +312,8 @@ namespace EconomyTool::Ui::Screens::DesignEconomy {
 				ImGui::Text("%zu", i + 1);
 				ImGui::TableNextColumn();
 				ImGui::Text("%.1f%%", candidate.Fitness.Score * 100);
+				if(ImGui::IsItemHovered()) ImGui::SetTooltip("Evaluation %.3f s: benchmark %.3f s, optimization %.3f s",
+					candidate.Timing.TotalSeconds, candidate.Timing.BenchmarkSeconds, candidate.Timing.OptimizationSeconds);
 				ImGui::TableNextColumn();
 				auto& run = candidate.Optimized ? *candidate.Optimized : candidate.Source;
 				ImGui::Text("%.2f min", std::chrono::duration<double>(run.Result.Elapsed).count() / 60);

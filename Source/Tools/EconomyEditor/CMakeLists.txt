@@ -1,4 +1,7 @@
 add_library(EconomyEditor src/Editor.cpp)
 target_include_directories(EconomyEditor PUBLIC inc)
 target_link_libraries(EconomyEditor PUBLIC EconomyLib)
+if(MSVC)
+    target_compile_options(EconomyEditor PRIVATE /EHsc)
+endif()
 enable_project_clang_tidy(EconomyEditor)

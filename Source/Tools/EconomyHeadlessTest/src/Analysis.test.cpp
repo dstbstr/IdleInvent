@@ -870,6 +870,15 @@ TEST_F(AnalysisRpcTest, GeneratesPlayableVariationsWithRescorableRuns) {
 	EXPECT_EQ(result["workers"], std::min(2u, std::max(1u, std::thread::hardware_concurrency())));
 	EXPECT_GT(result["optimizer_evaluations"], 0);
 	EXPECT_EQ(result["optimizer_completed_passes"], 5);
+	auto& stats = result["diagnostics"];
+	EXPECT_EQ(stats["screening"]["started"], result["evaluated"]);
+	EXPECT_EQ(stats["screening"]["completed"].get<size_t>(), stats["forwarded"].get<size_t>()
+		+ stats["duplicates"].get<size_t>() + stats["filtered"].get<size_t>());
+	EXPECT_EQ(stats["finalization"]["started"], stats["forwarded"]);
+	EXPECT_EQ(stats["finalists_not_started"], 0);
+	EXPECT_GT(stats["wall_seconds"].get<double>(), 0);
+	EXPECT_EQ(stats["solver"]["search"]["calls"], 0);
+	EXPECT_TRUE(stats["solver"]["rollout"]["self_seconds"].is_number());
 	ASSERT_GT(result["candidates"].size(), 0u);
 	EXPECT_LE(result["candidates"].size(), 2u);
 	EXPECT_EQ(economies.Load(1).Name, Source.Economy.Name);

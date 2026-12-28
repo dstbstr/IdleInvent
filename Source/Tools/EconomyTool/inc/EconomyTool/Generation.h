@@ -44,6 +44,10 @@ namespace EconomyTool {
 		bool operator==(const GenerationShape&) const = default;
 	};
 
+	struct CandidateTiming {
+		double BenchmarkSeconds{}, OptimizationSeconds{}, TotalSeconds{};
+	};
+
 	struct GenerationCandidate {
 		std::vector<double> Magnitudes;
 		Ui::SimulationRun Source;
@@ -53,6 +57,24 @@ namespace EconomyTool {
 		std::vector<BaseTime> PayoutIntervals;
 		std::string Scope;
 		std::vector<double> ThresholdMultipliers;
+		CandidateTiming Timing;
+	};
+
+	struct GenerationStage {
+		size_t Started{}, Completed{}, Failed{}, Unfinished{};
+		double WorkerSeconds{};
+		void Add(const GenerationStage& other) {
+			Started += other.Started; Completed += other.Completed; Failed += other.Failed; Unfinished += other.Unfinished;
+			WorkerSeconds += other.WorkerSeconds;
+		}
+	};
+
+	struct GenerationDiagnostics {
+		GenerationStage Screening, Benchmark, Optimization, Finalization;
+		size_t Forwarded{}, Duplicates{}, Filtered{};
+		double WallSeconds{};
+		double ScreeningWallSeconds{}, FinalizationWallSeconds{};
+		GE::SolverProfile Solver;
 	};
 
 	struct GenerationResult {
@@ -63,12 +85,20 @@ namespace EconomyTool {
 		size_t OptimizerEvaluations{}, OptimizerCompletedPasses{};
 		std::string LastRejection;
 		std::string Stop;
+		GenerationDiagnostics Diagnostics;
+		struct Evaluation {
+			double Score{};
+			CandidateTiming Timing;
+		};
+		std::vector<Evaluation> Evaluations;
 	};
 
 	struct GenerationProgress {
 		size_t Passes{}, Evaluated{}, Rejected{}, Kept{};
 		std::optional<double> BestScore;
 		std::string LastRejection;
+		GenerationDiagnostics Diagnostics;
+		size_t Workers{1};
 	};
 	using GenerationProgressCallback = std::function<void(const GenerationProgress&)>;
 

@@ -3,12 +3,28 @@
 #include "Math/MathParser.h"
 
 #include <map>
+#include <clocale>
 
 namespace {
 }
 
 namespace Math {
-	f64 Eval(std::span<const ExpressionToken> postfix, const std::map<std::string, f64>& variables) {
+	NumericLiterals::NumericLiterals(std::span<const ExpressionToken> postfix)
+		: Values(postfix.size()), DecimalPoint(std::localeconv()->decimal_point) {
+		for(size_t i = 0; i < postfix.size(); ++i) {
+			if(postfix[i].Type != ExpressionTokenType::Number) continue;
+			LocaleSensitive |= postfix[i].Text.find_first_not_of("0123456789eE+-") != std::string::npos;
+			try {
+				Values[i] = std::stod(postfix[i].Text);
+			} catch(const std::logic_error&) {
+				// Conversion errors must occur only when evaluation reaches this token.
+			}
+		}
+	}
+
+	template<typename TVariable>
+	static f64 Evaluate(std::span<const ExpressionToken> postfix, TVariable variable,
+		std::span<const std::optional<f64>> literals) {
 		std::vector<f64> stack;
 		stack.reserve(postfix.size());
 
@@ -19,18 +35,15 @@ namespace Math {
 			return val;
 			};
 
-		for (const auto& token : postfix) {
+		for (size_t i = 0; i < postfix.size(); ++i) {
+			const auto& token = postfix[i];
 			switch (token.Type) {
 				using enum ExpressionTokenType;
 			case Number:
-				stack.push_back(std::stod(std::string(token.Text)));
+				stack.push_back(!literals.empty() && literals[i] ? *literals[i] : std::stod(token.Text));
 				break;
 			case Variable:
-				if(variables.contains(token.Text)) {
-					stack.push_back(variables.at(token.Text));
-				} else {
-					throw std::invalid_argument("Unknown variable: " + std::string(token.Text));
-				}
+				stack.push_back(variable(token.Text));
 				break;
 
 			case UnaryOperator: {
@@ -78,6 +91,40 @@ namespace Math {
 
 		if (stack.size() != 1) throw std::invalid_argument("Invalid expression: stack size not equal to 1 after evaluation");
 		return stack.back();
+	}
+
+	f64 Eval(std::span<const ExpressionToken> postfix, const VarMap& variables) {
+		return Evaluate(postfix, [&](const std::string& name) {
+			auto found = variables.find(name);
+			if(found == variables.end()) throw std::invalid_argument("Unknown variable: " + name);
+			return found->second;
+		}, {});
+	}
+
+	f64 Eval(std::span<const ExpressionToken> postfix, const VarMap& variables, const NumericLiterals& literals) {
+		return Evaluate(postfix, [&](const std::string& name) {
+			auto found = variables.find(name);
+			if(found == variables.end()) throw std::invalid_argument("Unknown variable: " + name);
+			return found->second;
+		}, literals.Values.size() == postfix.size()
+			&& (!literals.LocaleSensitive || literals.DecimalPoint == std::localeconv()->decimal_point)
+			? std::span<const std::optional<f64>>{literals.Values} : std::span<const std::optional<f64>>{});
+	}
+
+	f64 Eval(std::span<const ExpressionToken> postfix, f64 x) {
+		return Evaluate(postfix, [x](const std::string& name) {
+			if(name != "x") throw std::invalid_argument("Unknown variable: " + name);
+			return x;
+		}, {});
+	}
+
+	f64 Eval(std::span<const ExpressionToken> postfix, f64 x, const NumericLiterals& literals) {
+		return Evaluate(postfix, [x](const std::string& name) {
+			if(name != "x") throw std::invalid_argument("Unknown variable: " + name);
+			return x;
+		}, literals.Values.size() == postfix.size()
+			&& (!literals.LocaleSensitive || literals.DecimalPoint == std::localeconv()->decimal_point)
+			? std::span<const std::optional<f64>>{literals.Values} : std::span<const std::optional<f64>>{});
 	}
 
 	f64 Eval(std::string_view expr, const std::map<std::string, f64>& variables) {

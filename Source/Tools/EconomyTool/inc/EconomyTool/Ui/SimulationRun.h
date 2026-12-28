@@ -68,7 +68,8 @@ namespace EconomyTool::Ui {
 	std::string RunLabel(const SimulationRun& run, std::optional<size_t> id, size_t index);
 	std::string ObjectivePlotLabel(const SimulationRun& run, std::optional<size_t> id, size_t index, const std::string& resource);
 	std::expected<std::pair<GE::SimulationState, GE::SimulationOptions>, std::string> PrepareSimulation(const GE::Economy& economy, const SimulationInputs& inputs);
-	std::expected<SimulationRun, std::string> RunSimulation(GE::Economy economy, const SimulationInputs& inputs, std::stop_token stopToken = {});
+	std::expected<SimulationRun, std::string> RunSimulation(GE::Economy economy, const SimulationInputs& inputs,
+		std::stop_token stopToken = {}, GE::SolverProfile* profile = nullptr);
 	std::expected<SimulationRun, std::string> ReplayHuman(GE::Economy economy, const SimulationInputs& inputs, HumanRun human, std::stop_token stopToken = {});
 
 	using BackgroundSimulationResult = std::expected<std::optional<SimulationRun>, std::string>;

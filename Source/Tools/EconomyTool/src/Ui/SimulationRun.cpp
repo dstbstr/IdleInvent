@@ -79,7 +79,8 @@ namespace EconomyTool::Ui {
 		return std::pair{std::move(start), std::move(options)};
 	}
 
-	std::expected<SimulationRun, std::string> RunSimulation(GE::Economy economy, const SimulationInputs& inputs, std::stop_token stopToken) {
+	std::expected<SimulationRun, std::string> RunSimulation(GE::Economy economy, const SimulationInputs& inputs,
+		std::stop_token stopToken, GE::SolverProfile* profile) {
 		if((inputs.Strategy == GE::StrategyKind::Lookahead || inputs.Strategy == GE::StrategyKind::Hybrid || inputs.Strategy == GE::StrategyKind::MilestoneHybrid
 			|| inputs.Strategy == GE::StrategyKind::PrestigeCycles)
 			&& (inputs.LookaheadDepth < 1 || inputs.LookaheadDepth > static_cast<int>(GE::MaxLookaheadDepth)))
@@ -88,7 +89,9 @@ namespace EconomyTool::Ui {
 		if(!prepared) return std::unexpected(prepared.error());
 		auto& [start, options] = *prepared;
 		auto started = std::chrono::steady_clock::now();
-		auto result = GE::RunEventSimulation(economy, std::move(start), options, inputs.Strategy, inputs.Seed, static_cast<size_t>(inputs.LookaheadDepth), stopToken);
+		auto result = profile ? GE::RunProfiledEventSimulation(economy, std::move(start), options, inputs.Strategy,
+			inputs.Seed, static_cast<size_t>(inputs.LookaheadDepth), stopToken, *profile)
+			: GE::RunEventSimulation(economy, std::move(start), options, inputs.Strategy, inputs.Seed, static_cast<size_t>(inputs.LookaheadDepth), stopToken);
 		auto processingTime = std::chrono::steady_clock::now() - started;
 		if(!result) return std::unexpected(result.error());
 		return SimulationRun{.Economy = std::move(economy), .Inputs = inputs, .Options = std::move(options), .Result = std::move(*result), .ProcessingTime = processingTime};

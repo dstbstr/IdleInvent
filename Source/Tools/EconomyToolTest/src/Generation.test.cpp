@@ -139,6 +139,19 @@ TEST(GenerationTest, IntelligentFinalistsUseMilestoneBenchmarkWithAndWithoutThre
 		auto result = GenerateEconomies(scenario, Targets(), settings);
 		ASSERT_TRUE(result) << result.error();
 		ASSERT_FALSE(result->Candidates.empty());
+		auto& diagnostics = result->Diagnostics;
+		EXPECT_EQ(diagnostics.Benchmark.Started, diagnostics.Finalization.Started);
+		EXPECT_EQ(diagnostics.Benchmark.Completed, diagnostics.Benchmark.Started);
+		EXPECT_GT(diagnostics.Solver.Stages[static_cast<size_t>(GE::SolverStage::Search)].Calls, 0u);
+		EXPECT_GT(diagnostics.Solver.Stages[static_cast<size_t>(GE::SolverStage::Rollout)].Calls, 0u);
+		double selfSeconds{};
+		for(auto& stage : diagnostics.Solver.Stages) {
+			EXPECT_GE(stage.Seconds, stage.SelfSeconds);
+			selfSeconds += stage.SelfSeconds;
+		}
+		EXPECT_LE(selfSeconds, diagnostics.Benchmark.WorkerSeconds);
+		EXPECT_EQ(diagnostics.Optimization.Started, diagnostics.Optimization.Completed
+			+ diagnostics.Optimization.Failed + diagnostics.Optimization.Unfinished);
 		for(auto& candidate : result->Candidates) {
 			auto expected = mode == 2 ? GE::StrategyKind::PrestigeCycles : GE::StrategyKind::MilestoneHybrid;
 			EXPECT_EQ(candidate.Source.Inputs.Strategy, expected);
@@ -148,6 +161,62 @@ TEST(GenerationTest, IntelligentFinalistsUseMilestoneBenchmarkWithAndWithoutThre
 			EXPECT_LE(candidate.Optimized->Result.Elapsed, candidate.Source.Result.Elapsed);
 		}
 	}
+}
+
+TEST(GenerationTest, DiagnosticsAccountForScreeningAndFinalizationWithoutChangingWorkerResults) {
+	for(auto workers : {1, 2}) {
+		auto settings = Settings();
+		settings.Workers = workers;
+		GenerationProgress last;
+		auto result = GenerateEconomies(Example(), Targets(), settings, {}, [&](const auto& progress) { last = progress; });
+		ASSERT_TRUE(result) << result.error();
+		auto& stats = result->Diagnostics;
+		for(auto& stage : {stats.Screening, stats.Benchmark, stats.Optimization, stats.Finalization}) {
+			EXPECT_EQ(stage.Started, stage.Completed + stage.Failed + stage.Unfinished);
+			EXPECT_GE(stage.WorkerSeconds, 0);
+		}
+		EXPECT_EQ(stats.Screening.Started, result->Evaluated);
+		EXPECT_EQ(stats.Screening.Completed, stats.Forwarded + stats.Duplicates + stats.Filtered);
+		EXPECT_EQ(stats.Finalization.Started, stats.Forwarded);
+		EXPECT_GT(stats.Finalization.Completed, 0u);
+		EXPECT_EQ(result->Evaluations.size() + (result->BaselineScore ? 1u : 0u), stats.Finalization.Completed);
+		for(auto& candidate : result->Candidates) {
+			EXPECT_GT(candidate.Timing.TotalSeconds, 0);
+			EXPECT_GE(candidate.Timing.TotalSeconds, candidate.Timing.BenchmarkSeconds + candidate.Timing.OptimizationSeconds);
+		}
+		EXPECT_EQ(stats.Benchmark.Started, 0u);
+		EXPECT_EQ(stats.Optimization.Started, stats.Finalization.Started);
+		EXPECT_EQ(last.Diagnostics.Screening.Started, stats.Screening.Started);
+		EXPECT_EQ(last.Workers, result->Workers);
+		EXPECT_GT(stats.WallSeconds, 0);
+		EXPECT_GT(stats.ScreeningWallSeconds, 0);
+		EXPECT_GT(stats.FinalizationWallSeconds, 0);
+		EXPECT_LE(stats.ScreeningWallSeconds + stats.FinalizationWallSeconds, stats.WallSeconds);
+	}
+}
+
+TEST(GenerationTest, CancelledSearchDoesNotInventStartedEvaluations) {
+	auto settings = Settings();
+	std::stop_source stop;
+	stop.request_stop();
+	auto result = GenerateEconomies(Example(), Targets(), settings, stop.get_token());
+	ASSERT_TRUE(result);
+	EXPECT_EQ(result->Stop, "Cancelled");
+	EXPECT_EQ(result->Diagnostics.Screening.Started, 0u);
+	EXPECT_EQ(result->Diagnostics.Finalization.Started, 0u);
+}
+
+TEST(GenerationTest, CancelledAfterScreeningReportsForwardedButUnstartedFinalists) {
+	auto settings = Settings();
+	std::stop_source stop;
+	auto result = GenerateEconomies(Example(), Targets(), settings, stop.get_token(), [&](const auto& progress) {
+		if(progress.Evaluated > 1) stop.request_stop();
+	});
+	ASSERT_TRUE(result);
+	EXPECT_EQ(result->Stop, "Cancelled");
+	auto& stats = result->Diagnostics;
+	EXPECT_GT(stats.Forwarded, stats.Finalization.Started);
+	EXPECT_EQ(stats.Screening.Completed, stats.Forwarded + stats.Duplicates + stats.Filtered);
 }
 
 TEST(GenerationTest, GeneratesIncreasingIndividualAndGlobalThresholdsAndRoundTripsTheirEffects) {

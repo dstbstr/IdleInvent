@@ -15,6 +15,63 @@
 namespace {
 	using namespace GE;
 
+	thread_local SolverProfile* activeProfile{};
+	thread_local ClickEvaluator* activeClick{};
+	class ClickScope {
+	public:
+		explicit ClickScope(const Economy& economy) : m_Previous(activeClick) {
+			if(economy.Click && (!activeClick || &activeClick->GetEconomy() != &economy)) {
+				m_Evaluator.emplace(economy);
+				activeClick = &*m_Evaluator;
+			}
+		}
+		~ClickScope() {
+			if(m_Evaluator && activeProfile) activeProfile->Click.Add(m_Evaluator->Stats());
+			activeClick = m_Previous;
+		}
+	private:
+		ClickEvaluator* m_Previous;
+		std::optional<ClickEvaluator> m_Evaluator;
+	};
+
+	std::expected<ClickValues, std::string> SimulationClick(const Economy& economy, size_t upgrades, size_t prestige) {
+		if(activeClick && &activeClick->GetEconomy() == &economy) return activeClick->Evaluate(upgrades, prestige);
+		return EvaluateClick(economy, upgrades, prestige);
+	}
+	class SolverTimer;
+	thread_local SolverTimer* activeTimer{};
+
+	class SolverTimer {
+	public:
+		explicit SolverTimer(SolverStage stage) {
+			if(!activeProfile) return;
+			m_Stage = &activeProfile->Stages[static_cast<size_t>(stage)];
+			++m_Stage->Calls;
+			m_Parent = activeTimer;
+			activeTimer = this;
+			m_Started = std::chrono::steady_clock::now();
+		}
+		~SolverTimer() {
+			if(!m_Stage) return;
+			auto seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - m_Started).count();
+			m_Stage->Seconds += seconds;
+			m_Stage->SelfSeconds += std::max(0.0, seconds - m_Children);
+			if(m_Parent) m_Parent->m_Children += seconds;
+			activeTimer = m_Parent;
+		}
+	private:
+		SolverStageProfile* m_Stage{};
+		SolverTimer* m_Parent{};
+		std::chrono::steady_clock::time_point m_Started;
+		double m_Children{};
+	};
+
+	template<typename TWork>
+	auto Profile(SolverStage stage, TWork&& work) {
+		SolverTimer timing(stage);
+		return work();
+	}
+
 	struct Production {
 		BaseTime Interval;
 		f64 Payout;
@@ -111,7 +168,7 @@ namespace {
 				double total = 0;
 				if(context.EconomyData.Click && context.Options.Clicking == ClickMode::ThreePerSecond) {
 					auto upgrades = context.State.ClickUpgrades + (purchase == context.EconomyData.Generators.size() + 1 ? 1u : 0u);
-					auto click = EvaluateClick(context.EconomyData, upgrades, context.State.PrestigeLevel);
+					auto click = SimulationClick(context.EconomyData, upgrades, context.State.PrestigeLevel);
 					if(!click) return std::unexpected(click.error());
 					total += 3 * click->Income;
 				}
@@ -138,7 +195,7 @@ namespace {
 				if(!candidate.Wait) continue;
 				if(context.EconomyData.Click && candidate.GeneratorIndex == context.EconomyData.Generators.size() + 1) {
 					if(context.State.ClickUpgrades == std::numeric_limits<size_t>::max()) continue;
-					auto click = EvaluateClick(context.EconomyData, context.State.ClickUpgrades, context.State.PrestigeLevel);
+					auto click = SimulationClick(context.EconomyData, context.State.ClickUpgrades, context.State.PrestigeLevel);
 					auto after = income(candidate.GeneratorIndex);
 					if(!click) return std::unexpected(click.error());
 					if(!after) return std::unexpected(after.error());
@@ -255,6 +312,7 @@ namespace {
 	};
 
 	std::vector<PurchasePlan> Neighbors(const EventStrategyContext& context, std::span<const PurchaseCandidate> candidates, bool milestones, bool prestigePlans) {
+		SolverTimer timing(SolverStage::Plans);
 		std::vector<PurchasePlan> plans;
 		auto add = [&](PurchasePlan plan) {
 			if(!plan.empty() && std::ranges::find(plans, plan) == plans.end()) plans.push_back(std::move(plan));
@@ -331,6 +389,7 @@ namespace {
 	};
 
 	std::expected<SearchResult, std::string> Search(const EventStrategyContext& context, std::span<const PurchaseCandidate> candidates, size_t depth, std::mt19937_64& random, bool rollout, bool milestones, bool prestigePlans) {
+		SolverTimer timing(SolverStage::Search);
 		auto options = context.Options;
 		options.TimeLimit -= context.Elapsed;
 		options.MaxActions -= context.Actions;
@@ -338,7 +397,9 @@ namespace {
 		std::optional<SearchResult> continuation;
 		auto stopOptions = options;
 		if(rollout) {
-			auto result = RunEventSimulation(context.EconomyData, context.State, options, StrategyKind::Opportunist, 0, 1, context.StopToken);
+			auto result = Profile(SolverStage::Rollout, [&] {
+				return RunEventSimulation(context.EconomyData, context.State, options, StrategyKind::Opportunist, 0, 1, context.StopToken);
+			});
 			if(!result) return std::unexpected(result.error());
 			if(context.StopToken.stop_requested()) return SearchResult{};
 			auto score = Score(*result, options, context.Elapsed);
@@ -348,7 +409,9 @@ namespace {
 			if(score->Reached) stopOptions.TimeLimit = result->Elapsed;
 		}
 		FixedChoice stop(std::nullopt);
-		auto baseline = RunEventSimulation(context.EconomyData, context.State, stopOptions, stop, context.StopToken);
+		auto baseline = Profile(SolverStage::Wait, [&] {
+			return RunEventSimulation(context.EconomyData, context.State, stopOptions, stop, context.StopToken);
+		});
 		if(!baseline) return std::unexpected(baseline.error());
 		if(context.StopToken.stop_requested()) return SearchResult{};
 		auto score = Score(*baseline, options, context.Elapsed);
@@ -366,7 +429,9 @@ namespace {
 					: context.State.Generators[generator].Count), options.MaxActions - purchases);
 			branchOptions.MaxActions = purchases;
 			PlannedPurchases buy(plan);
-			auto branch = RunEventSimulation(context.EconomyData, context.State, branchOptions, buy, context.StopToken);
+			auto branch = Profile(SolverStage::Branch, [&] {
+				return RunEventSimulation(context.EconomyData, context.State, branchOptions, buy, context.StopToken);
+			});
 			if(!branch) return std::unexpected(branch.error());
 			if(context.StopToken.stop_requested()) return SearchResult{};
 			if(branch->Actions.empty()) continue;
@@ -389,7 +454,9 @@ namespace {
 						std::optional<SearchScore> continuedScore;
 						auto stopOptions = continuation;
 						if(rollout) {
-							auto continued = RunEventSimulation(context.EconomyData, branch->FinalState, continuation, StrategyKind::Opportunist, 0, 1, context.StopToken);
+							auto continued = Profile(SolverStage::Rollout, [&] {
+								return RunEventSimulation(context.EconomyData, branch->FinalState, continuation, StrategyKind::Opportunist, 0, 1, context.StopToken);
+							});
 							if(!continued) return std::unexpected(continued.error());
 							if(context.StopToken.stop_requested()) return SearchResult{};
 							auto score = Score(*continued, options, context.Elapsed + branch->Elapsed);
@@ -398,7 +465,9 @@ namespace {
 							if(score->Reached) stopOptions.TimeLimit = continued->Elapsed;
 						}
 						FixedChoice noMore(std::nullopt);
-						auto tail = RunEventSimulation(context.EconomyData, branch->FinalState, stopOptions, noMore, context.StopToken);
+						auto tail = Profile(SolverStage::Wait, [&] {
+							return RunEventSimulation(context.EconomyData, branch->FinalState, stopOptions, noMore, context.StopToken);
+						});
 						if(!tail) return std::unexpected(tail.error());
 						if(context.StopToken.stop_requested()) return SearchResult{};
 						branchScore = Score(*tail, options, context.Elapsed + branch->Elapsed);
@@ -419,7 +488,9 @@ namespace {
 			if(!requirement) return std::unexpected(requirement.error());
 			auto target = options.Targets.empty() ? options.Target : options.Targets.begin()->second;
 			PrestigeRoute route(context.State.PrestigeLevel, context.EconomyData.Prestige->Resource, *requirement, target);
-			auto result = RunEventSimulation(context.EconomyData, context.State, options, route, context.StopToken);
+			auto result = Profile(SolverStage::Cycle, [&] {
+				return RunEventSimulation(context.EconomyData, context.State, options, route, context.StopToken);
+			});
 			if(!result) return std::unexpected(result.error());
 			if(context.StopToken.stop_requested()) return SearchResult{};
 			auto reset = std::ranges::find(result->Actions, context.State.Generators.size(), &SimulationAction::GeneratorIndex);
@@ -485,6 +556,7 @@ namespace GE {
 	}
 
 	static std::expected<EventSimulationResult, std::string> Simulate(const Economy& economy, SimulationState state, const SimulationOptions& options, SimulationStrategy& strategy, std::stop_token stopToken, const Checkpoint* start = nullptr, std::vector<Checkpoint>* checkpoints = nullptr) {
+		ClickScope clickScope(economy);
 		if(stopToken.stop_requested()) return EventSimulationResult{.Stop = SimulationStop::Cancelled};
 		if(economy.Click && options.Clicking == ClickMode::Unsupported)
 			return std::unexpected("Click mechanics are not yet supported by event simulation.");
@@ -509,7 +581,7 @@ namespace GE {
 		if(economy.Click) {
 			tracked.try_emplace(economy.Click->OutputResource, 0);
 			tracked.try_emplace(economy.Click->CostResource, 0);
-			if(auto click = EvaluateClick(economy, state.ClickUpgrades, state.PrestigeLevel); !click) return std::unexpected(click.error());
+			if(auto click = SimulationClick(economy, state.ClickUpgrades, state.PrestigeLevel); !click) return std::unexpected(click.error());
 		}
 		if(!options.Resource.empty()) tracked.try_emplace(options.Resource, 0);
 		for(const auto& [name, balance] : state.Resources) if(!std::isfinite(balance) || balance < 0) return std::unexpected("Starting balances must be finite and nonnegative.");
@@ -541,7 +613,7 @@ namespace GE {
 				// Curve variables are generator counts; payouts do not change them.
 				if(productionDirty) {
 					if(economy.Click) {
-						auto click = EvaluateClick(economy, current.ClickUpgrades, current.PrestigeLevel);
+						auto click = SimulationClick(economy, current.ClickUpgrades, current.PrestigeLevel);
 						if(!click) return std::unexpected(click.error());
 						clickIncome = click->Income;
 					}
@@ -615,7 +687,7 @@ namespace GE {
 						costs[economy.Generators.size()] = {{economy.Prestige->Resource, *required}};
 					}
 					if(economy.Click) {
-						auto click = EvaluateClick(economy, current.ClickUpgrades, current.PrestigeLevel);
+						auto click = SimulationClick(economy, current.ClickUpgrades, current.PrestigeLevel);
 						if(!click) return std::unexpected(click.error());
 						costs[economy.Generators.size() + 1] = {{economy.Click->CostResource, click->UpgradeCost}};
 					}
@@ -1071,13 +1143,13 @@ namespace GE {
 		while(true) {
 			if(token.stop_requested()) return EventSimulationResult{.Stop = SimulationStop::Cancelled};
 			LookaheadStrategy finish(depth, seed, true, true, false);
-			auto tail = Simulate(economy, state, remaining, finish, token);
+			auto tail = Profile(SolverStage::Finish, [&] { return Simulate(economy, state, remaining, finish, token); });
 			if(!tail) return std::unexpected(tail.error());
 			if(token.stop_requested()) return EventSimulationResult{.Stop = SimulationStop::Cancelled};
 			auto sequence = prefix;
 			for(auto& action : tail->Actions) sequence.push_back(action.GeneratorIndex);
 			SequenceStrategy replay(sequence);
-			auto candidate = Simulate(economy, start, options, replay, token);
+			auto candidate = Profile(SolverStage::Replay, [&] { return Simulate(economy, start, options, replay, token); });
 			if(!candidate) return std::unexpected(candidate.error());
 			if(token.stop_requested()) return EventSimulationResult{.Stop = SimulationStop::Cancelled};
 			auto score = Score(*candidate, options, ZeroTime);
@@ -1095,7 +1167,7 @@ namespace GE {
 			cycleOptions.Resource.clear();
 			cycleOptions.Target = 0;
 			LookaheadStrategy build(depth, seed, true, true, false);
-			auto cycle = Simulate(economy, state, cycleOptions, build, token);
+			auto cycle = Profile(SolverStage::Cycle, [&] { return Simulate(economy, state, cycleOptions, build, token); });
 			if(!cycle) return std::unexpected(cycle.error());
 			if(token.stop_requested()) return EventSimulationResult{.Stop = SimulationStop::Cancelled};
 			if(cycle->Stop != SimulationStop::ObjectiveReached || cycle->Elapsed >= remaining.TimeLimit
@@ -1109,7 +1181,9 @@ namespace GE {
 			auto resetOptions = remaining;
 			resetOptions.MaxActions = 1;
 			FixedChoice reset(economy.Generators.size());
-			auto resetResult = Simulate(economy, std::move(cycle->FinalState), resetOptions, reset, token);
+			auto resetResult = Profile(SolverStage::Reset, [&] {
+				return Simulate(economy, std::move(cycle->FinalState), resetOptions, reset, token);
+			});
 			if(!resetResult) return std::unexpected(resetResult.error());
 			if(token.stop_requested()) return EventSimulationResult{.Stop = SimulationStop::Cancelled};
 			if(resetResult->Actions.empty()) break;
@@ -1119,7 +1193,7 @@ namespace GE {
 			remaining.MaxEvents -= resetResult->Events;
 			if(!remaining.MaxActions || !remaining.MaxEvents) {
 				SequenceStrategy limited(prefix);
-				auto candidate = Simulate(economy, start, options, limited, token);
+				auto candidate = Profile(SolverStage::Replay, [&] { return Simulate(economy, start, options, limited, token); });
 				if(!candidate) return std::unexpected(candidate.error());
 				if(token.stop_requested()) return EventSimulationResult{.Stop = SimulationStop::Cancelled};
 				auto score = Score(*candidate, options, ZeroTime);
@@ -1146,6 +1220,7 @@ namespace GE {
 	}
 
 	std::expected<EventSimulationResult, std::string> RunEventSimulation(const Economy& economy, SimulationState state, const SimulationOptions& options, StrategyKind kind, std::uint64_t seed, size_t lookaheadDepth, std::stop_token stopToken) {
+		ClickScope clickScope(economy);
 		if(kind == StrategyKind::PrestigeCycles) return RunPrestigeCycles(economy, std::move(state), options, seed, lookaheadDepth, stopToken);
 		if(kind == StrategyKind::AStar) return RunAStar(economy, std::move(state), options, {}, stopToken);
 		if(kind == StrategyKind::Opportunist) {
@@ -1165,5 +1240,18 @@ namespace GE {
 		if(kind != StrategyKind::Greedy && kind != StrategyKind::Random) return std::unexpected("Unknown strategy.");
 		SeededStrategy strategy(kind, seed);
 		return RunEventSimulation(economy, std::move(state), options, strategy, stopToken);
+	}
+
+	std::expected<EventSimulationResult, std::string> RunProfiledEventSimulation(const Economy& economy, SimulationState start,
+		const SimulationOptions& options, StrategyKind strategy, std::uint64_t seed, size_t lookaheadDepth,
+		std::stop_token stopToken, SolverProfile& profile) {
+		struct Scope {
+			SolverProfile* Previous{activeProfile};
+			SolverTimer* Parent{activeTimer};
+			~Scope() { activeProfile = Previous; activeTimer = Parent; }
+		} scope;
+		activeProfile = &profile;
+		activeTimer = nullptr;
+		return RunEventSimulation(economy, std::move(start), options, strategy, seed, lookaheadDepth, stopToken);
 	}
 }

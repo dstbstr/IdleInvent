@@ -11,6 +11,7 @@ namespace EconomyTool {
 		double Prestige{50}, Milestones{75}, Clicking{25}, Waiting{25};
 		double ProgressionConsistency{50};
 		std::optional<double> TargetMatch{0.85};
+		int Workers{0};
 		bool operator==(const EconomyDesign&) const = default;
 	};
 
