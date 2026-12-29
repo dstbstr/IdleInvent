@@ -48,19 +48,18 @@ namespace {
 		return economy.Generators.at(index).Name.c_str();
 	}
 
-	void RenderThresholdProgress(const char* label, std::span<const GE::CurveThreshold> thresholds, double owned, bool& shown) {
+	void RenderThresholdProgress(const char* label, std::span<const GE::CurveThreshold> thresholds, double owned, bool& shown, float height) {
 		auto next = NextThresholdProgress(thresholds, owned);
 		if(!next) return;
 		if(shown) ImGui::SameLine();
 		shown = true;
-		ImGui::ProgressBar(static_cast<float>(next->Fraction), ImVec2{120, 0}, "");
+		ImGui::ProgressBar(static_cast<float>(next->Fraction), ImVec2{120, height}, "");
 		if(ImGui::IsItemHovered()) ImGui::SetTooltip("%s: %.0f/%d (x%.3g)", label, owned, next->Next, next->Multiplier);
 	}
 
 	void RenderMilestone(const std::string& label, double fraction) {
 		ImGui::ProgressBar(static_cast<float>(fraction), ImVec2{120, 0}, "");
-		ImGui::SameLine();
-		ImGui::TextUnformatted(label.c_str());
+		if(ImGui::IsItemHovered()) ImGui::SetTooltip("%s", label.c_str());
 	}
 
 	void RenderClickMilestones(const GE::ClickRule& click, double level) {
@@ -73,6 +72,7 @@ namespace {
 			render(*income, std::format("income x{:.3g}, upgrade cost x{:.3g}", income->Multiplier, cost->Multiplier));
 		else {
 			if(income) render(*income, std::format("income x{:.3g}", income->Multiplier));
+			if(income && cost) ImGui::SameLine();
 			if(cost) render(*cost, std::format("upgrade cost x{:.3g}", cost->Multiplier));
 		}
 	}
@@ -88,8 +88,7 @@ namespace {
 		};
 		add("income", next->MinIncome, next->MaxIncome);
 		add("speed", next->MinSpeed, next->MaxSpeed);
-		RenderMilestone(std::format("All generators {:.0f}/{} ({})", minimumOwned, next->Next, effect), next->Fraction);
-		if(ImGui::IsItemHovered()) ImGui::SetTooltip("Applies once every generator type owns at least %d.", next->Next);
+		RenderMilestone(std::format("All generators {:.0f}/{} ({})\nApplies once every generator type owns at least {}.", minimumOwned, next->Next, effect, next->Next), next->Fraction);
 	}
 
 	struct Workspace {
@@ -907,12 +906,20 @@ namespace {
 		}
 	}
 
+	void RenderPayoutBar(const ManualSession& session, size_t generator, ImVec2 size) {
+		auto payout = session.Payout(generator);
+		if(!payout || payout->Interval <= ZeroTime) { ImGui::TextUnformatted("-"); return; }
+		auto interval = Seconds(payout->Interval);
+		// Very fast payouts would only flash, so stay solid.
+		auto fraction = interval < 0.2 ? 1.0 : Seconds(payout->Elapsed) / interval;
+		ImGui::ProgressBar(static_cast<float>(fraction), size, "");
+	}
+
 	bool RenderLiveStats(Workspace& state, const ManualSession& session, bool automatedClicking = false) {
-		ImGui::Text("Elapsed: %.0f s", std::ceil(Seconds(session.Elapsed())));
-		ImGui::Text("Purchases: %zu", session.Actions().size() - session.State().PrestigeLevel);
-		if(state.Economy->Prestige) ImGui::Text("Prestige level: %zu | Income x%.6g", session.State().PrestigeLevel, state.Economy->PrestigeMultiplier(session.State().PrestigeLevel));
-		if(session.Stop()) ImGui::Text("%s", StopName(*session.Stop()));
-		ImGui::SeparatorText("Resources");
+		auto stats = std::format("Elapsed: {:.0f} s | Purchases: {}", std::ceil(Seconds(session.Elapsed())), session.Actions().size() - session.State().PrestigeLevel);
+		if(state.Economy->Prestige) stats += std::format(" | Prestige level: {} (income x{:.6g})", session.State().PrestigeLevel, state.Economy->PrestigeMultiplier(session.State().PrestigeLevel));
+		if(session.Stop()) stats += std::format(" | {}", StopName(*session.Stop()));
+		ImGui::TextUnformatted(stats.c_str());
 		auto rates = session.IncomeRates();
 		if(!rates) { state.Error = rates.error(); return false; }
 		for(const auto& [resource, rate] : *rates) {
@@ -920,6 +927,10 @@ namespace {
 			ImGui::Text("%s: %s (%s: +%s/s)", resource.c_str(), FormatAmount(balance).c_str(),
 				automatedClicking && state.Economy->Click ? "including auto-clicks" : "passive", FormatAmount(rate).c_str());
 			if(ImGui::IsItemHovered()) ImGui::SetTooltip("Balance: %.15g | Income: %.15g/s", balance, rate);
+		}
+		if(state.Economy->IncomeTick && !state.Economy->Generators.empty()) {
+			ImGui::SameLine();
+			RenderPayoutBar(session, 0, ImVec2{200, ImGui::GetTextLineHeight()});
 		}
 		return true;
 	}
@@ -960,16 +971,13 @@ namespace {
 		Math::VarMap counts;
 		for(size_t i = 0; i < state.Economy->Generators.size(); ++i)
 			counts[state.Economy->Generators[i].Name + "_Count"] = static_cast<double>(manual.State().Generators[i].Count);
-		ImGui::SeparatorText("You");
+		if(state.Opponent) ImGui::SeparatorText("You");
 		if(!RenderLiveStats(state, manual)) { state.ManualFinished = true; return; }
 		if(manual.Stop() && state.Opponent) ImGui::TextWrapped("Your run is complete. Watch the opponent or finish and save.");
 		if(state.Economy->Prestige) {
 			auto& rule = *state.Economy->Prestige;
 			auto required = GE::PrestigeRequirement(rule, manual.State().PrestigeLevel);
 			if(required) {
-				ImGui::Text("Prestige requires %s %s | Next income multiplier: x%.6g", FormatAmount(*required).c_str(), rule.Resource.c_str(),
-					rule.Multiplier(manual.State().PrestigeLevel + 1));
-				if(ImGui::IsItemHovered()) ImGui::SetTooltip("Required balance: %.15g", *required);
 				ImGui::BeginDisabled(manual.Stop().has_value() || state.ManualFinished || manual.State().Resources.GetBalance(rule.Resource) < *required);
 				if(ImGui::Button("Prestige")) {
 					auto reset = manual.Prestige();
@@ -979,17 +987,17 @@ namespace {
 				}
 				if(ImGui::IsItemHovered()) ImGui::SetTooltip("Reset balances, generators, and payout timers to the scenario start. Keep prestige level and total elapsed time.");
 				ImGui::EndDisabled();
+				ImGui::SameLine();
+				ImGui::AlignTextToFramePadding();
+				ImGui::Text("Prestige requires %s %s | Next income multiplier: x%.6g", FormatAmount(*required).c_str(), rule.Resource.c_str(),
+					rule.Multiplier(manual.State().PrestigeLevel + 1));
+				if(ImGui::IsItemHovered()) ImGui::SetTooltip("Required balance: %.15g", *required);
 			} else ImGui::TextWrapped("%s", required.error().c_str());
 		}
 		if(state.Economy->Click) {
 			auto values = GE::EvaluateClick(*state.Economy, manual.State().ClickUpgrades, manual.State().PrestigeLevel);
 			if(!values) { state.Error = values.error(); state.ManualFinished = true; return; }
-			ImGui::SeparatorText("Clicking");
-			if(state.Inputs.Goal == GE::SimulationGoal::ResourceIncome)
-				ImGui::TextWrapped("Manual income targets count passive generator income only; automated simulations include 3 clicks per second.");
-			ImGui::Text("Income: %s %s per click", FormatAmount(values->Income).c_str(), state.Economy->Click->OutputResource.c_str());
-			ImGui::Text("Click level: %zu | Total button presses: %zu", manual.State().ClickUpgrades, manual.ClickCount());
-			auto width = std::min(300.0f, ImGui::GetContentRegionAvail().x);
+			auto width = std::min(200.0f, ImGui::GetContentRegionAvail().x);
 			ImGui::PushStyleColor(ImGuiCol_Button, ImVec4{0.12f, 0.42f, 0.65f, 1});
 			ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4{0.18f, 0.57f, 0.82f, 1});
 			ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4{0.10f, 0.70f, 0.48f, 1});
@@ -999,10 +1007,29 @@ namespace {
 			}
 			ImGui::EndDisabled();
 			ImGui::PopStyleColor(3);
+			ImGui::SameLine();
+			ImGui::BeginGroup();
+			if(state.Inputs.Goal == GE::SimulationGoal::ResourceIncome)
+				ImGui::TextWrapped("Manual income targets count passive generator income only; automated simulations include 3 clicks per second.");
+			ImGui::Text("Income: %s %s per click", FormatAmount(values->Income).c_str(), state.Economy->Click->OutputResource.c_str());
+			ImGui::Text("Click level: %zu | Total button presses: %zu", manual.State().ClickUpgrades, manual.ClickCount());
+			ImGui::EndGroup();
 		}
 		ImGui::SeparatorText("Upgrades");
+		auto separateTimers = !state.Economy->IncomeTick;
 		if(ImGui::BeginTable("Upgrades", 5, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_SizingFixedFit)) {
-			for(auto label : {"Buy", "Owned", "Cost", "Income change", "Milestones"}) ImGui::TableSetupColumn(label);
+			// Sized for the widest usual amount so columns don't jump as values change.
+			float resourceWidth = 0;
+			for(auto& generator : state.Economy->Generators) {
+				resourceWidth = std::max(resourceWidth, ImGui::CalcTextSize(generator.OutputResource.c_str()).x);
+				for(auto& [resource, curve] : generator.Costs)
+					resourceWidth = std::max(resourceWidth, ImGui::CalcTextSize(resource.c_str()).x);
+			}
+			for(auto label : {"Buy", "Owned"}) ImGui::TableSetupColumn(label);
+			ImGui::TableSetupColumn("Cost", ImGuiTableColumnFlags_WidthFixed, resourceWidth + ImGui::CalcTextSize("888.88M ").x);
+			ImGui::TableSetupColumn("Income change", ImGuiTableColumnFlags_WidthFixed,
+				resourceWidth + ImGui::CalcTextSize(state.Economy->Click ? "+888.88M /click" : "+888.88M /s").x);
+			ImGui::TableSetupColumn(separateTimers ? "Payout / Milestones" : "Milestones");
 			ImGui::TableHeadersRow();
 			if(state.Economy->Click) RenderClickUpgradeRow(state);
 			auto minimum = std::ranges::min(manual.State().Generators, {}, &GE::GeneratorState::Count).Count;
@@ -1053,12 +1080,20 @@ namespace {
 					if(threshold.IncomeMultiplier != 1) income.push_back({threshold.Index, threshold.IncomeMultiplier});
 					if(threshold.SpeedMultiplier != 1) speed.push_back({threshold.Index, threshold.SpeedMultiplier});
 				}
+				// Two half-height bars fit in one row: payout above, milestones below.
+				auto barHeight = separateTimers ? (ImGui::GetFrameHeight() - 1) / 2 : 0.0f;
+				ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2{ImGui::GetStyle().ItemSpacing.x, 1});
+				if(separateTimers) {
+					if(owned > 0) RenderPayoutBar(manual, i, ImVec2{120, barHeight});
+					else ImGui::Dummy(ImVec2{120, barHeight});
+				}
 				bool shown = false;
-				RenderThresholdProgress("Income", income, owned, shown);
-				RenderThresholdProgress("Speed", speed, owned, shown);
-				RenderThresholdProgress("Payout interval", generator.PayoutIntervalMultiplier.Thresholds, owned, shown);
+				RenderThresholdProgress("Income", income, owned, shown, barHeight);
+				RenderThresholdProgress("Speed", speed, owned, shown, barHeight);
+				RenderThresholdProgress("Payout interval", generator.PayoutIntervalMultiplier.Thresholds, owned, shown, barHeight);
 				for(auto& [resource, curve] : generator.Costs)
-					RenderThresholdProgress((resource + " cost").c_str(), curve.Thresholds, owned, shown);
+					RenderThresholdProgress((resource + " cost").c_str(), curve.Thresholds, owned, shown, barHeight);
+				ImGui::PopStyleVar();
 				ImGui::PopID();
 			}
 			ImGui::EndTable();
@@ -1088,16 +1123,17 @@ namespace {
 	}
 
 	void RenderManual(Workspace& state) {
-		ImGui::SeparatorText("Objective");
-		if(state.Inputs.Goal == GE::SimulationGoal::TimeLimit) ImGui::Text("Run until %.0f s", std::ceil(state.Inputs.TimeLimitSeconds));
+		auto limit = std::ceil(state.Inputs.TimeLimitSeconds);
+		auto income = state.Inputs.Goal == GE::SimulationGoal::ResourceIncome;
+		std::string objective;
+		if(state.Inputs.Goal == GE::SimulationGoal::TimeLimit) objective = std::format("Objective: run until {:.0f} s", limit);
 		else {
-			ImGui::TextUnformatted(state.Inputs.Goal == GE::SimulationGoal::ResourceBalance ? "Reach all resource balances:" : "Reach all resource income rates:");
-			for(const auto& [resource, target] : state.Inputs.Targets) {
-				ImGui::Text("%s: %s%s", resource.c_str(), FormatAmount(target).c_str(), state.Inputs.Goal == GE::SimulationGoal::ResourceIncome ? "/s" : "");
-				if(ImGui::IsItemHovered()) ImGui::SetTooltip("Target: %.15g", target);
-			}
-			ImGui::Text("Time limit: %.0f s", std::ceil(state.Inputs.TimeLimitSeconds));
+			objective = income ? "Objective: reach income" : "Objective: reach";
+			for(const auto& [resource, target] : state.Inputs.Targets)
+				objective += std::format(" {} {}{}", FormatAmount(target), resource, income ? "/s" : "");
+			objective += std::format(" (time limit {:.0f} s)", limit);
 		}
+		ImGui::TextUnformatted(objective.c_str());
 		if(state.ManualFinished) {
 			ImGui::TextWrapped("The action sequence is finished. Replay uses the earliest affordable action times.");
 			if(!state.Worker.Running()) {

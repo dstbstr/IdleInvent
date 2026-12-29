@@ -1221,6 +1221,10 @@ TEST(GenerationTest, CancellationTimeLimitAndStallLimitKeepOnlyCompletedCandidat
 	auto perfect = Targets();
 	perfect.PurchaseWait.Weight = perfect.StreakLength.Weight = perfect.OptimizationGain.Weight = 0;
 	perfect.CompletionTime = {0, 120, 1, 120};
+	auto matched = GenerateEconomies(Example(), perfect, settings);
+	ASSERT_TRUE(matched) << matched.error();
+	EXPECT_EQ(matched->Stop, "Target match");
+	perfect.CompletionTime = {100000, 100001, 1, 120};
 	auto stalled = GenerateEconomies(Example(), perfect, settings);
 	ASSERT_TRUE(stalled) << stalled.error();
 	EXPECT_EQ(stalled->Stop, "No improvement");

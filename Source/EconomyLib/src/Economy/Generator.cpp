@@ -11,9 +11,37 @@ namespace {
 			throw std::invalid_argument("Effective payout interval must be finite and at least one millisecond.");
 		return BaseTime{static_cast<BaseTime::rep>(value)};
 	}
+
+	BaseTime Faster(BaseTime interval, const GE::Threshold& threshold, const Math::VarMap& vars) {
+		if(!std::isfinite(threshold.SpeedMultiplier) || threshold.SpeedMultiplier <= 0)
+			throw std::invalid_argument("Speed multiplier must be finite and positive.");
+		if(threshold.SpeedMultiplier == 1 || !threshold.Reached(vars)) return interval;
+		return CheckedInterval(static_cast<double>(interval.count()) / threshold.SpeedMultiplier);
+	}
 }
 
 namespace GE {
+	BaseTime Economy::TimePerPayout(const Generator& generator, const Math::VarMap& vars) const {
+		if(!IncomeTick) return generator.GetTimePerPayout(vars);
+		if(*IncomeTick <= ZeroTime) throw std::invalid_argument("The shared income tick must be positive.");
+		// Each generator carries a copy of a global milestone, so apply each count only once.
+		std::map<s32, const Threshold*> milestones;
+		for(auto& owner : Generators)
+			for(auto& threshold : owner.Thresholds) {
+				if(!threshold.AllGenerators) continue;
+				auto [found, added] = milestones.try_emplace(threshold.Index, &threshold);
+				if(!added && threshold.SpeedMultiplier > found->second->SpeedMultiplier) found->second = &threshold;
+			}
+		auto interval = *IncomeTick;
+		for(auto& [index, threshold] : milestones) interval = Faster(interval, *threshold, vars);
+		return interval;
+	}
+
+	double Economy::IncomePerSecond(const Generator& generator, const Math::VarMap& vars) const {
+		return generator.GetIncomePerPayout(vars) / static_cast<double>(TimePerPayout(generator, vars).count())
+			* static_cast<double>(OneSecond.count());
+	}
+
 	std::expected<ClickValues, std::string> EvaluateClick(const Economy& economy, size_t upgrades, size_t prestigeLevel) {
 		return ClickEvaluator(economy).Evaluate(upgrades, prestigeLevel);
 	}
@@ -84,17 +112,8 @@ namespace GE {
 			throw std::invalid_argument("Payout interval multiplier must be finite and positive.");
 		auto rate = multiplier == 1 && TimePerIncome > ZeroTime
 			? TimePerIncome : CheckedInterval(static_cast<double>(TimePerIncome.count()) * multiplier);
-		for (const auto& threshold : Thresholds) {
-			if(!std::isfinite(threshold.SpeedMultiplier) || threshold.SpeedMultiplier <= 0)
-				throw std::invalid_argument("Speed multiplier must be finite and positive.");
-			if (threshold.Reached(vars)) {
-				if(threshold.SpeedMultiplier < 1 || threshold.SpeedMultiplier >= static_cast<double>(std::numeric_limits<BaseTime::rep>::max()))
-					throw std::invalid_argument("Legacy speed multiplier cannot be represented as an integer divisor.");
-				// The legacy duration /= multiplier converted the multiplier to BaseTime::rep first.
-				rate /= static_cast<BaseTime::rep>(threshold.SpeedMultiplier);
-				if(rate <= ZeroTime) throw std::invalid_argument("Effective payout interval must be at least one millisecond.");
-			}
-		}
+		for (const auto& threshold : Thresholds)
+			rate = Faster(rate, threshold, vars);
 		return rate;
 	}
 

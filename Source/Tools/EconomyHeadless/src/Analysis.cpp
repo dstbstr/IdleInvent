@@ -507,7 +507,7 @@ namespace {
 		if(params.contains("design")) {
 			auto& value = Object(params, "design");
 			constexpr std::array keys{"name", "goal", "play_minutes", "search_seconds", "candidates", "prestige", "milestones",
-				"clicking", "waiting", "progression_consistency", "workers", "target_match"};
+				"clicking", "waiting", "progression_consistency", "income_tick_seconds", "workers", "target_match"};
 			for(auto& [key, item] : value.items())
 				if(std::ranges::find(keys, key) == keys.end()) throw std::invalid_argument("Unknown design setting: " + key);
 			if(value.contains("name")) design.Name = Text(value, "name");
@@ -520,6 +520,7 @@ namespace {
 			design.Clicking = Number(value, "clicking", design.Clicking);
 			design.Waiting = Number(value, "waiting", design.Waiting);
 			design.ProgressionConsistency = Number(value, "progression_consistency", design.ProgressionConsistency);
+			design.IncomeTickSeconds = Number(value, "income_tick_seconds", design.IncomeTickSeconds);
 			design.Workers = Integer(value, "workers", design.Workers);
 			if(value.contains("target_match")) design.TargetMatch = value.at("target_match").is_null()
 				? std::nullopt : std::optional{Number(value, "target_match", 0)};
@@ -652,6 +653,7 @@ namespace {
 			{"action_count", run.Result.Actions.size()}, {"click_upgrades", clickUpgrades},
 			{"prestige_level", run.Result.FinalState.PrestigeLevel}, {"generators", std::move(generators)}};
 		if(economy.Click) result["click"] = {{"income", economy.Click->Income}, {"cost", economy.Click->Cost}};
+		if(economy.IncomeTick) result["income_tick_seconds"] = std::chrono::duration<double>(*economy.IncomeTick).count();
 		return result;
 	}
 

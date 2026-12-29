@@ -170,7 +170,9 @@ Requests and responses use JSON-RPC 2.0; errors contain a code and message. Use 
 
 ## Design economy and library
 
-`design.run(design?, settings?, root?, economy_id?, variation_id?, save?)` runs the desktop Design Economy search; `design.start` is its background form, using `generation.status`/`cancel`. `design` takes the `design.json` fields, but `search_seconds` defaults to 30; `settings` override the derived generation settings; `economy_id` supplies a starting point. Candidates are saved like the desktop's when `root` is given, unless `save` is false, and their results (as with `generation.run`) include fitness metrics, curves and purchase totals.
+`design.run(design?, settings?, root?, economy_id?, variation_id?, save?)` runs the desktop Design Economy search; `design.start` is its background form, using `generation.status`/`cancel`. `design` takes the `design.json` fields (`income_tick_seconds` above 0 pays all generators on one shared tick), but `search_seconds` defaults to 30; `settings` override the derived generation settings; `economy_id` supplies a starting point. Candidates are saved like the desktop's when `root` is given, unless `save` is false, and their results (as with `generation.run`) include fitness metrics, curves and purchase totals.
+
+`economy.set_income_tick(milliseconds)` sets the shared tick on the open economy; 0 restores per-generator intervals.
 
 `economy.list(root)`, `scenario.list(root, economy_id)` and `run.list(root, economy_id, scenario_id)` list saved items. `run.optimize(root, economy_id, scenario_id, run_id, max_passes?, restarts?, workers?)` hill-climbs a saved run and saves the result as a new run.
 

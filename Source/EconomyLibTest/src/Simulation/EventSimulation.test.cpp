@@ -1252,6 +1252,30 @@ namespace {
 		EXPECT_EQ(strategy.Calls, 2);
 	}
 
+	TEST(EventSimulationTest, SharedTickPaysMidCyclePurchasesInFullAndSpeedsUpOnlyForGlobalMilestones) {
+		struct BuyOnce : SimulationStrategy {
+			bool Bought{};
+			std::expected<std::optional<size_t>, std::string> Choose(const EventStrategyContext&, std::span<const PurchaseCandidate> candidates) override {
+				if(Bought || candidates.empty()) return std::nullopt;
+				Bought = true;
+				return size_t{1};
+			}
+		} strategy;
+		auto generator = [](std::string name) {
+			return Generator{.Name = std::move(name), .OutputResource = "food", .Income = Curve{"x"}, .Costs = {{"food", Curve{"1"}}},
+				.TimePerIncome = OneSecond * 9, .Thresholds = {{.Index = 1, .SpeedMultiplier = 5}, {.Index = 1, .SpeedMultiplier = 2, .AllGenerators = true}}};
+		};
+		Economy economy{.Generators = {generator("Farm"), generator("Mill")}, .IncomeTick = OneSecond * 4};
+		SimulationState state{.Generators = {{1, OneSecond * 3}, {0, OneSecond * 3}}};
+		state.Resources.AddBalance("food", 1);
+		SimulationOptions options{.Goal = SimulationGoal::TimeLimit, .Resource = "food", .TimeLimit = OneSecond * 3};
+		auto result = RunEventSimulation(economy, state, options, strategy);
+		ASSERT_TRUE(result) << result.error();
+		// Buying the Mill completes the global milestone, so the 4 s tick becomes 2 s and is immediately due.
+		EXPECT_EQ(result->FinalState.Resources.GetBalance("food"), 4);
+		EXPECT_EQ(result->FinalState.Generators[0].PayoutElapsed, result->FinalState.Generators[1].PayoutElapsed);
+	}
+
 	TEST(EventSimulationTest, ShorterIntervalTriggersImmediatePayout) {
 		auto economy = Example();
 		economy.Generators.resize(1);

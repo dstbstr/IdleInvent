@@ -233,13 +233,20 @@ namespace GE {
 		}
 	}
 
-	TEST_F(MarshallerTest, LegacySpeedPreservesIntegerDivision) {
+	TEST_F(MarshallerTest, SpeedMilestonesDivideByFractionalMultipliers) {
 		std::stringstream input("g:\"Maker\" \"coins\" \"1\" 1001\nt:1 1 2.5\nt:2 1 3\n");
 		auto economy = DeserializeGenerators(input);
 		auto& generator = economy.Generators.at(0);
 		Math::VarMap vars;
 		SetCount(vars, generator, 2);
-		EXPECT_EQ(generator.GetTimePerPayout(vars), BaseTime{166});
+		EXPECT_EQ(generator.GetTimePerPayout(vars), BaseTime{133});
+	}
+
+	TEST_F(MarshallerTest, SharedIncomeTickRoundTrips) {
+		SerializeGenerators(Economy{.Name = "Shared", .IncomeTick = BaseTime{2500}}, stream);
+		EXPECT_EQ(DeserializeGenerators(stream).IncomeTick, BaseTime{2500});
+		std::stringstream invalid("h:\"Shared\"\ni:0\n");
+		EXPECT_THROW(DeserializeGenerators(invalid), std::invalid_argument);
 	}
 
 	TEST_F(MarshallerTest, GeneratorMarshaller_WithFloatingPoint_RoundTrips) {

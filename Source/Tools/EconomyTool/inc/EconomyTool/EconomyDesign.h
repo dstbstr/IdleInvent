@@ -10,6 +10,8 @@ namespace EconomyTool {
 		int PlayTimeMinutes{5}, SearchTimeSeconds{60}, Candidates{3};
 		double Prestige{50}, Milestones{75}, Clicking{25}, Waiting{25};
 		double ProgressionConsistency{50};
+		// Zero keeps a separate payout interval per generator.
+		double IncomeTickSeconds{0};
 		std::optional<double> TargetMatch{0.85};
 		int Workers{0};
 		bool operator==(const EconomyDesign&) const = default;

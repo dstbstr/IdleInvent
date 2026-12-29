@@ -433,6 +433,8 @@ namespace {
 			auto result = state.Editor.RenameGenerator(index, edit.Name);
 			if(result) state.Error.clear(); else state.Error = result.error();
 		}
+		if(auto tick = state.Editor.GetEconomy().IncomeTick)
+			ImGui::TextWrapped("This economy uses a shared %lld ms tick; the per-generator payout interval below is ignored.", static_cast<long long>(tick->count()));
 		auto duration = static_cast<int>(gen.TimePerIncome.count());
 		if(ImGui::InputInt("Payout interval (ms)", &duration)) Apply(state, state.Editor.SetPayoutInterval(index, BaseTime(duration)));
 		EditCurve("Interval multiplier", edit.Interval, [&](const std::string& value) { return state.Editor.SetIntervalCurve(index, value); });

@@ -20,6 +20,8 @@ namespace EconomyTool::Ui {
 		size_t ClickCount() const { return m_ClickCount; }
 		std::expected<std::map<std::string, double>, std::string> Costs(size_t generatorIndex) const;
 		std::expected<std::map<std::string, double>, std::string> IncomeRates() const;
+		struct PayoutProgress { BaseTime Elapsed; BaseTime Interval; };
+		std::expected<PayoutProgress, std::string> Payout(size_t generatorIndex) const;
 		std::expected<std::map<std::string, double>, std::string> PurchaseIncomeGain(size_t generatorIndex) const;
 
 	private:

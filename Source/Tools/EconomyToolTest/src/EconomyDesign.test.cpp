@@ -241,3 +241,27 @@ TEST(EconomyDesignTest, AddsGlobalMilestonesOnlyWhenMilestonesExceedHalf) {
 	EXPECT_EQ(globals(50), 0);
 	EXPECT_EQ(globals(51), 5);
 }
+
+TEST(EconomyDesignTest, SharedTickKeepsIncomeRatesAndTurnsGlobalBonusesIntoSpeed) {
+	EconomyDesign design;
+	auto separate = PrepareEconomyDesign(design);
+	design.IncomeTickSeconds = 2;
+	auto shared = PrepareEconomyDesign(design);
+	ASSERT_TRUE(separate && shared);
+	auto rate = [](const GE::Economy& economy, size_t count) {
+		Math::VarMap vars;
+		for(auto& generator : economy.Generators) vars[generator.Name + "_Count"] = static_cast<double>(count);
+		vars["x"] = static_cast<double>(count);
+		return economy.IncomePerSecond(economy.Generators.front(), vars);
+	};
+	auto& economy = shared->Scenario.Economy;
+	ASSERT_EQ(economy.IncomeTick, OneSecond * 2);
+	for(size_t count : {1, 5, 25}) EXPECT_NEAR(rate(economy, count), rate(separate->Scenario.Economy, count), rate(economy, count) * 1e-9);
+	auto restored = PrepareEconomyDesign(EconomyDesign{}, &economy);
+	ASSERT_TRUE(restored);
+	EXPECT_FALSE(restored->Scenario.Economy.IncomeTick);
+	EXPECT_NEAR(rate(restored->Scenario.Economy, 1), rate(separate->Scenario.Economy, 1), 1e-9);
+	design.IncomeTickSeconds = -1;
+	EXPECT_FALSE(PrepareEconomyDesign(design));
+}
+

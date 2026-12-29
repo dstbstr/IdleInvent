@@ -211,12 +211,25 @@ namespace EconomyTool::Ui {
 				if(!count(i)) continue;
 				GE::SetCount(vars, generator, count(i));
 				auto payout = generator.GetIncomePerPayout(vars) * m_Economy.PrestigeMultiplier(m_State.PrestigeLevel);
-				auto interval = generator.GetTimePerPayout(vars);
+				auto interval = m_Economy.TimePerPayout(generator, vars);
 				if(!std::isfinite(payout) || payout < 0 || interval <= ZeroTime) return std::unexpected("Invalid generator production.");
 				rate += payout * static_cast<f64>(OneSecond.count()) / interval.count();
 				if(!std::isfinite(rate)) return std::unexpected("Income rate must be finite.");
 			}
 			return rates;
+		} catch(const std::logic_error& error) {
+			return std::unexpected(std::string("Cannot evaluate economy: ") + error.what());
+		}
+	}
+
+	std::expected<ManualSession::PayoutProgress, std::string> ManualSession::Payout(size_t generatorIndex) const {
+		if(generatorIndex >= m_Economy.Generators.size()) return std::unexpected("Invalid generator index.");
+		try {
+			Math::VarMap vars;
+			for(size_t i = 0; i < m_Economy.Generators.size(); ++i)
+				GE::SetCount(vars, m_Economy.Generators[i], m_State.Generators[i].Count);
+			auto interval = m_Economy.TimePerPayout(m_Economy.Generators[generatorIndex], vars);
+			return PayoutProgress{m_State.Generators[generatorIndex].PayoutElapsed, interval};
 		} catch(const std::logic_error& error) {
 			return std::unexpected(std::string("Cannot evaluate economy: ") + error.what());
 		}

@@ -219,8 +219,9 @@ namespace {
 			auto& generator = economy.Generators[i];
 			if(settings.VaryIncome) apply(generator.Income, true);
 			if(settings.VaryCosts) for(auto& [resource, curve] : generator.Costs) apply(curve, false);
-			if(!intervals.empty()) generator.TimePerIncome = intervals[i];
+			if(!intervals.empty() && !economy.IncomeTick) generator.TimePerIncome = intervals[i];
 		}
+		if(!intervals.empty() && economy.IncomeTick) economy.IncomeTick = intervals.front();
 		if(economy.Click) {
 			// Level zero already has click income, so both click curves anchor at x=0 like costs.
 			auto applyClick = [&](std::string& expression) {
@@ -383,9 +384,9 @@ namespace {
 				for(auto i : m_Compared) {
 					auto& generator = economy.Generators[i];
 					auto& namedCount = vars.at(m_CountKeys[i]);
-					auto before = count == 0 ? 0.0 : generator.GetIncomePerSecond(vars);
+					auto before = count == 0 ? 0.0 : economy.IncomePerSecond(generator, vars);
 					vars.at("x") = namedCount = owned + 1;
-					auto after = generator.GetIncomePerSecond(vars);
+					auto after = economy.IncomePerSecond(generator, vars);
 					vars.at("x") = namedCount = owned;
 					gains[i] = after - before;
 					prices[i].clear();
@@ -577,7 +578,7 @@ namespace EconomyTool {
 			auto cost = price->second.Evaluate(vars);
 			auto& count = vars.at(generator.Name + "_Count");
 			vars.at("x") = count = 1;
-			auto gain = generator.GetIncomePerSecond(vars);
+			auto gain = economy.IncomePerSecond(generator, vars);
 			vars.at("x") = count = 0;
 			if(gain > 0) best = std::min(best, cost / gain);
 		}
@@ -789,7 +790,10 @@ namespace EconomyTool {
 		std::vector<std::optional<GenerationShape>> originalShapes(shapeGroups.size());
 		std::vector<BaseTime> originalIntervals;
 		if(settings.VaryIntervals)
-			for(auto& generator : scenario.Economy.Generators) originalIntervals.push_back(generator.TimePerIncome);
+		{
+			if(scenario.Economy.IncomeTick) originalIntervals.push_back(*scenario.Economy.IncomeTick);
+			else for(auto& generator : scenario.Economy.Generators) originalIntervals.push_back(generator.TimePerIncome);
+		}
 		std::vector<GenerationCandidate> parents;
 		auto phaseStarted = Clock::now();
 		auto baseline = screen(original, originalShapes, originalIntervals, {}, scenario.Economy.Prestige, true);
@@ -925,8 +929,9 @@ namespace EconomyTool {
 			++output.Passes;
 			stalled = improved ? 0 : stalled + 1;
 			report();
-			if(settings.TargetMatch && output.Candidates.size() >= static_cast<size_t>(settings.Keep)
-				&& output.Candidates.back().Fitness.Score >= *settings.TargetMatch) {
+			// A perfect set cannot improve, so it also ends searches without a target.
+			auto enough = std::min(settings.TargetMatch.value_or(1.0), 1.0 - 1e-9);
+			if(output.Candidates.size() >= static_cast<size_t>(settings.Keep) && output.Candidates.back().Fitness.Score >= enough) {
 				output.Stop = settings.DeferredOptimization ? "Screening target match" : "Target match"; break;
 			}
 			if(stalled >= static_cast<size_t>(settings.StalledPasses)) { output.Stop = "No improvement"; break; }

@@ -29,6 +29,7 @@ namespace EconomyEditor {
 		Result SetEconomyName(std::string name);
 		Result SetPrestige(std::optional<GE::PrestigeRule> rule);
 		Result SetClick(std::optional<GE::ClickRule> rule);
+		Result SetIncomeTick(std::optional<BaseTime> interval);
 		std::expected<size_t, std::string> AddGenerator(std::string name);
 		Result RemoveGenerator(size_t index);
 		Result RenameGenerator(size_t index, std::string name);

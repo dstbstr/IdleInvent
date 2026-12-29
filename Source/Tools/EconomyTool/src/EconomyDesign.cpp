@@ -27,6 +27,8 @@ namespace {
 		for(auto value : {design.Prestige, design.Milestones, design.Clicking, design.Waiting, design.ProgressionConsistency})
 			if(!std::isfinite(value) || value < 0 || value > 100)
 				return std::unexpected("Experience parameters must be within [0, 100].");
+		if(design.IncomeTickSeconds != 0 && !(design.IncomeTickSeconds >= 0.1 && design.IncomeTickSeconds <= 60))
+			return std::unexpected("The shared income tick must be 0 (off) or within [0.1, 60] seconds.");
 		if(design.TargetMatch && (!std::isfinite(*design.TargetMatch) || *design.TargetMatch <= 0 || *design.TargetMatch > 1))
 			return std::unexpected("Target match must be within (0, 1].");
 		if(design.Workers < 0) return std::unexpected("Workers must be nonnegative; zero selects automatically.");
@@ -75,6 +77,16 @@ namespace EconomyTool {
 				}
 			}
 		}
+		std::optional<BaseTime> tick;
+		if(design.IncomeTickSeconds > 0) tick = BaseTime{static_cast<BaseTime::rep>(std::llround(design.IncomeTickSeconds * OneSecond.count()))};
+		// Changing how often generators pay must not change what they earn per second.
+		for(auto& generator : seed->Generators) {
+			auto before = seed->IncomeTick.value_or(generator.TimePerIncome), after = tick.value_or(generator.TimePerIncome);
+			if(before != after)
+				generator.Income.SetExpression("(" + generator.Income.GetExpression() + ") * "
+					+ std::format("{:.17g}", static_cast<double>(after.count()) / static_cast<double>(before.count())));
+		}
+		seed->IncomeTick = tick;
 		for(auto& generator : seed->Generators) {
 			generator.Thresholds.clear();
 			generator.Income.Thresholds.clear();
@@ -85,7 +97,8 @@ namespace EconomyTool {
 				for(auto count : counts) {
 					generator.Thresholds.push_back({count, std::lerp(1.1, 3.0, milestones), 1, false});
 					// Matches the fixed all-generator bonus used by generation.
-					if(milestones > 0.5) generator.Thresholds.push_back({count, 2, 1, true});
+					// A shared tick shows the same bonus as faster payouts.
+					if(milestones > 0.5) generator.Thresholds.push_back({count, tick ? 1.0 : 2.0, tick ? 2.0 : 1.0, true});
 				}
 			}
 		}
@@ -160,6 +173,7 @@ namespace EconomyTool {
 			{"search_seconds", design.SearchTimeSeconds}, {"candidates", design.Candidates}, {"prestige", design.Prestige},
 			{"milestones", design.Milestones}, {"clicking", design.Clicking}, {"waiting", design.Waiting},
 			{"progression_consistency", design.ProgressionConsistency},
+			{"income_tick_seconds", design.IncomeTickSeconds},
 			{"workers", design.Workers},
 			{"target_match", design.TargetMatch ? Json(*design.TargetMatch) : Json(nullptr)}}.dump(2) + "\n";
 		std::filesystem::create_directories(directory);
@@ -204,6 +218,7 @@ namespace EconomyTool {
 		design.Clicking = value.at("clicking").get<double>();
 		design.Waiting = value.at("waiting").get<double>();
 		design.ProgressionConsistency = value.value("progression_consistency", design.ProgressionConsistency);
+		design.IncomeTickSeconds = value.value("income_tick_seconds", design.IncomeTickSeconds);
 		if(value.contains("workers")) {
 			auto& workers = value.at("workers");
 			if(!workers.is_number_integer() || workers < 0 || workers > std::numeric_limits<int>::max())

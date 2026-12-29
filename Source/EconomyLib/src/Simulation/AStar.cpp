@@ -46,7 +46,7 @@ namespace {
 				auto count = first + added;
 				SetCount(vars, generator, count);
 				auto income = count ? generator.GetIncomePerPayout(vars) : 0.0;
-				auto interval = generator.GetTimePerPayout(vars);
+				auto interval = economy.TimePerPayout(generator, vars);
 				if(!added) table.Interval = interval;
 				if(interval != table.Interval) throw std::invalid_argument("A* requires fixed effective payout intervals.");
 				if(!std::isfinite(income) || income < 0 || (!table.Income.empty() && income < table.Income.back()))

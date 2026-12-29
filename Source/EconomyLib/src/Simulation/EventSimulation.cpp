@@ -195,7 +195,7 @@ namespace {
 					if(!count) continue;
 					auto& generator = context.EconomyData.Generators[i];
 					SetCount(vars, generator, count);
-					auto rate = generator.GetIncomePerSecond(vars) * context.EconomyData.PrestigeMultiplier(context.State.PrestigeLevel);
+					auto rate = context.EconomyData.IncomePerSecond(generator, vars) * context.EconomyData.PrestigeMultiplier(context.State.PrestigeLevel);
 					if(!std::isfinite(rate) || rate < 0 || !std::isfinite(total + rate)) return std::unexpected("Opportunist requires finite nonnegative income rates.");
 					total += rate;
 				}
@@ -281,7 +281,7 @@ namespace {
 						std::erase_if(without.Income.Thresholds, [&](auto& t) { return t.Index == static_cast<s32>(*next); });
 						std::erase_if(without.PayoutIntervalMultiplier.Thresholds, [&](auto& t) { return t.Index == static_cast<s32>(*next); });
 						SetCount(vars, generator, *next);
-						auto bonus = (generator.GetIncomePerSecond(vars) - without.GetIncomePerSecond(vars))
+						auto bonus = (context.EconomyData.IncomePerSecond(generator, vars) - context.EconomyData.IncomePerSecond(without, vars))
 							* context.EconomyData.PrestigeMultiplier(context.State.PrestigeLevel);
 						SetCount(vars, generator, count);
 						if(!std::isfinite(bonus)) return std::unexpected("Opportunist requires finite milestone income gains.");
@@ -752,7 +752,8 @@ namespace GE {
 			auto& gen = economy.Generators[i];
 			auto& current = state.Generators[i];
 			if(gen.Name.empty() || !names.insert(gen.Name).second || gen.OutputResource.empty() || gen.TimePerIncome <= ZeroTime) return std::unexpected("Generators require unique names, output resources, and positive intervals.");
-			if(current.PayoutElapsed < ZeroTime || (!current.Count && current.PayoutElapsed != ZeroTime)) return std::unexpected("Invalid starting payout progress.");
+			if(current.PayoutElapsed < ZeroTime || (!economy.IncomeTick && !current.Count && current.PayoutElapsed != ZeroTime)
+				|| (economy.IncomeTick && current.PayoutElapsed != state.Generators.front().PayoutElapsed)) return std::unexpected("Invalid starting payout progress.");
 			for(const auto& threshold : gen.Thresholds)
 				if(threshold.Index < 0 || !std::isfinite(threshold.IncomeMultiplier) || threshold.IncomeMultiplier <= 0 || !std::isfinite(threshold.SpeedMultiplier) || threshold.SpeedMultiplier <= 0) return std::unexpected("Invalid threshold.");
 		}
@@ -769,6 +770,8 @@ namespace GE {
 		std::vector<std::vector<std::pair<std::string, f64>>> costs(economy.Generators.size() + (economy.Click ? 2 : economy.Prestige ? 1 : 0));
 		double clickIncome = 0;
 		bool productionDirty = true, costsDirty = true;
+		// A shared tick keeps running for unowned generators so that all timers stay together.
+		auto runs = [&](size_t index) { return economy.IncomeTick || current.Generators[index].Count; };
 		try {
 			while(true) {
 				if(stopToken.stop_requested()) return EventSimulationResult{.Stop = SimulationStop::Cancelled};
@@ -784,7 +787,7 @@ namespace GE {
 						auto& gen = economy.Generators[i];
 						auto& item = current.Generators[i];
 						SetCount(vars, gen, item.Count);
-						auto interval = gen.GetTimePerPayout(vars);
+						auto interval = economy.TimePerPayout(gen, vars);
 						if(interval <= ZeroTime) return std::unexpected("Effective payout interval must be positive.");
 						auto payout = item.Count ? gen.GetIncomePerPayout(vars) * economy.PrestigeMultiplier(current.PrestigeLevel) : 0.0;
 						if(!std::isfinite(payout) || payout < 0) return std::unexpected("Payout must be finite and nonnegative.");
@@ -819,12 +822,12 @@ namespace GE {
 
 				bool due = false;
 				for(size_t i = 0; i < production.size(); ++i) {
-					if(!current.Generators[i].Count || current.Generators[i].PayoutElapsed != production[i].Interval) continue;
+					if(!runs(i) || current.Generators[i].PayoutElapsed != production[i].Interval) continue;
 					current.Generators[i].PayoutElapsed = ZeroTime;
 					auto& resource = economy.Generators[i].OutputResource;
 					if(!std::isfinite(current.Resources.GetBalance(resource) + production[i].Payout)) return std::unexpected("Resource balance became non-finite.");
 					current.Resources.AddBalance(resource, production[i].Payout);
-					due = true;
+					if(current.Generators[i].Count) due = true;
 				}
 				if(due) { ++events; continue; }
 
@@ -931,17 +934,22 @@ namespace GE {
 					for(const auto& [resource, cost] : costs[index]) current.Resources.AddBalance(resource, -cost);
 					++current.Generators[index].Count;
 					productionDirty = costsDirty = true;
-					SetCount(vars, economy.Generators[index], current.Generators[index].Count);
-					auto interval = economy.Generators[index].GetTimePerPayout(vars);
-					if(interval <= ZeroTime) return std::unexpected("Effective payout interval must be positive.");
-					current.Generators[index].PayoutElapsed = std::min(current.Generators[index].PayoutElapsed, interval);
+					// A global milestone can shorten every timer, not only the purchased one.
+					for(size_t i = 0; i < economy.Generators.size(); ++i) vars[economy.Generators[i].Name + "_Count"] = static_cast<f64>(current.Generators[i].Count);
+					for(size_t i = 0; i < economy.Generators.size(); ++i) {
+						if(!runs(i)) continue;
+						SetCount(vars, economy.Generators[i], current.Generators[i].Count);
+						auto interval = economy.TimePerPayout(economy.Generators[i], vars);
+						if(interval <= ZeroTime) return std::unexpected("Effective payout interval must be positive.");
+						current.Generators[i].PayoutElapsed = std::min(current.Generators[i].PayoutElapsed, interval);
+					}
 					result.Actions.push_back({index, elapsed});
 					++events;
 					pending.reset(); needChoice = true;
 					continue;
 				}
 				auto advance = options.TimeLimit - elapsed;
-				for(size_t i = 0; i < production.size(); ++i) if(current.Generators[i].Count) advance = std::min(advance, production[i].Interval - current.Generators[i].PayoutElapsed);
+				for(size_t i = 0; i < production.size(); ++i) if(runs(i)) advance = std::min(advance, production[i].Interval - current.Generators[i].PayoutElapsed);
 				if(economy.Click && options.Clicking == ClickMode::ThreePerSecond)
 					advance = std::min(advance, BaseTime{(1000 - current.ClickPhase + 2) / 3});
 				elapsed += advance;
@@ -957,7 +965,7 @@ namespace GE {
 					current.ClickPhase = phase % 1000;
 				}
 				for(size_t i = 0; i < production.size(); ++i) {
-					if(!current.Generators[i].Count) continue;
+					if(!runs(i)) continue;
 					auto& progress = current.Generators[i].PayoutElapsed;
 					progress += advance;
 					if(progress == production[i].Interval) {
@@ -965,7 +973,7 @@ namespace GE {
 						auto& resource = economy.Generators[i].OutputResource;
 						if(!std::isfinite(current.Resources.GetBalance(resource) + production[i].Payout)) return std::unexpected("Resource balance became non-finite.");
 						current.Resources.AddBalance(resource, production[i].Payout);
-						paid = true;
+						if(current.Generators[i].Count) paid = true;
 					}
 				}
 				if(paid) ++events;

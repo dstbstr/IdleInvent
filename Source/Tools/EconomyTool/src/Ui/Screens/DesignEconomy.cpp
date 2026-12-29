@@ -211,6 +211,15 @@ namespace EconomyTool::Ui::Screens::DesignEconomy {
 			IntentSlider("Clicks", settings.Clicking);
 			IntentSlider("Forced waiting", settings.Waiting, false);
 			IntentSlider("Progression Consistency", settings.ProgressionConsistency);
+			SearchRow("Shared income tick");
+			auto shared = settings.IncomeTickSeconds > 0;
+			if(ImGui::Checkbox("##SharedTick", &shared)) settings.IncomeTickSeconds = shared ? 3 : 0;
+			if(ImGui::IsItemHovered()) ImGui::SetTooltip("All generators pay together. Global milestones (Milestones above 50%) speed up the tick. Off: each generator has its own timer.");
+			if(shared) {
+				ImGui::SameLine();
+				ImGui::SetNextItemWidth(-1);
+				ImGui::InputDouble("##TickSeconds", &settings.IncomeTickSeconds, 0, 0, "%.1f s");
+			}
 			ImGui::EndTable();
 		}
 		ImGui::SeparatorText("Search");
@@ -227,6 +236,7 @@ namespace EconomyTool::Ui::Screens::DesignEconomy {
 			auto stopAtMatch = settings.TargetMatch.has_value();
 			if(ImGui::Checkbox("##StopAtMatch", &stopAtMatch))
 				settings.TargetMatch = stopAtMatch ? std::optional{0.85} : std::nullopt;
+			if(ImGui::IsItemHovered()) ImGui::SetTooltip("Stop early once every kept candidate reaches this match. Unchecked: stop early only at 100%%.");
 			ImGui::SameLine();
 			ImGui::BeginDisabled(!stopAtMatch);
 			ImGui::SetNextItemWidth(-1);

@@ -111,6 +111,11 @@ namespace EconomyEditor {
 		}
 		return {};
 	}
+	Result Editor::SetIncomeTick(std::optional<BaseTime> interval) {
+		if(interval && interval->count() <= 0) return std::unexpected("The shared income tick must be positive.");
+		if(m_Economy.IncomeTick != interval) { m_Economy.IncomeTick = interval; m_Dirty = true; }
+		return {};
+	}
 	Result Editor::SetPayoutInterval(size_t index, BaseTime interval) {
 		if(index >= m_Economy.Generators.size()) return std::unexpected("Generator index is out of range.");
 		if(interval.count() <= 0) return std::unexpected("Payout interval must be positive.");

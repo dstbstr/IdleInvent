@@ -38,6 +38,11 @@ namespace GE {
 		std::vector<Generator> Generators{};
 		std::optional<PrestigeRule> Prestige{};
 		std::optional<ClickRule> Click{};
+		// When set, every generator pays on this one shared timer. Only global milestones speed it up;
+		// per-generator intervals, interval curves and local speed milestones are ignored.
+		std::optional<BaseTime> IncomeTick{};
+		BaseTime TimePerPayout(const Generator& generator, const Math::VarMap& vars) const;
+		double IncomePerSecond(const Generator& generator, const Math::VarMap& vars) const;
 		double PrestigeMultiplier(size_t level) const { return Prestige ? Prestige->Multiplier(level) : 1; }
 		bool ValidAction(size_t index) const {
 			return index < Generators.size() || (index == Generators.size() && Prestige) || (index == Generators.size() + 1 && Click);

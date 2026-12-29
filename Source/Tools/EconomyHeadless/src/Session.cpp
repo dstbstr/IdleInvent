@@ -81,6 +81,7 @@ namespace {
 				{"income_curve", DescribeCurve(gen.Income)}, {"interval_curve", DescribeCurve(gen.PayoutIntervalMultiplier)}, {"cost_curves", std::move(costCurves)}});
 		}
 		Json result{{"name", economy.Name}, {"generators", std::move(generators)}};
+		if(economy.IncomeTick) result["income_tick_milliseconds"] = economy.IncomeTick->count();
 		if(economy.Prestige) result["prestige"] = {{"type", "discrete"}, {"resource", economy.Prestige->Resource},
 			{"requirement", economy.Prestige->Requirement}, {"bonus_per_level", economy.Prestige->BonusPerLevel}, {"compounding", economy.Prestige->Compounding}};
 		if(economy.Click) result["click"] = {{"output_resource", economy.Click->OutputResource}, {"income", economy.Click->Income},
@@ -104,7 +105,7 @@ namespace EconomyHeadless {
 	bool Session::Register(Rpc::Server& server) {
 		if(!RegisterAnalysis(server)) return false;
 		constexpr std::array methods{
-			"economy.new", "economy.open", "economy.close", "economy.inspect", "economy.set_name", "economy.set_prestige", "economy.set_click", "economy.save", "economy.save_as", "economy.duplicate",
+			"economy.new", "economy.open", "economy.close", "economy.inspect", "economy.set_name", "economy.set_prestige", "economy.set_click", "economy.set_income_tick", "economy.save", "economy.save_as", "economy.duplicate",
 			"generator.add", "generator.remove", "generator.rename", "generator.set_output", "generator.set_income", "generator.set_interval", "generator.set_interval_curve",
 			"cost.add", "cost.remove", "cost.rename", "cost.set_curve", "threshold.add", "threshold.set", "threshold.remove",
 			"curve_threshold.add", "curve_threshold.set", "curve_threshold.remove"
@@ -182,6 +183,13 @@ namespace EconomyHeadless {
 			}
 			if(auto valid = GE::ValidatePrestige(draft); !valid) return Invalid(valid.error());
 			return Done(editor.SetPrestige(std::move(draft.Prestige)));
+		}
+		if(method == "economy.set_income_tick") {
+			// Zero restores per-generator intervals.
+			auto value = Index(params, "milliseconds");
+			if(!value || *value > static_cast<size_t>(std::numeric_limits<BaseTime::rep>::max())) return Invalid("Expected valid milliseconds");
+			if(!*value) return Done(editor.SetIncomeTick(std::nullopt));
+			return Done(editor.SetIncomeTick(BaseTime(static_cast<BaseTime::rep>(*value))));
 		}
 		if(method == "economy.set_click") {
 			if(params.contains("enabled")) {

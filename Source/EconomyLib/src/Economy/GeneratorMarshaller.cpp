@@ -125,6 +125,7 @@ namespace GE {
 			if(rule.Type != PrestigeType::Discrete) throw std::invalid_argument("Unsupported prestige type.");
 			os << "p:discrete " << std::quoted(rule.Resource) << ' ' << std::quoted(rule.Requirement) << std::format(" {}{}\n", rule.BonusPerLevel, rule.Compounding ? " compound" : "");
 		}
+		if(economy.IncomeTick) os << "i:" << economy.IncomeTick->count() << '\n';
 		if(economy.Click) {
 			auto& click = *economy.Click;
 			os << "k:" << std::quoted(click.OutputResource) << ' ' << std::quoted(click.Income) << ' '
@@ -163,6 +164,12 @@ namespace GE {
 					rule.Compounding = true;
 				}
 				result.Prestige = std::move(rule);
+			} else if(line.starts_with("i:")) {
+				std::istringstream iss(line.substr(2));
+				BaseTime::rep duration{};
+				if(result.IncomeTick || !(iss >> duration) || duration <= 0 || !(iss >> std::ws).eof())
+					throw std::invalid_argument("Invalid income tick: " + line);
+				result.IncomeTick = BaseTime{duration};
 			} else if(line.starts_with("k:")) {
 				std::istringstream iss(line.substr(2));
 				ClickRule rule;

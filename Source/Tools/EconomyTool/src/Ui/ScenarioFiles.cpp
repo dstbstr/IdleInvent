@@ -68,6 +68,7 @@ namespace EconomyTool::Ui {
 					{"thresholds", std::move(thresholds)}});
 			}
 			json result{{"name", economy.Name}, {"generators", std::move(generators)}};
+			if(economy.IncomeTick) result["incomeTick"] = economy.IncomeTick->count();
 			if(economy.Prestige) result["prestige"] = {{"type", "discrete"}, {"resource", economy.Prestige->Resource},
 				{"requirement", economy.Prestige->Requirement}, {"bonusPerLevel", economy.Prestige->BonusPerLevel}};
 			if(economy.Prestige && economy.Prestige->Compounding) result["prestige"]["compounding"] = true;
@@ -111,6 +112,7 @@ namespace EconomyTool::Ui {
 						thresholds->push_back({threshold.at("index").get<s32>(), threshold.at("multiplier").get<double>()});
 				}
 			}
+			if(value.contains("incomeTick")) economy.IncomeTick = BaseTime{value.at("incomeTick").get<BaseTime::rep>()};
 			for(const auto& item : value.at("generators")) {
 				RequireObject(item, "Generator snapshot");
 				RequireObject(item.at("costs"), "Generator costs");
