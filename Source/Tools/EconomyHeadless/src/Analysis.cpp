@@ -507,7 +507,7 @@ namespace {
 		if(params.contains("design")) {
 			auto& value = Object(params, "design");
 			constexpr std::array keys{"name", "goal", "play_minutes", "search_seconds", "candidates", "prestige", "milestones",
-				"clicking", "waiting", "progression_consistency", "income_tick_seconds", "workers", "target_match"};
+				"clicking", "waiting", "progression_consistency", "shared_income_tick", "payout_seconds", "workers", "target_match"};
 			for(auto& [key, item] : value.items())
 				if(std::ranges::find(keys, key) == keys.end()) throw std::invalid_argument("Unknown design setting: " + key);
 			if(value.contains("name")) design.Name = Text(value, "name");
@@ -520,7 +520,8 @@ namespace {
 			design.Clicking = Number(value, "clicking", design.Clicking);
 			design.Waiting = Number(value, "waiting", design.Waiting);
 			design.ProgressionConsistency = Number(value, "progression_consistency", design.ProgressionConsistency);
-			design.IncomeTickSeconds = Number(value, "income_tick_seconds", design.IncomeTickSeconds);
+			if(value.contains("shared_income_tick")) design.SharedIncomeTick = value.at("shared_income_tick").get<bool>();
+			design.PayoutSeconds = Number(value, "payout_seconds", design.PayoutSeconds);
 			design.Workers = Integer(value, "workers", design.Workers);
 			if(value.contains("target_match")) design.TargetMatch = value.at("target_match").is_null()
 				? std::nullopt : std::optional{Number(value, "target_match", 0)};

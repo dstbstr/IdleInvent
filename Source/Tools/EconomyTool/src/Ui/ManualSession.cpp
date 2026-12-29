@@ -172,12 +172,20 @@ namespace EconomyTool::Ui {
 	}
 
 	std::expected<std::map<std::string, double>, std::string> ManualSession::PurchaseIncomeGain(size_t generatorIndex) const {
+		return PurchaseGain(generatorIndex, false);
+	}
+
+	std::expected<std::map<std::string, double>, std::string> ManualSession::PurchasePayoutGain(size_t generatorIndex) const {
+		return PurchaseGain(generatorIndex, true);
+	}
+
+	std::expected<std::map<std::string, double>, std::string> ManualSession::PurchaseGain(size_t generatorIndex, bool perPayout) const {
 		if(generatorIndex >= m_Economy.Generators.size()) return std::unexpected("Invalid generator index.");
 		if(m_State.Generators[generatorIndex].Count == std::numeric_limits<size_t>::max())
 			return std::unexpected("Generator count is too large.");
-		auto before = IncomeRates();
+		auto before = IncomeRates(std::nullopt, perPayout);
 		if(!before) return std::unexpected(before.error());
-		auto after = IncomeRates(generatorIndex);
+		auto after = IncomeRates(generatorIndex, perPayout);
 		if(!after) return std::unexpected(after.error());
 		for(auto& [resource, rate] : *after) {
 			rate -= before->at(resource);
@@ -186,7 +194,7 @@ namespace EconomyTool::Ui {
 		return after;
 	}
 
-	std::expected<std::map<std::string, double>, std::string> ManualSession::IncomeRates(std::optional<size_t> purchase) const {
+	std::expected<std::map<std::string, double>, std::string> ManualSession::IncomeRates(std::optional<size_t> purchase, bool perPayout) const {
 		try {
 			auto count = [&](size_t i) { return m_State.Generators[i].Count + (purchase == i ? 1u : 0u); };
 			Math::VarMap vars;
@@ -213,7 +221,7 @@ namespace EconomyTool::Ui {
 				auto payout = generator.GetIncomePerPayout(vars) * m_Economy.PrestigeMultiplier(m_State.PrestigeLevel);
 				auto interval = m_Economy.TimePerPayout(generator, vars);
 				if(!std::isfinite(payout) || payout < 0 || interval <= ZeroTime) return std::unexpected("Invalid generator production.");
-				rate += payout * static_cast<f64>(OneSecond.count()) / interval.count();
+				rate += perPayout ? payout : payout * static_cast<f64>(OneSecond.count()) / interval.count();
 				if(!std::isfinite(rate)) return std::unexpected("Income rate must be finite.");
 			}
 			return rates;

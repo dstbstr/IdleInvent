@@ -23,10 +23,13 @@ namespace EconomyTool::Ui {
 		struct PayoutProgress { BaseTime Elapsed; BaseTime Interval; };
 		std::expected<PayoutProgress, std::string> Payout(size_t generatorIndex) const;
 		std::expected<std::map<std::string, double>, std::string> PurchaseIncomeGain(size_t generatorIndex) const;
+		// Change in the amounts paid by one payout of every generator.
+		std::expected<std::map<std::string, double>, std::string> PurchasePayoutGain(size_t generatorIndex) const;
 
 	private:
 		std::expected<bool, std::string> PerformAction(size_t actionIndex);
-		std::expected<std::map<std::string, double>, std::string> IncomeRates(std::optional<size_t> purchase) const;
+		std::expected<std::map<std::string, double>, std::string> IncomeRates(std::optional<size_t> purchase, bool perPayout = false) const;
+		std::expected<std::map<std::string, double>, std::string> PurchaseGain(size_t generatorIndex, bool perPayout) const;
 		ManualSession(GE::Economy economy, GE::SimulationState start, GE::SimulationOptions options);
 		GE::Economy m_Economy;
 		GE::SimulationState m_State;

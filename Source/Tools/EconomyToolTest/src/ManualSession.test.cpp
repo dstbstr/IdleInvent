@@ -337,6 +337,7 @@ namespace {
 		auto gain = session->PurchaseIncomeGain(0);
 		ASSERT_TRUE(gain) << gain.error();
 		EXPECT_DOUBLE_EQ(gain->at("food"), 4.875);
+		EXPECT_DOUBLE_EQ(session->PurchasePayoutGain(0)->at("food"), 9.75);
 		EXPECT_EQ(session->State().Generators[0].Count, 1u);
 		EXPECT_EQ(session->State().Resources.GetBalance("food"), 0);
 		EXPECT_EQ(session->Elapsed(), ZeroTime);

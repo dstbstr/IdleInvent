@@ -23,6 +23,8 @@ namespace EconomyTool {
 		bool VaryShapes{false}, VaryIntervals{false};
 		bool ShareIncomeFamily{true}, ShareCostFamily{true};
 		double MinimumIntervalSeconds{0.1}, MaximumIntervalSeconds{10};
+		// Rescales income with interval changes, so intervals only change pacing.
+		bool PreservePayoutIncome{false};
 		bool VaryThresholds{false};
 		double MinimumThresholdMultiplier{2}, MaximumThresholdMultiplier{5};
 		double ThresholdJitterPercent{15};
@@ -66,6 +68,8 @@ namespace EconomyTool {
 		std::vector<double> ThresholdMultipliers;
 		CandidateTiming Timing;
 		PlaythroughProfile Profile;
+		// Shared-tick speed bonus at each all-generator milestone.
+		std::vector<double> TickSpeeds;
 	};
 
 	struct GenerationStage {

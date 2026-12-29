@@ -245,7 +245,7 @@ TEST(EconomyDesignTest, AddsGlobalMilestonesOnlyWhenMilestonesExceedHalf) {
 TEST(EconomyDesignTest, SharedTickKeepsIncomeRatesAndTurnsGlobalBonusesIntoSpeed) {
 	EconomyDesign design;
 	auto separate = PrepareEconomyDesign(design);
-	design.IncomeTickSeconds = 2;
+	design.SharedIncomeTick = true;
 	auto shared = PrepareEconomyDesign(design);
 	ASSERT_TRUE(separate && shared);
 	auto rate = [](const GE::Economy& economy, size_t count) {
@@ -256,12 +256,53 @@ TEST(EconomyDesignTest, SharedTickKeepsIncomeRatesAndTurnsGlobalBonusesIntoSpeed
 	};
 	auto& economy = shared->Scenario.Economy;
 	ASSERT_EQ(economy.IncomeTick, OneSecond * 2);
-	for(size_t count : {1, 5, 25}) EXPECT_NEAR(rate(economy, count), rate(separate->Scenario.Economy, count), rate(economy, count) * 1e-9);
+	for(size_t count : {1, 5, 25}) EXPECT_NEAR(rate(economy, count), rate(separate->Scenario.Economy, count), rate(economy, count) * 0.01); // Millisecond rounding
 	auto restored = PrepareEconomyDesign(EconomyDesign{}, &economy);
 	ASSERT_TRUE(restored);
 	EXPECT_FALSE(restored->Scenario.Economy.IncomeTick);
 	EXPECT_NEAR(rate(restored->Scenario.Economy, 1), rate(separate->Scenario.Economy, 1), 1e-9);
-	design.IncomeTickSeconds = -1;
+	design.PayoutSeconds = 0.1;
 	EXPECT_FALSE(PrepareEconomyDesign(design));
 }
 
+TEST(EconomyDesignTest, SearchVariesPayoutPacingWithoutChangingEarnings) {
+	for(auto shared : {false, true}) {
+		EconomyDesign design;
+		design.Prestige = design.Clicking = 0;
+		design.SharedIncomeTick = shared;
+		design.PlayTimeMinutes = 1;
+		design.TargetMatch.reset();
+		auto setup = PrepareEconomyDesign(design);
+		ASSERT_TRUE(setup) << setup.error();
+		auto search = setup->Search;
+		search.VaryIncome = search.VaryCosts = false;
+		search.Starts = search.Variations = search.MaxPasses = 2;
+		search.OptimizerSeconds = 0.5;
+		search.MinimumDiversity = 0;
+		auto result = GenerateEconomies(setup->Scenario, setup->Targets, search);
+		ASSERT_TRUE(result) << result.error();
+		ASSERT_FALSE(result->Candidates.empty());
+		auto rate = [](const GE::Economy& economy) {
+			Math::VarMap vars{{"x", 1}};
+			for(auto& generator : economy.Generators) vars[generator.Name + "_Count"] = 1;
+			return economy.IncomePerSecond(economy.Generators.back(), vars);
+		};
+		auto expected = rate(setup->Scenario.Economy);
+		for(auto& candidate : result->Candidates) {
+			EXPECT_NEAR(rate(candidate.Source.Economy), expected, expected * 1e-9);
+			for(auto interval : candidate.PayoutIntervals) {
+				EXPECT_GE(interval, OneSecond);
+				EXPECT_LE(interval, OneSecond * 4);
+			}
+			EXPECT_EQ(candidate.TickSpeeds.size(), shared ? 5u : 0u);
+			for(auto& threshold : candidate.Source.Economy.Generators.front().Thresholds) {
+				if(!threshold.AllGenerators) continue;
+				EXPECT_NEAR(threshold.IncomeMultiplier * threshold.SpeedMultiplier, 2, 1e-9);
+				if(shared) {
+					EXPECT_GE(threshold.SpeedMultiplier, 1.2);
+					EXPECT_LE(threshold.SpeedMultiplier, 2);
+				}
+			}
+		}
+	}
+}

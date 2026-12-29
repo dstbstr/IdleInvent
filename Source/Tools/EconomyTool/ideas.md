@@ -13,6 +13,7 @@ Open experiments and features:
 - Make the AI click rate configurable (currently three per second).
 - Add adjustable time speed during human runs for faster subjective playtesting.
 - Add probabilities and random events.
+- Add optional hard constraints to Design Economy, separate from fitness preferences, such as later generators paying no faster than earlier ones.
 - Add unlocks and non-click upgrades, including upgrades that speed up the shared income tick.
 - Explore human competitions and leaderboards using recorded purchase sequences.
 - Try tournament or other population searches alongside particle swarm optimization.

@@ -123,6 +123,7 @@ namespace {
 		std::map<size_t, std::string> PlaylistLabels;
 		std::string PlaylistError;
 		bool CompletedPlaylist{false};
+		bool ShowIncomePerSecond{false};
 		bool PlaylistsLoaded{false}, PlaylistsLoadAttempted{false};
 		std::optional<PlaylistSource> ManualPlaylist;
 		std::string Error;
@@ -924,9 +925,14 @@ namespace {
 		if(!rates) { state.Error = rates.error(); return false; }
 		for(const auto& [resource, rate] : *rates) {
 			auto balance = session.State().Resources.GetBalance(resource);
-			ImGui::Text("%s: %s (%s: +%s/s)", resource.c_str(), FormatAmount(balance).c_str(),
-				automatedClicking && state.Economy->Click ? "including auto-clicks" : "passive", FormatAmount(rate).c_str());
-			if(ImGui::IsItemHovered()) ImGui::SetTooltip("Balance: %.15g | Income: %.15g/s", balance, rate);
+			if(state.ShowIncomePerSecond) {
+				ImGui::Text("%s: %s (%s: +%s/s)", resource.c_str(), FormatAmount(balance).c_str(),
+					automatedClicking && state.Economy->Click ? "including auto-clicks" : "passive", FormatAmount(rate).c_str());
+				if(ImGui::IsItemHovered()) ImGui::SetTooltip("Balance: %.15g | Income: %.15g/s", balance, rate);
+			} else {
+				ImGui::Text("%s: %s", resource.c_str(), FormatAmount(balance).c_str());
+				if(ImGui::IsItemHovered()) ImGui::SetTooltip("Balance: %.15g", balance);
+			}
 		}
 		if(state.Economy->IncomeTick && !state.Economy->Generators.empty()) {
 			ImGui::SameLine();
@@ -1016,6 +1022,8 @@ namespace {
 			ImGui::EndGroup();
 		}
 		ImGui::SeparatorText("Upgrades");
+		ImGui::Checkbox("Show income per second", &state.ShowIncomePerSecond);
+		auto perSecond = state.ShowIncomePerSecond;
 		auto separateTimers = !state.Economy->IncomeTick;
 		if(ImGui::BeginTable("Upgrades", 5, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_SizingFixedFit)) {
 			// Sized for the widest usual amount so columns don't jump as values change.
@@ -1028,7 +1036,7 @@ namespace {
 			for(auto label : {"Buy", "Owned"}) ImGui::TableSetupColumn(label);
 			ImGui::TableSetupColumn("Cost", ImGuiTableColumnFlags_WidthFixed, resourceWidth + ImGui::CalcTextSize("888.88M ").x);
 			ImGui::TableSetupColumn("Income change", ImGuiTableColumnFlags_WidthFixed,
-				resourceWidth + ImGui::CalcTextSize(state.Economy->Click ? "+888.88M /click" : "+888.88M /s").x);
+				resourceWidth + ImGui::CalcTextSize(state.Economy->Click && perSecond ? "+888.88M /click" : "+888.88M /payout").x);
 			ImGui::TableSetupColumn(separateTimers ? "Payout / Milestones" : "Milestones");
 			ImGui::TableHeadersRow();
 			if(state.Economy->Click) RenderClickUpgradeRow(state);
@@ -1044,7 +1052,7 @@ namespace {
 				ImGui::PushID(static_cast<int>(i));
 				auto costs = manual.Costs(i);
 				if(!costs) { state.Error = costs.error(); state.ManualFinished = true; ImGui::PopID(); break; }
-				auto gain = manual.PurchaseIncomeGain(i);
+				auto gain = perSecond ? manual.PurchaseIncomeGain(i) : manual.PurchasePayoutGain(i);
 				bool affordable = true;
 				for(const auto& [resource, cost] : *costs) if(manual.State().Resources.GetBalance(resource) < cost) affordable = false;
 				ImGui::TableNextRow();
@@ -1068,8 +1076,11 @@ namespace {
 					if(ImGui::IsItemHovered()) ImGui::SetTooltip("%s", gain.error().c_str());
 				} else for(const auto& [resource, rate] : *gain) {
 					if(rate == 0 && resource != state.Economy->Generators[i].OutputResource) continue;
-					ImGui::Text("%s%s %s/s", rate >= 0 ? "+" : "", FormatAmount(rate).c_str(), resource.c_str());
-					if(ImGui::IsItemHovered()) ImGui::SetTooltip("Change in total average income: %+.15g/s, including payout intervals, thresholds, and effects on other generators; not time until the next payout.", rate);
+					ImGui::Text("%s%s %s/%s", rate >= 0 ? "+" : "", FormatAmount(rate).c_str(), resource.c_str(), perSecond ? "s" : "payout");
+					if(ImGui::IsItemHovered()) {
+						if(perSecond) ImGui::SetTooltip("Change in total average income: %+.15g/s, including payout intervals, thresholds, and effects on other generators; not time until the next payout.", rate);
+						else ImGui::SetTooltip("Change in the amount paid each payout: %+.15g. Faster payouts are not counted.", rate);
+					}
 				}
 				ImGui::TableNextColumn();
 				auto& generator = state.Economy->Generators[i];

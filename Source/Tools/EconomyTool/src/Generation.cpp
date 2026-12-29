@@ -7,6 +7,7 @@
 #include <cmath>
 #include <condition_variable>
 #include <limits>
+#include <map>
 #include <random>
 #include <ranges>
 #include <span>
@@ -207,6 +208,29 @@ namespace {
 		}
 	}
 
+	constexpr double MinimumTickSpeed = 1.2, MaximumTickSpeed = 2;
+
+	std::map<int, double> GlobalTickSpeeds(const GE::Economy& economy) {
+		std::map<int, double> speeds;
+		for(auto& generator : economy.Generators)
+			for(auto& threshold : generator.Thresholds)
+				if(threshold.AllGenerators && threshold.SpeedMultiplier != 1) speeds[threshold.Index] = threshold.SpeedMultiplier;
+		return speeds;
+	}
+
+	// Keeps each milestone's total bonus, moving it between tick speed and payout size.
+	void ApplyTickSpeeds(GE::Economy& economy, const std::vector<double>& speeds) {
+		if(speeds.empty()) return;
+		auto milestones = GlobalTickSpeeds(economy);
+		for(auto& generator : economy.Generators)
+			for(auto& threshold : generator.Thresholds) {
+				if(!threshold.AllGenerators || threshold.SpeedMultiplier == 1) continue;
+				auto speed = speeds[std::distance(milestones.begin(), milestones.find(threshold.Index))];
+				threshold.IncomeMultiplier *= threshold.SpeedMultiplier / speed;
+				threshold.SpeedMultiplier = speed;
+			}
+	}
+
 	GE::Economy Apply(const GE::Economy& original, const std::vector<double>& magnitudes,
 		const std::vector<std::optional<GenerationShape>>& shapes, const std::vector<BaseTime>& intervals, const GenerationSettings& settings) {
 		auto economy = original;
@@ -219,6 +243,11 @@ namespace {
 			auto& generator = economy.Generators[i];
 			if(settings.VaryIncome) apply(generator.Income, true);
 			if(settings.VaryCosts) for(auto& [resource, curve] : generator.Costs) apply(curve, false);
+			if(!intervals.empty() && settings.PreservePayoutIncome) {
+				auto before = economy.IncomeTick.value_or(generator.TimePerIncome);
+				auto after = intervals[economy.IncomeTick ? 0 : i];
+				if(before != after) Scale(generator.Income, static_cast<double>(after.count()) / before.count());
+			}
 			if(!intervals.empty() && !economy.IncomeTick) generator.TimePerIncome = intervals[i];
 		}
 		if(!intervals.empty() && economy.IncomeTick) economy.IncomeTick = intervals.front();
@@ -429,6 +458,7 @@ namespace {
 		std::vector<std::optional<GenerationShape>> Shapes;
 		std::vector<BaseTime> PayoutIntervals;
 		std::vector<double> ThresholdMultipliers;
+		std::vector<double> TickSpeeds;
 		std::optional<GE::PrestigeRule> Prestige;
 		Screening Screened{};
 	};
@@ -738,7 +768,8 @@ namespace EconomyTool {
 				output.Diagnostics, output.Workers});
 		};
 		auto screen = [&](const std::vector<double>& magnitudes, const std::vector<std::optional<GenerationShape>>& shapes,
-			const std::vector<BaseTime>& intervals, const std::vector<double>& thresholds, const std::optional<GE::PrestigeRule>& prestige, bool baseline = false) {
+			const std::vector<BaseTime>& intervals, const std::vector<double>& thresholds, const std::vector<double>& speeds,
+			const std::optional<GE::PrestigeRule>& prestige, bool baseline = false) {
 			Screening result;
 			if(deadline.Token().stop_requested()) return result;
 			result.Evaluated = true;
@@ -751,6 +782,7 @@ namespace EconomyTool {
 					}
 					auto economy = Apply(scenario.Economy, magnitudes, shapes, intervals, settings);
 					economy.Prestige = prestige;
+					ApplyTickSpeeds(economy, speeds);
 					if(!baseline) {
 						if(settings.VaryThresholds) ClearGeneratedThresholds(economy, settings.GenerateCostThresholds);
 						result.Error = tierOrder.Rejection(economy);
@@ -794,9 +826,12 @@ namespace EconomyTool {
 			if(scenario.Economy.IncomeTick) originalIntervals.push_back(*scenario.Economy.IncomeTick);
 			else for(auto& generator : scenario.Economy.Generators) originalIntervals.push_back(generator.TimePerIncome);
 		}
+		std::vector<double> originalSpeeds;
+		if(settings.VaryIntervals && settings.PreservePayoutIncome && scenario.Economy.IncomeTick)
+			for(auto& [count, speed] : GlobalTickSpeeds(scenario.Economy)) originalSpeeds.push_back(speed);
 		std::vector<GenerationCandidate> parents;
 		auto phaseStarted = Clock::now();
-		auto baseline = screen(original, originalShapes, originalIntervals, {}, scenario.Economy.Prestige, true);
+		auto baseline = screen(original, originalShapes, originalIntervals, {}, originalSpeeds, scenario.Economy.Prestige, true);
 		output.Diagnostics.ScreeningWallSeconds += std::chrono::duration<double>(Clock::now() - phaseStarted).count();
 		record(baseline);
 		if(baseline.Run && settings.DeferredOptimization) {
@@ -835,7 +870,8 @@ namespace EconomyTool {
 				auto screeningStarted = Clock::now();
 				RunBatch(batch.size(), output.Workers, [&](size_t i) {
 					auto& item = batch[i];
-					item.Screened = screen(item.Magnitudes, item.Shapes, item.PayoutIntervals, item.ThresholdMultipliers, item.Prestige);
+					item.Screened = screen(item.Magnitudes, item.Shapes, item.PayoutIntervals, item.ThresholdMultipliers,
+						item.TickSpeeds, item.Prestige);
 				});
 				output.Diagnostics.ScreeningWallSeconds += std::chrono::duration<double>(Clock::now() - screeningStarted).count();
 				for(auto& proposal : batch) {
@@ -858,6 +894,7 @@ namespace EconomyTool {
 					auto prestige = start < parents.size() ? parents[start].Source.Economy.Prestige : scenario.Economy.Prestige;
 					auto thresholds = start < parents.size() ? parents[start].ThresholdMultipliers :
 						std::vector<double>(thresholdRanges.size() * 3);
+					auto speeds = start < parents.size() ? parents[start].TickSpeeds : originalSpeeds;
 					if(start >= parents.size()) {
 						for(auto& magnitude : magnitudes) magnitude *= std::exp(change(random) * 3);
 						ResampleSharedShapes(shapes, sharedIncome, random);
@@ -867,6 +904,7 @@ namespace EconomyTool {
 							if(shapeGroups[i].empty() && (i < clickDimensionStart ? settings.VaryShapes : std::bernoulli_distribution(0.25)(random)))
 								MutateShape(shapes, i, {}, random, change(random), i >= clickDimensionStart);
 						for(auto& interval : intervals) interval = MutateInterval(interval, change(random) * 3, settings);
+						for(auto& speed : speeds) speed = std::uniform_real_distribution<double>(MinimumTickSpeed, MaximumTickSpeed)(random);
 						for(size_t group = 0; group < thresholds.size() / 3; ++group) sampleThresholds(thresholds, group);
 						if(settings.VariesPrestige()) SamplePrestige(*prestige, settings, random, true);
 					} else if(settings.VariesPrestige() && (prestigeOnly || std::bernoulli_distribution(0.5)(random))) {
@@ -874,9 +912,14 @@ namespace EconomyTool {
 					} else if(settings.VaryThresholds && ((dimensions == 0 && !settings.VaryIntervals) || std::bernoulli_distribution(0.5)(random))) {
 						auto group = std::uniform_int_distribution<size_t>(0, thresholds.size() / 3 - 1)(random);
 						sampleThresholds(thresholds, group);
-					} else if(settings.VaryIntervals && (dimensions == 0 || std::bernoulli_distribution(0.5)(random))) {
-						auto index = std::uniform_int_distribution<size_t>(0, intervals.size() - 1)(random);
-						intervals[index] = MutateInterval(intervals[index], change(random), settings);
+					// Pacing-only intervals barely affect balance, so they get fewer mutations.
+					} else if(settings.VaryIntervals && (dimensions == 0 || std::bernoulli_distribution(settings.PreservePayoutIncome ? 0.2 : 0.5)(random))) {
+						auto index = std::uniform_int_distribution<size_t>(0, intervals.size() + speeds.size() - 1)(random);
+						if(index < intervals.size()) intervals[index] = MutateInterval(intervals[index], change(random), settings);
+						else {
+							auto& speed = speeds[index - intervals.size()];
+							speed = std::clamp(speed * std::exp(change(random) / 2), MinimumTickSpeed, MaximumTickSpeed);
+						}
 					} else if(!shapes.empty() && std::bernoulli_distribution(0.5)(random)) {
 						auto index = dimension(random);
 						if(index < clickDimensionStart ? settings.VaryShapes : std::bernoulli_distribution(0.25)(random))
@@ -886,7 +929,8 @@ namespace EconomyTool {
 					if(std::any_of(magnitudes.begin(), magnitudes.end(), [](double value) { return !std::isfinite(value) || value <= 0; })) {
 						reject("Curve magnitude overflow or underflow."); continue;
 					}
-					batch.push_back({std::move(magnitudes), std::move(shapes), std::move(intervals), std::move(thresholds), std::move(prestige)});
+					batch.push_back({std::move(magnitudes), std::move(shapes), std::move(intervals), std::move(thresholds), std::move(speeds),
+						std::move(prestige)});
 					if(batch.size() == output.Workers) evaluate();
 				}
 			}
@@ -908,7 +952,10 @@ namespace EconomyTool {
 						*fitness, std::move(proposal.Shapes), std::move(proposal.PayoutIntervals), GenerationScope(settings), {}, {}, std::move(proposal.Screened.Profile)};
 				} else results[i] = Finalize(std::move(*proposal.Screened.Run), std::move(proposal.Magnitudes), std::move(proposal.Shapes),
 					std::move(proposal.PayoutIntervals), targets, settings, optimizerWorkers, deadline.Token(), timings[i]);
-				if(*results[i]) (**results[i]).ThresholdMultipliers = std::move(proposal.ThresholdMultipliers);
+				if(*results[i]) {
+					(**results[i]).ThresholdMultipliers = std::move(proposal.ThresholdMultipliers);
+					(**results[i]).TickSpeeds = std::move(proposal.TickSpeeds);
+				}
 			});
 			if(!settings.DeferredOptimization)
 				output.Diagnostics.FinalizationWallSeconds += std::chrono::duration<double>(Clock::now() - phaseStarted).count();
@@ -961,6 +1008,7 @@ namespace EconomyTool {
 					continue;
 				}
 				result->ThresholdMultipliers = candidate.ThresholdMultipliers;
+				result->TickSpeeds = candidate.TickSpeeds;
 				recordOptimization(*result);
 				Retain(finalized, std::move(*result), static_cast<size_t>(settings.Keep), settings.MinimumDiversity);
 				report();

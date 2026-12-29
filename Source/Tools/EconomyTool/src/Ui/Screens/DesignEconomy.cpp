@@ -211,15 +211,14 @@ namespace EconomyTool::Ui::Screens::DesignEconomy {
 			IntentSlider("Clicks", settings.Clicking);
 			IntentSlider("Forced waiting", settings.Waiting, false);
 			IntentSlider("Progression Consistency", settings.ProgressionConsistency);
+			SearchRow("Payout speed");
+			auto payout = static_cast<float>(settings.PayoutSeconds);
+			if(ImGui::SliderFloat("##PayoutSpeed", &payout, 0.5f, 10, "%.1f s", ImGuiSliderFlags_Logarithmic))
+				settings.PayoutSeconds = std::clamp(static_cast<double>(payout), 0.5, 10.0);
+			if(ImGui::IsItemHovered()) ImGui::SetTooltip("Typical time between payouts. The search varies it from half to double. Earnings per second stay the same.");
 			SearchRow("Shared income tick");
-			auto shared = settings.IncomeTickSeconds > 0;
-			if(ImGui::Checkbox("##SharedTick", &shared)) settings.IncomeTickSeconds = shared ? 3 : 0;
-			if(ImGui::IsItemHovered()) ImGui::SetTooltip("All generators pay together. Global milestones (Milestones above 50%) speed up the tick. Off: each generator has its own timer.");
-			if(shared) {
-				ImGui::SameLine();
-				ImGui::SetNextItemWidth(-1);
-				ImGui::InputDouble("##TickSeconds", &settings.IncomeTickSeconds, 0, 0, "%.1f s");
-			}
+			ImGui::Checkbox("##SharedTick", &settings.SharedIncomeTick);
+			if(ImGui::IsItemHovered()) ImGui::SetTooltip("All generators pay together. Global milestones (Milestones above 50%%) speed up the tick. Off: each generator has its own timer.");
 			ImGui::EndTable();
 		}
 		ImGui::SeparatorText("Search");
