@@ -1,5 +1,6 @@
 #pragma once
 
+#include <EconomyTool/Diversity.h>
 #include <EconomyTool/Fitness.h>
 #include <EconomyTool/GrowthCurve.h>
 #include <EconomyTool/Ui/ScenarioFiles.h>
@@ -32,9 +33,14 @@ namespace EconomyTool {
 		double MinimumPrestigeGrowth{2}, MaximumPrestigeGrowth{100};
 		double MinimumPrestigeBonus{0.5}, MaximumPrestigeBonus{3};
 		bool VaryClickIncome{false}, VaryClickCosts{false};
+		// Varies click curve families even when VaryShapes is off.
+		bool VaryClickShapes{false};
 		std::optional<double> TargetMatch;
 		bool IntelligentFinalists{false};
 		bool DeferredOptimization{true};
+		// Minimum playthrough distance between selected candidates; zero removes only identical playthroughs.
+		double MinimumDiversity{0.1};
+		bool RequireClickPayback{false};
 		bool VariesPrestige() const { return VaryPrestigeRequirement || VaryPrestigeBonus; }
 		bool operator==(const GenerationSettings&) const = default;
 	};
@@ -59,6 +65,7 @@ namespace EconomyTool {
 		std::string Scope;
 		std::vector<double> ThresholdMultipliers;
 		CandidateTiming Timing;
+		PlaythroughProfile Profile;
 	};
 
 	struct GenerationStage {
@@ -72,7 +79,7 @@ namespace EconomyTool {
 
 	struct GenerationDiagnostics {
 		GenerationStage Screening, Benchmark, Optimization, Finalization;
-		size_t Forwarded{}, Duplicates{}, Filtered{}, FinalizationQueued{};
+		size_t Forwarded{}, Duplicates{}, Filtered{}, TooSimilar{}, FinalizationQueued{};
 		double WallSeconds{};
 		double ScreeningWallSeconds{}, FinalizationWallSeconds{};
 		GE::SolverProfile Solver;
@@ -105,6 +112,9 @@ namespace EconomyTool {
 	using GenerationProgressCallback = std::function<void(const GenerationProgress&)>;
 
 	std::expected<void, std::string> ValidateGenerationSettings(const GenerationSettings& settings);
+	// First click upgrade's payback at three clicks per second, relative to the fastest first generator purchase.
+	double ClickPaybackRatio(const GE::Economy& economy);
+
 	std::expected<GenerationResult, std::string> GenerateEconomies(const Ui::Scenario& scenario, const FitnessTargets& targets,
 		const GenerationSettings& settings, std::stop_token token = {}, const GenerationProgressCallback& progress = {});
 

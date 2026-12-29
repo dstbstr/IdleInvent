@@ -27,7 +27,7 @@ namespace {
 		return {.Seed = 42, .Starts = 2, .Variations = 3, .Keep = 3, .Finalists = 3, .VaryIncome = false,
 			.MutationPercent = 30, .Strategy = GE::StrategyKind::Greedy, .LookaheadDepth = 1,
 			.MaxPasses = 3, .StalledPasses = 3, .OptimizerPasses = 1, .SearchSeconds = 30, .OptimizerSeconds = 10, .Workers = 1,
-			.DeferredOptimization = false};
+			.DeferredOptimization = false, .MinimumDiversity = 0};
 	}
 
 	FitnessTargets Targets();
@@ -112,6 +112,31 @@ namespace {
 	}
 }
 
+TEST(GenerationTest, SelectionKeepsOnlySufficientlyDifferentPlaythroughs) {
+	auto settings = Settings();
+	settings.MinimumDiversity = 0.05;
+	auto result = GenerateEconomies(Example(), Targets(), settings);
+	ASSERT_TRUE(result) << result.error();
+	ASSERT_FALSE(result->Candidates.empty());
+	for(size_t i = 0; i < result->Candidates.size(); ++i) {
+		auto& left = result->Candidates[i];
+		EXPECT_EQ(PlaythroughDistance(left.Profile, left.Profile), 0);
+		for(size_t j = i + 1; j < result->Candidates.size(); ++j)
+			EXPECT_GE(PlaythroughDistance(left.Profile, result->Candidates[j].Profile), settings.MinimumDiversity);
+	}
+	auto& stats = result->Diagnostics;
+	EXPECT_EQ(stats.Screening.Completed, stats.Forwarded + stats.Duplicates + stats.TooSimilar + stats.Filtered);
+
+	settings.MinimumDiversity = 1;
+	auto single = GenerateEconomies(Example(), Targets(), settings);
+	ASSERT_TRUE(single) << single.error();
+	EXPECT_EQ(single->Candidates.size(), 1u);
+	EXPECT_GT(single->Diagnostics.TooSimilar, 0u);
+
+	settings.MinimumDiversity = 1.5;
+	EXPECT_FALSE(ValidateGenerationSettings(settings));
+}
+
 TEST(GenerationTest, PrestigeScopesPreserveUnselectedRulesAndRejectInvalidRanges) {
 	auto scenario = Example();
 	auto settings = Settings();
@@ -165,6 +190,31 @@ TEST(GenerationTest, ClickOnlyVariationChangesSelectedMagnitudesAndPreservesGene
 	EXPECT_NE(result->Candidates.front().Source.Economy.Click->Cost, scenario.Economy.Click->Cost);
 	scenario.Economy.Click.reset();
 	EXPECT_FALSE(GenerateEconomies(scenario, Targets(), settings));
+}
+
+TEST(GenerationTest, ShapeVariationChangesClickCurveFamiliesAndKeepsCostsOutgrowingIncome) {
+	auto scenario = Example();
+	scenario.Economy.Click = GE::ClickRule{"clicks", "2 * 1.5 ^ x", "clicks", "8 * 2 ^ x"};
+	auto settings = Settings();
+	settings.VaryIncome = settings.VaryCosts = false;
+	settings.VaryClickIncome = settings.VaryClickCosts = true;
+	settings.VaryClickShapes = true;
+	settings.Variations = 64;
+	settings.Keep = settings.Finalists = 8;
+	auto result = GenerateEconomies(scenario, Targets(), settings);
+	ASSERT_TRUE(result) << result.error();
+	auto reshaped = false;
+	for(auto& candidate : result->Candidates) {
+		ASSERT_EQ(candidate.Shapes.size(), 2u);
+		if(!candidate.Shapes[0] && !candidate.Shapes[1]) continue;
+		reshaped = true;
+		auto& click = *candidate.Source.Economy.Click;
+		GE::Curve income(click.Income), cost(click.Cost);
+		auto ratio = [&](double x) { return cost.Evaluate({{"x", x}}) / income.Evaluate({{"x", x}}); };
+		EXPECT_GT(income.Evaluate({{"x", 1}}), income.Evaluate({{"x", 0}}));
+		EXPECT_GT(ratio(30), ratio(0));
+	}
+	EXPECT_TRUE(reshaped);
 }
 
 TEST(GenerationTest, EarlyMatchRequiresEnoughCandidatesAndAllTheirFinalScoresMeetingTarget) {
@@ -414,7 +464,8 @@ TEST(GenerationTest, PreservesShapesResourcesThresholdsAndOriginalAndRanksRescor
 
 TEST(GenerationTest, IdenticalScreenedPlaythroughsDoNotFillFinalistOrOutputSlots) {
 	auto scenario = Example();
-	for(auto& generator : scenario.Economy.Generators) generator.Costs.at("clicks") = GE::Curve{"1000000 * 1.15 ^ x"};
+	scenario.Economy.Generators[0].Costs.at("clicks") = GE::Curve{"1000000 * 1.15 ^ x"};
+	scenario.Economy.Generators[1].Costs.at("clicks") = GE::Curve{"10000000 * 1.15 ^ x"};
 	for(auto workers : {1, 4}) {
 		auto settings = Settings();
 		settings.Starts = settings.Finalists = settings.Keep = 6;
@@ -732,7 +783,7 @@ TEST(GenerationTest, ShapeDiversityIsNotCollapsedByNearlyEqualMagnitudes) {
 	settings.VaryShapes = true;
 	settings.MutationPercent = 1e-10;
 	settings.MaxPasses = 1;
-	settings.Variations = 16;
+	settings.Variations = 64;
 	settings.Finalists = settings.Keep = 8;
 	auto targets = Targets();
 	targets.PurchaseWait.Weight = targets.StreakLength.Weight = targets.OptimizationGain.Weight = 0;
@@ -770,8 +821,8 @@ TEST(GenerationTest, RejectsTierInversionsFromPayoutIntervalsAndThresholds) {
 	earlier.Income.Thresholds.clear();
 	earlier.Costs.at("clicks").SetExpression("1000 * 1.15 ^ x");
 	auto priceInversion = GenerateEconomies(scenario, Targets(), settings);
-	ASSERT_TRUE(priceInversion) << priceInversion.error();
-	EXPECT_FALSE(priceInversion->Candidates.empty());
+	ASSERT_FALSE(priceInversion);
+	EXPECT_NE(priceInversion.error().find("Tier order: Classes must cost more than Students at 0 owned"), std::string::npos);
 }
 
 TEST(GenerationTest, DoesNotCompareGeneratorsWithDifferentOutputOrCostResources) {

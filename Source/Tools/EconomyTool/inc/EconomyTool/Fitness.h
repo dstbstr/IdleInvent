@@ -38,6 +38,7 @@ namespace EconomyTool {
 		FitnessTarget StrategicWait{0, 30, 0, 30};
 		FitnessTarget OpeningClickShare{50, 100, 0, 25};
 		FitnessTarget LaterClickShare{0, 10, 0, 25};
+		FitnessTarget LateClickShare{0, 10, 0, 25}; // final third of the run
 		bool operator==(const FitnessTargets&) const = default;
 	};
 
@@ -55,7 +56,7 @@ namespace EconomyTool {
 
 	struct FitnessProfile {
 		double Score;
-		std::array<FitnessMeasurement, 15> Measurements;
+		std::array<FitnessMeasurement, 16> Measurements;
 		size_t Purchases;
 		double LongestWait;
 		size_t LongestStreak;

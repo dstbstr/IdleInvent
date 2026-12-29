@@ -1401,7 +1401,7 @@ namespace GE {
 						auto& rule = *context.EconomyData.Prestige;
 						auto required = PrestigeRequirement(rule, context.State.PrestigeLevel);
 						if(!required) return std::unexpected(required.error());
-						auto gain = rule.BonusPerLevel / rule.Multiplier(context.State.PrestigeLevel);
+						auto gain = rule.Compounding ? rule.BonusPerLevel : rule.BonusPerLevel / rule.Multiplier(context.State.PrestigeLevel);
 						auto fraction = gain / (1 + 2 * gain);
 						if(*required < m_Target * fraction) {
 							auto next = std::ranges::find(candidates, purchase->value_or(context.State.Generators.size()), &PurchaseCandidate::GeneratorIndex);

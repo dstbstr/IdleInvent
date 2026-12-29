@@ -123,7 +123,7 @@ namespace GE {
 		if(economy.Prestige) {
 			auto& rule = *economy.Prestige;
 			if(rule.Type != PrestigeType::Discrete) throw std::invalid_argument("Unsupported prestige type.");
-			os << "p:discrete " << std::quoted(rule.Resource) << ' ' << std::quoted(rule.Requirement) << std::format(" {}\n", rule.BonusPerLevel);
+			os << "p:discrete " << std::quoted(rule.Resource) << ' ' << std::quoted(rule.Requirement) << std::format(" {}{}\n", rule.BonusPerLevel, rule.Compounding ? " compound" : "");
 		}
 		if(economy.Click) {
 			auto& click = *economy.Click;
@@ -156,9 +156,12 @@ namespace GE {
 				if(result.Prestige || !(iss >> type >> std::quoted(rule.Resource) >> std::quoted(rule.Requirement)) ||
 					type != "discrete" || rule.Resource.empty() || rule.Requirement.empty())
 					throw std::invalid_argument("Invalid or unsupported prestige rule: " + line);
-				if(!(iss >> std::ws).eof() && (!(iss >> rule.BonusPerLevel) || !std::isfinite(rule.BonusPerLevel)
-					|| rule.BonusPerLevel <= 0 || !(iss >> std::ws).eof()))
+				if(!(iss >> std::ws).eof() && (!(iss >> rule.BonusPerLevel) || !std::isfinite(rule.BonusPerLevel) || rule.BonusPerLevel <= 0))
 					throw std::invalid_argument("Invalid prestige bonus: " + line);
+				if(std::string mode; iss >> mode) {
+					if(mode != "compound" || !(iss >> std::ws).eof()) throw std::invalid_argument("Invalid prestige bonus: " + line);
+					rule.Compounding = true;
+				}
 				result.Prestige = std::move(rule);
 			} else if(line.starts_with("k:")) {
 				std::istringstream iss(line.substr(2));

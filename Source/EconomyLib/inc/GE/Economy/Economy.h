@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cmath>
 #include "GE/Economy/Generator.h"
 
 #include <expected>
@@ -16,7 +17,10 @@ namespace GE {
 		std::string Requirement{"1000000 * 4 ^ p"};
 		PrestigeType Type{PrestigeType::Discrete};
 		double BonusPerLevel{1};
-		double Multiplier(size_t level) const { return 1 + BonusPerLevel * static_cast<double>(level); }
+		bool Compounding{false};
+		double Multiplier(size_t level) const {
+			return Compounding ? std::pow(1 + BonusPerLevel, static_cast<double>(level)) : 1 + BonusPerLevel * static_cast<double>(level);
+		}
 		bool operator==(const PrestigeRule&) const = default;
 	};
 

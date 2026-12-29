@@ -15,6 +15,8 @@ These are research notes, not claims of globally optimal play or verified measur
 | [Bundle and prestige traces](bundle-trace-analysis.md) | Purchase sequences and fitness changes behind ranking differences |
 | [Optimizing different starts](optimized-starts.md) | ForwardPass outcomes from prestige and milestone-bundle starting paths |
 | [Hill Climbing from different starts](hill-climbing-starts.md) | Best-neighbor outcomes from the same starting paths |
+| [Candidate diversity](candidate-diversity.md) | Playthrough distance between saved variations |
+| [Late click share](late-click-share.md) | Keeping clicking relevant late in designed economies |
 | [Finalist batch widths](finalist-throughput.md) | Generation throughput and fitness at 4, 8, 16 and 32 finalists |
 | [Curve evaluation](curve-evaluation.md) | Click caching, literal caching and scalar evaluation |
 | [Search strategies](search-strategies.md) | Hybrid, optimizers, A*, milestones and prestige |

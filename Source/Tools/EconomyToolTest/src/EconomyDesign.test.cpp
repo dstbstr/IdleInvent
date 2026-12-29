@@ -64,6 +64,10 @@ TEST(EconomyDesignTest, FeatureOffCreatesPlayableIdleStartAndEmphasisAddsMilesto
 	EXPECT_FALSE(active->Scenario.Economy.Click->IncomeThresholds.empty());
 	EXPECT_FALSE(active->Scenario.Economy.Click->CostThresholds.empty());
 	EXPECT_GT(active->Targets.LaterClickShare.Minimum, 0);
+	EXPECT_GT(active->Targets.LateClickShare.Weight, 0);
+	EXPECT_GT(active->Targets.MaximumWait.Weight, 0);
+	EXPECT_TRUE(active->Search.RequireClickPayback);
+	EXPECT_LE(ClickPaybackRatio(active->Scenario.Economy), 1);
 }
 
 TEST(EconomyDesignTest, RefinementPreservesCurvesAndDoesNotMutateStartingEconomy) {
@@ -80,6 +84,7 @@ TEST(EconomyDesignTest, RefinementPreservesCurvesAndDoesNotMutateStartingEconomy
 	EXPECT_EQ(refined->Scenario.Economy.Name, "More clicking");
 	EXPECT_EQ(refined->Scenario.Economy.Generators.front().Income.GetExpression(), "3 * x");
 	EXPECT_EQ(refined->Scenario.Economy.Click->Income, source.Click->Income);
+	EXPECT_TRUE(refined->Scenario.Economy.Prestige->Compounding);
 	EXPECT_EQ(source.Name, initial->Scenario.Economy.Name);
 	EXPECT_GT(refined->Targets.LaterClickShare.Minimum, initial->Targets.LaterClickShare.Minimum);
 	design.Clicking = design.Prestige = design.Milestones = 0;
@@ -222,4 +227,17 @@ TEST_F(DesignFilesTest, SavesAndPromotesRealCandidatesWithoutOverwritingCollecti
 	EXPECT_EQ(LoadEconomyDesign(Ui::EconomyFiles(Root).Directory(*promoted.EconomyId)), design);
 	ASSERT_TRUE(runs.at(*promoted.SourceRunId).Value);
 	EXPECT_EQ(runs.at(*promoted.SourceRunId).Value->Result.Stop, GE::SimulationStop::ObjectiveReached);
+}
+
+TEST(EconomyDesignTest, AddsGlobalMilestonesOnlyWhenMilestonesExceedHalf) {
+	auto globals = [](double milestones) {
+		EconomyDesign design;
+		design.Milestones = milestones;
+		auto setup = PrepareEconomyDesign(design);
+		EXPECT_TRUE(setup);
+		if(!setup) return std::ptrdiff_t{-1};
+		return std::ranges::count_if(setup->Scenario.Economy.Generators.front().Thresholds, [](auto& threshold) { return threshold.AllGenerators; });
+	};
+	EXPECT_EQ(globals(50), 0);
+	EXPECT_EQ(globals(51), 5);
 }

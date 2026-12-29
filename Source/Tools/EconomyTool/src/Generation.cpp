@@ -111,11 +111,15 @@ namespace {
 			static_cast<int>(GrowthFamily::Exponential))(random));
 	}
 
-	GenerationShape SampleShape(GrowthFamily family, std::mt19937_64& random) {
+	// Click curves start much steeper than generator curves (about 1.2 to 2.5 per level).
+	constexpr std::pair ExponentialBases{1.01, 1.3}, ClickExponentialBases{1.1, 3.5};
+
+	GenerationShape SampleShape(GrowthFamily family, std::mt19937_64& random, bool click = false) {
+		auto [minimum, maximum] = click ? ClickExponentialBases : ExponentialBases;
 		switch(family) {
 		case GrowthFamily::FractionalPower: return {family, std::uniform_real_distribution<double>(0.25, 0.95)(random)};
 		case GrowthFamily::Polynomial: return {family, static_cast<double>(std::uniform_int_distribution<int>(2, 4)(random))};
-		case GrowthFamily::Exponential: return {family, std::uniform_real_distribution<double>(1.01, 1.3)(random)};
+		case GrowthFamily::Exponential: return {family, std::uniform_real_distribution<double>(minimum, maximum)(random)};
 		default: return {family};
 		}
 	}
@@ -125,11 +129,12 @@ namespace {
 			|| shape->Family == GrowthFamily::Linear || shape->Family == GrowthFamily::Logarithmic;
 	}
 
-	void MutateShapeParameter(GenerationShape& shape, std::mt19937_64& random, double change) {
+	void MutateShapeParameter(GenerationShape& shape, std::mt19937_64& random, double change, bool click) {
+		auto [minimum, maximum] = click ? ClickExponentialBases : ExponentialBases;
 		switch(shape.Family) {
 		case GrowthFamily::FractionalPower: shape.Parameter = std::clamp(shape.Parameter * std::exp(change), 0.25, 0.95); break;
 		case GrowthFamily::Polynomial: shape = SampleShape(shape.Family, random); break;
-		case GrowthFamily::Exponential: shape.Parameter = 1 + std::clamp((shape.Parameter - 1) * std::exp(change), 0.01, 0.3); break;
+		case GrowthFamily::Exponential: shape.Parameter = 1 + std::clamp((shape.Parameter - 1) * std::exp(change), minimum - 1, maximum - 1); break;
 		default: break;
 		}
 	}
@@ -141,15 +146,15 @@ namespace {
 	}
 
 	void MutateShape(std::vector<std::optional<GenerationShape>>& shapes, size_t index, std::span<const size_t> group,
-		std::mt19937_64& random, double change) {
+		std::mt19937_64& random, double change, bool click = false) {
 		auto& shape = shapes[index];
 		if(!ResampleFamily(shape, random)) {
-			MutateShapeParameter(*shape, random, change);
+			MutateShapeParameter(*shape, random, change, click);
 		} else if(!group.empty()) {
 			ResampleSharedShapes(shapes, group, random);
 		} else {
 			auto family = SampleFamily(random, true);
-			shape = family == GrowthFamily::Constant ? std::nullopt : std::optional{SampleShape(family, random)};
+			shape = family == GrowthFamily::Constant ? std::nullopt : std::optional{SampleShape(family, random, click)};
 		}
 	}
 
@@ -217,18 +222,24 @@ namespace {
 			if(!intervals.empty()) generator.TimePerIncome = intervals[i];
 		}
 		if(economy.Click) {
-			if(settings.VaryClickIncome) {
-				GE::Curve curve(economy.Click->Income);
-				Scale(curve, magnitudes[index++]);
-				economy.Click->Income = curve.GetExpression();
-			}
-			if(settings.VaryClickCosts) {
-				GE::Curve curve(economy.Click->Cost);
-				Scale(curve, magnitudes[index++]);
-				economy.Click->Cost = curve.GetExpression();
-			}
+			// Level zero already has click income, so both click curves anchor at x=0 like costs.
+			auto applyClick = [&](std::string& expression) {
+				GE::Curve curve(expression);
+				apply(curve, false);
+				expression = curve.GetExpression();
+			};
+			if(settings.VaryClickIncome) applyClick(economy.Click->Income);
+			if(settings.VaryClickCosts) applyClick(economy.Click->Cost);
 		}
 		return economy;
+	}
+
+	// Upgrades must get relatively more expensive, or buying them eventually becomes free.
+	bool ClickCostOutgrowsIncome(const GE::ClickRule& click) {
+		GE::Curve income(click.Income), cost(click.Cost);
+		auto ratio = [&](double level) { return cost.Evaluate({{"x", level}}) / income.Evaluate({{"x", level}}); };
+		auto first = ratio(0);
+		return ratio(10) > first && ratio(30) > ratio(10);
 	}
 
 	std::optional<GrowthFamily> ClassifyFamily(const GE::Curve& curve) {
@@ -354,6 +365,7 @@ namespace {
 				addThresholds(generator.Income.Thresholds);
 				addThresholds(generator.PayoutIntervalMultiplier.Thresholds);
 				addThresholds(generator.Thresholds);
+				for(auto& [resource, curve] : generator.Costs) addThresholds(curve.Thresholds);
 			}
 			std::ranges::sort(m_Counts);
 			m_Counts.erase(std::ranges::unique(m_Counts).begin(), m_Counts.end());
@@ -364,6 +376,7 @@ namespace {
 			Math::VarMap vars{{"x", 0}};
 			for(auto& key : m_CountKeys) vars.emplace(key, 0);
 			std::vector<double> gains(economy.Generators.size());
+			std::vector<std::vector<double>> prices(economy.Generators.size());
 			for(auto count : m_Counts) {
 				auto owned = static_cast<double>(count);
 				for(auto& [key, value] : vars) value = owned;
@@ -375,8 +388,13 @@ namespace {
 					auto after = generator.GetIncomePerSecond(vars);
 					vars.at("x") = namedCount = owned;
 					gains[i] = after - before;
+					prices[i].clear();
+					for(auto& [resource, curve] : generator.Costs) prices[i].push_back(curve.Evaluate(vars));
 				}
 				for(auto [earlier, later] : m_Pairs) {
+					if(!std::ranges::equal(prices[earlier], prices[later], std::less{}))
+						return "Tier order: " + economy.Generators[later].Name + " must cost more than "
+							+ economy.Generators[earlier].Name + " at " + std::to_string(count) + " owned.";
 					if(std::isfinite(gains[earlier]) && std::isfinite(gains[later]) && gains[later] > gains[earlier]) continue;
 					return "Tier order: buying " + economy.Generators[later].Name + " must add more income/sec than buying "
 						+ economy.Generators[earlier].Name + " at " + std::to_string(count) + " owned.";
@@ -397,20 +415,62 @@ namespace {
 		return true;
 	}
 
-	bool Retain(std::vector<GenerationCandidate>& kept, GenerationCandidate candidate, size_t limit) {
-		auto duplicate = [&](const GenerationCandidate& existing) {
-			return SamePlaythrough(existing.Optimized ? existing.Optimized->Result : existing.Source.Result,
-					candidate.Optimized ? candidate.Optimized->Result : candidate.Source.Result);
-		};
-		if(std::any_of(kept.begin(), kept.end(), [&](auto& existing) { return duplicate(existing) && existing.Fitness.Score >= candidate.Fitness.Score; })) return false;
-		if(kept.size() == limit && candidate.Fitness.Score <= kept.back().Fitness.Score) return false;
-		std::erase_if(kept, duplicate);
-		kept.push_back(std::move(candidate));
-		std::stable_sort(kept.begin(), kept.end(), [](auto& left, auto& right) { return left.Fitness.Score > right.Fitness.Score; });
-		if(kept.size() > limit) kept.pop_back();
-		return true;
-	}
+	struct Screening {
+		std::optional<Ui::SimulationRun> Run;
+		double Score{};
+		std::string Error;
+		bool Evaluated{false};
+		GenerationStage Timing;
+		PlaythroughProfile Profile;
+	};
+	struct Proposal {
+		std::vector<double> Magnitudes;
+		std::vector<std::optional<GenerationShape>> Shapes;
+		std::vector<BaseTime> PayoutIntervals;
+		std::vector<double> ThresholdMultipliers;
+		std::optional<GE::PrestigeRule> Prestige;
+		Screening Screened{};
+	};
 
+	const Ui::SimulationRun& RunOf(const Proposal& proposal) { return *proposal.Screened.Run; }
+	double ScoreOf(const Proposal& proposal) { return proposal.Screened.Score; }
+	const PlaythroughProfile& ProfileOf(const Proposal& proposal) { return proposal.Screened.Profile; }
+	const PlaythroughProfile& ProfileOf(const GenerationCandidate& candidate) { return candidate.Profile; }
+	const Ui::SimulationRun& RunOf(const GenerationCandidate& candidate) { return candidate.Optimized ? *candidate.Optimized : candidate.Source; }
+	double ScoreOf(const GenerationCandidate& candidate) { return candidate.Fitness.Score; }
+
+	struct Selection {
+		bool Added{};
+		size_t Duplicates{}, TooSimilar{}, Filtered{};
+	};
+
+	// Keeps the best-scoring entries whose playthroughs are neither identical nor closer than the minimum distance.
+	template<typename T>
+	Selection Retain(std::vector<T>& kept, T candidate, size_t limit, double minimumDistance) {
+		auto same = [&](const T& existing) { return SamePlaythrough(RunOf(existing).Result, RunOf(candidate).Result); };
+		auto close = [&](const T& existing) { return same(existing) || PlaythroughDistance(ProfileOf(existing), ProfileOf(candidate)) < minimumDistance; };
+		Selection selection;
+		auto better = std::find_if(kept.begin(), kept.end(), [&](const T& existing) { return ScoreOf(existing) >= ScoreOf(candidate) && close(existing); });
+		if(better != kept.end()) {
+			++(same(*better) ? selection.Duplicates : selection.TooSimilar);
+			return selection;
+		}
+		if(kept.size() == limit && ScoreOf(candidate) <= ScoreOf(kept.back())) {
+			++selection.Filtered;
+			return selection;
+		}
+		for(const auto& existing : kept)
+			if(close(existing)) ++(same(existing) ? selection.Duplicates : selection.TooSimilar);
+		std::erase_if(kept, close);
+		kept.push_back(std::move(candidate));
+		std::stable_sort(kept.begin(), kept.end(), [](const T& left, const T& right) { return ScoreOf(left) > ScoreOf(right); });
+		if(kept.size() > limit) {
+			kept.pop_back();
+			++selection.Filtered;
+		}
+		selection.Added = true;
+		return selection;
+	}
 	std::string GenerationScope(const GenerationSettings& settings) {
 		std::string scope;
 		for(auto [enabled, name] : {std::pair{settings.VaryIncome, "Income"}, {settings.VaryCosts, "Cost"}, {settings.VaryIntervals, "Interval"},
@@ -495,14 +555,34 @@ namespace {
 		if(source.Options.Goal == GE::SimulationGoal::TimeLimit) effective.OptimizationGain.Weight = 0;
 		auto score = EvaluateFitness(optimized, effective, source.Options.Goal == GE::SimulationGoal::TimeLimit ? nullptr : &source);
 		if(!score) return std::unexpected(score.error());
+		auto profile = SummarizePlaythrough(optimized);
 		finalization.Complete();
 		return GenerationCandidate{std::move(magnitudes), std::move(source), std::move(optimized), *score, std::move(shapes), std::move(intervals), GenerationScope(settings), {},
 			{diagnostics.Benchmark.WorkerSeconds, diagnostics.Optimization.WorkerSeconds,
-				std::chrono::duration<double>(Clock::now() - finalizedAt).count()}};
+				std::chrono::duration<double>(Clock::now() - finalizedAt).count()}, std::move(profile)};
 	}
 }
 
 namespace EconomyTool {
+	double ClickPaybackRatio(const GE::Economy& economy) {
+		if(!economy.Click) return 0;
+		auto first = GE::EvaluateClick(economy, 0, 0), next = GE::EvaluateClick(economy, 1, 0);
+		if(!first || !next || next->Income <= first->Income) return std::numeric_limits<double>::infinity();
+		auto best = std::numeric_limits<double>::infinity();
+		Math::VarMap vars{{"x", 0}};
+		for(auto& generator : economy.Generators) vars.emplace(generator.Name + "_Count", 0);
+		for(auto& generator : economy.Generators) {
+			auto price = generator.Costs.find(economy.Click->CostResource);
+			if(price == generator.Costs.end() || generator.OutputResource != economy.Click->OutputResource) continue;
+			auto cost = price->second.Evaluate(vars);
+			auto& count = vars.at(generator.Name + "_Count");
+			vars.at("x") = count = 1;
+			auto gain = generator.GetIncomePerSecond(vars);
+			vars.at("x") = count = 0;
+			if(gain > 0) best = std::min(best, cost / gain);
+		}
+		return first->UpgradeCost / (3 * (next->Income - first->Income)) / best;
+	}
 	std::expected<void, std::string> ValidateGenerationSettings(const GenerationSettings& settings) {
 		if(!settings.VaryIncome && !settings.VaryCosts && !settings.VaryIntervals && !settings.VaryThresholds && !settings.VariesPrestige()
 			&& !settings.VaryClickIncome && !settings.VaryClickCosts)
@@ -530,6 +610,8 @@ namespace EconomyTool {
 		if(settings.Starts < 1 || settings.Variations < 1 || settings.Keep < 1 || settings.Finalists < 1 || settings.OptimizerPasses < 1
 			|| settings.MaxPasses < 1 || settings.StalledPasses < 1)
 			return std::unexpected("Search counts and pass limits must be positive.");
+		if(!std::isfinite(settings.MinimumDiversity) || settings.MinimumDiversity < 0 || settings.MinimumDiversity > 1)
+			return std::unexpected("Minimum diversity must be within [0, 1].");
 		if(settings.Workers < 0) return std::unexpected("Worker budget must be nonnegative; zero selects automatically.");
 		if(settings.OptimizerRestarts < 0) return std::unexpected("Optimizer restarts must be nonnegative.");
 		if(settings.OptimizerMode != GE::HillClimbMode::BestNeighbor && settings.OptimizerMode != GE::HillClimbMode::ForwardPass)
@@ -603,9 +685,10 @@ namespace EconomyTool {
 				dimensions += generator.Costs.size();
 			}
 		}
+		auto clickDimensionStart = dimensions;
 		if(settings.VaryClickIncome) ++dimensions;
 		if(settings.VaryClickCosts) ++dimensions;
-		std::vector<std::span<const size_t>> shapeGroups(settings.VaryShapes ? dimensions : 0);
+		std::vector<std::span<const size_t>> shapeGroups(settings.VaryShapes || settings.VaryClickShapes ? dimensions : 0);
 		for(auto index : sharedIncome) shapeGroups[index] = sharedIncome;
 		for(auto index : sharedCosts) shapeGroups[index] = sharedCosts;
 		auto prestigeOnly = dimensions == 0 && !settings.VaryIntervals && !settings.VaryThresholds;
@@ -614,12 +697,17 @@ namespace EconomyTool {
 		if(settings.VaryIntervals)
 			for(auto& generator : scenario.Economy.Generators)
 				if(generator.TimePerIncome <= ZeroTime) return std::unexpected("Payout interval mutation requires positive base intervals.");
-		if(settings.VaryShapes) {
+		auto varyClickShapes = settings.VaryShapes || settings.VaryClickShapes;
+		if(settings.VaryShapes || varyClickShapes) {
 			try {
+				if(varyClickShapes && settings.VaryClickIncome) ShapeAnchor(GE::Curve(scenario.Economy.Click->Income), false);
+				if(varyClickShapes && settings.VaryClickCosts) ShapeAnchor(GE::Curve(scenario.Economy.Click->Cost), false);
+				if(settings.VaryShapes)
 				for(auto& generator : scenario.Economy.Generators) {
 					if(settings.VaryIncome) ShapeAnchor(generator.Income, true);
 					if(settings.VaryCosts) for(auto& [resource, curve] : generator.Costs) ShapeAnchor(curve, false);
 				}
+
 			} catch(const std::logic_error& error) {
 				return std::unexpected(std::string("Cannot vary curve shapes; selected expressions must use only x: ") + error.what());
 			}
@@ -648,13 +736,6 @@ namespace EconomyTool {
 				output.Candidates.empty() ? std::nullopt : std::optional{output.Candidates.front().Fitness.Score}, output.LastRejection,
 				output.Diagnostics, output.Workers});
 		};
-		struct Screening {
-			std::optional<Ui::SimulationRun> Run;
-			double Score{};
-			std::string Error;
-			bool Evaluated{false};
-			GenerationStage Timing;
-		};
 		auto screen = [&](const std::vector<double>& magnitudes, const std::vector<std::optional<GenerationShape>>& shapes,
 			const std::vector<BaseTime>& intervals, const std::vector<double>& thresholds, const std::optional<GE::PrestigeRule>& prestige, bool baseline = false) {
 			Screening result;
@@ -673,6 +754,16 @@ namespace EconomyTool {
 						if(settings.VaryThresholds) ClearGeneratedThresholds(economy, settings.GenerateCostThresholds);
 						result.Error = tierOrder.Rejection(economy);
 						if(!result.Error.empty()) return;
+						auto reshapedClick = std::any_of(shapes.begin() + std::min(shapes.size(), clickDimensionStart), shapes.end(),
+							[](auto& shape) { return shape.has_value(); });
+						if(reshapedClick && !ClickCostOutgrowsIncome(*economy.Click)) {
+							result.Error = "Click growth order: upgrade costs must grow faster than click income.";
+							return;
+						}
+						if(settings.RequireClickPayback && ClickPaybackRatio(economy) > 1) {
+							result.Error = "Click payback: the first click upgrade must pay back as fast as the best first generator.";
+							return;
+						}
 					}
 					// Check the underlying tiers before adding bonuses that intentionally allow overtaking.
 					ApplyThresholds(economy, thresholds, settings.GenerateCostThresholds);
@@ -682,6 +773,7 @@ namespace EconomyTool {
 					auto fitness = EvaluateFitness(*run, screeningTargets);
 					if(!fitness) { result.Error = fitness.error(); return; }
 					result.Score = fitness->Score;
+					result.Profile = SummarizePlaythrough(*run);
 					result.Run = std::move(*run);
 					timing.Complete();
 				} catch(const std::logic_error& error) { result.Error = error.what(); }
@@ -694,7 +786,7 @@ namespace EconomyTool {
 			if(!screened.Error.empty()) reject(screened.Error);
 		};
 		std::vector<double> original(dimensions, 1);
-		std::vector<std::optional<GenerationShape>> originalShapes(settings.VaryShapes ? dimensions : 0);
+		std::vector<std::optional<GenerationShape>> originalShapes(shapeGroups.size());
 		std::vector<BaseTime> originalIntervals;
 		if(settings.VaryIntervals)
 			for(auto& generator : scenario.Economy.Generators) originalIntervals.push_back(generator.TimePerIncome);
@@ -731,15 +823,8 @@ namespace EconomyTool {
 			auto [minimum, maximum] = thresholdRanges[group];
 			SampleThresholds(thresholds, group, minimum, maximum, settings, random);
 		};
-		struct Proposal {
-			std::vector<double> Magnitudes;
-			std::vector<std::optional<GenerationShape>> Shapes;
-			std::vector<BaseTime> PayoutIntervals;
-			std::vector<double> ThresholdMultipliers;
-			std::optional<GE::PrestigeRule> Prestige;
-			Screening Screened;
-		};
 		size_t stalled = 0;
+		auto minimumDistance = settings.MinimumDiversity;
 		for(int pass = 0; pass < settings.MaxPasses && !deadline.Token().stop_requested(); ++pass) {
 			std::vector<Proposal> finalists, batch;
 			auto evaluate = [&] {
@@ -752,18 +837,10 @@ namespace EconomyTool {
 				for(auto& proposal : batch) {
 					record(proposal.Screened);
 					if(proposal.Screened.Run) {
-						auto duplicate = [&](const Proposal& existing) {
-							return SamePlaythrough(existing.Screened.Run->Result, proposal.Screened.Run->Result);
-						};
-						if(std::none_of(finalists.begin(), finalists.end(), [&](auto& existing) { return duplicate(existing) && existing.Screened.Score >= proposal.Screened.Score; })) {
-							output.Diagnostics.Duplicates += std::erase_if(finalists, duplicate);
-							finalists.push_back(std::move(proposal));
-							std::stable_sort(finalists.begin(), finalists.end(), [](auto& left, auto& right) { return left.Screened.Score > right.Screened.Score; });
-							if(finalists.size() > static_cast<size_t>(settings.Finalists)) {
-								finalists.pop_back();
-								++output.Diagnostics.Filtered;
-							}
-						} else ++output.Diagnostics.Duplicates;
+						auto selection = Retain(finalists, std::move(proposal), static_cast<size_t>(settings.Finalists), minimumDistance);
+						output.Diagnostics.Duplicates += selection.Duplicates;
+						output.Diagnostics.TooSimilar += selection.TooSimilar;
+						output.Diagnostics.Filtered += selection.Filtered;
 					}
 					report();
 				}
@@ -781,9 +858,10 @@ namespace EconomyTool {
 						for(auto& magnitude : magnitudes) magnitude *= std::exp(change(random) * 3);
 						ResampleSharedShapes(shapes, sharedIncome, random);
 						ResampleSharedShapes(shapes, sharedCosts, random);
-						for(size_t i = 0; i < shapes.size() - static_cast<size_t>(settings.VaryShapes && settings.VaryClickIncome)
-							- static_cast<size_t>(settings.VaryShapes && settings.VaryClickCosts); ++i)
-							if(shapeGroups[i].empty()) MutateShape(shapes, i, {}, random, change(random));
+						for(size_t i = 0; i < shapes.size(); ++i)
+							// Click curves mostly keep their family, so random starts don't crowd out well-paced exponentials.
+							if(shapeGroups[i].empty() && (i < clickDimensionStart ? settings.VaryShapes : std::bernoulli_distribution(0.25)(random)))
+								MutateShape(shapes, i, {}, random, change(random), i >= clickDimensionStart);
 						for(auto& interval : intervals) interval = MutateInterval(interval, change(random) * 3, settings);
 						for(size_t group = 0; group < thresholds.size() / 3; ++group) sampleThresholds(thresholds, group);
 						if(settings.VariesPrestige()) SamplePrestige(*prestige, settings, random, true);
@@ -795,16 +873,16 @@ namespace EconomyTool {
 					} else if(settings.VaryIntervals && (dimensions == 0 || std::bernoulli_distribution(0.5)(random))) {
 						auto index = std::uniform_int_distribution<size_t>(0, intervals.size() - 1)(random);
 						intervals[index] = MutateInterval(intervals[index], change(random), settings);
-					} else if(settings.VaryShapes && std::bernoulli_distribution(0.5)(random)) {
+					} else if(!shapes.empty() && std::bernoulli_distribution(0.5)(random)) {
 						auto index = dimension(random);
-						if(index < dimensions - static_cast<size_t>(settings.VaryClickIncome) - static_cast<size_t>(settings.VaryClickCosts))
-							MutateShape(shapes, index, shapeGroups[index], random, change(random));
+						if(index < clickDimensionStart ? settings.VaryShapes : std::bernoulli_distribution(0.25)(random))
+							MutateShape(shapes, index, shapeGroups[index], random, change(random), index >= clickDimensionStart);
 						else magnitudes[index] *= std::exp(change(random));
 					} else magnitudes[dimension(random)] *= std::exp(change(random));
 					if(std::any_of(magnitudes.begin(), magnitudes.end(), [](double value) { return !std::isfinite(value) || value <= 0; })) {
 						reject("Curve magnitude overflow or underflow."); continue;
 					}
-					batch.push_back({std::move(magnitudes), std::move(shapes), std::move(intervals), std::move(thresholds), std::move(prestige), {}});
+					batch.push_back({std::move(magnitudes), std::move(shapes), std::move(intervals), std::move(thresholds), std::move(prestige)});
 					if(batch.size() == output.Workers) evaluate();
 				}
 			}
@@ -823,7 +901,7 @@ namespace EconomyTool {
 					auto fitness = EvaluateFitness(*proposal.Screened.Run, screeningTargets);
 					if(!fitness) results[i] = std::unexpected(fitness.error());
 					else results[i] = GenerationCandidate{std::move(proposal.Magnitudes), std::move(*proposal.Screened.Run), std::nullopt,
-						*fitness, std::move(proposal.Shapes), std::move(proposal.PayoutIntervals), GenerationScope(settings), {}, {}};
+						*fitness, std::move(proposal.Shapes), std::move(proposal.PayoutIntervals), GenerationScope(settings), {}, {}, std::move(proposal.Screened.Profile)};
 				} else results[i] = Finalize(std::move(*proposal.Screened.Run), std::move(proposal.Magnitudes), std::move(proposal.Shapes),
 					std::move(proposal.PayoutIntervals), targets, settings, optimizerWorkers, deadline.Token(), timings[i]);
 				if(*results[i]) (**results[i]).ThresholdMultipliers = std::move(proposal.ThresholdMultipliers);
@@ -841,8 +919,8 @@ namespace EconomyTool {
 				if(!candidate) { if(!deadline.Token().stop_requested()) reject(candidate.error()); continue; }
 				recordOptimization(*candidate);
 				output.Evaluations.push_back({candidate->Fitness.Score, candidate->Timing});
-				improved |= Retain(parents, *candidate, static_cast<size_t>(settings.Starts));
-				Retain(output.Candidates, std::move(*candidate), static_cast<size_t>(settings.Keep));
+				improved |= Retain(parents, *candidate, static_cast<size_t>(settings.Starts), minimumDistance).Added;
+				Retain(output.Candidates, std::move(*candidate), static_cast<size_t>(settings.Keep), minimumDistance);
 			}
 			++output.Passes;
 			stalled = improved ? 0 : stalled + 1;
@@ -879,7 +957,7 @@ namespace EconomyTool {
 				}
 				result->ThresholdMultipliers = candidate.ThresholdMultipliers;
 				recordOptimization(*result);
-				Retain(finalized, std::move(*result), static_cast<size_t>(settings.Keep));
+				Retain(finalized, std::move(*result), static_cast<size_t>(settings.Keep), settings.MinimumDiversity);
 				report();
 			}
 			if(token.stop_requested()) output.Stop = "Cancelled";

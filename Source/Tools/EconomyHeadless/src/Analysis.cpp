@@ -24,7 +24,7 @@ namespace {
 	constexpr std::array Families{"constant", "logarithmic", "fractional_power", "linear", "polynomial", "exponential"};
 	constexpr std::array Metrics{"purchase_wait", "streak_length", "completion_time", "optimization_gain", "final_wait",
 		"accelerating_stretches", "maximum_wait", "progression_phase", "prestige_count", "prestige_cycle", "purchase_rate", "forced_wait", "strategic_wait",
-		"opening_click_share", "later_click_share"};
+		"opening_click_share", "later_click_share", "late_click_share"};
 
 	const Json& Object(const Json& params, const char* key) {
 		auto& value = params.at(key);
@@ -106,7 +106,8 @@ namespace {
 		Json result = Json::object();
 		std::array settings{targets.PurchaseWait, targets.StreakLength, targets.CompletionTime, targets.OptimizationGain, targets.FinalWait,
 			targets.AcceleratingStretches, targets.MaximumWait, targets.ProgressionPhase, targets.PrestigeCount, targets.PrestigeCycle,
-			targets.PurchaseRate, targets.ForcedWait, targets.StrategicWait, targets.OpeningClickShare, targets.LaterClickShare};
+			targets.PurchaseRate, targets.ForcedWait, targets.StrategicWait, targets.OpeningClickShare, targets.LaterClickShare,
+			targets.LateClickShare};
 		for(size_t i = 0; i < settings.size(); ++i) {
 			auto& target = settings[i];
 			result[Metrics[i]] = {{"minimum", target.Minimum}, {"maximum", target.Maximum}, {"weight", target.Weight}, {"penalty_distance", target.PenaltyDistance}};
@@ -121,7 +122,8 @@ namespace {
 		FitnessTargets result;
 		std::array settings{&result.PurchaseWait, &result.StreakLength, &result.CompletionTime, &result.OptimizationGain, &result.FinalWait,
 			&result.AcceleratingStretches, &result.MaximumWait, &result.ProgressionPhase, &result.PrestigeCount, &result.PrestigeCycle,
-			&result.PurchaseRate, &result.ForcedWait, &result.StrategicWait, &result.OpeningClickShare, &result.LaterClickShare};
+			&result.PurchaseRate, &result.ForcedWait, &result.StrategicWait, &result.OpeningClickShare, &result.LaterClickShare,
+			&result.LateClickShare};
 		if(value.contains("prestige_cycle")) result.PrestigeCycleGrowth = Number(Object(value, "prestige_cycle"), "growth", 1);
 		for(size_t i = 0; i < settings.size(); ++i) {
 			if(i >= 4 && !value.contains(Metrics[i])) continue;
@@ -228,6 +230,7 @@ namespace {
 			metrics[Metrics[13 + phase]]["unit"] = "percent_of_resource_income";
 			metrics[Metrics[13 + phase]]["phase_seconds"] = scored->ClickPhaseSeconds[phase];
 		}
+		metrics[Metrics[15]]["unit"] = "percent_of_resource_income";
 		auto goal = runs[index].Options.Goal;
 		return {{"score", scored->Score}, {"metrics", std::move(metrics)}, {"purchase_count", scored->Purchases},
 			{"objective_type", goal == GE::SimulationGoal::TimeLimit ? "time_limit" : goal == GE::SimulationGoal::ResourceBalance ? "resource_balance" : "resource_income"},
@@ -440,6 +443,7 @@ namespace {
 			settings.Keep = Integer(value, "keep", settings.Keep);
 			settings.Finalists = Integer(value, "finalists", settings.Finalists);
 			settings.MutationPercent = Number(value, "mutation_percent", settings.MutationPercent);
+			settings.MinimumDiversity = Number(value, "minimum_diversity", settings.MinimumDiversity);
 			settings.MaxPasses = Integer(value, "max_passes", settings.MaxPasses);
 			settings.StalledPasses = Integer(value, "stalled_passes", settings.StalledPasses);
 			settings.OptimizerPasses = Integer(value, "optimizer_passes", settings.OptimizerPasses);
@@ -472,9 +476,10 @@ namespace {
 				{"share_income_family", &settings.ShareIncomeFamily}, {"share_cost_family", &settings.ShareCostFamily},
 				{"vary_intervals", &settings.VaryIntervals}, {"vary_thresholds", &settings.VaryThresholds},
 				{"vary_prestige_requirement", &settings.VaryPrestigeRequirement}, {"vary_prestige_bonus", &settings.VaryPrestigeBonus},
-				{"vary_click_income", &settings.VaryClickIncome}, {"vary_click_costs", &settings.VaryClickCosts},
+				{"vary_click_income", &settings.VaryClickIncome}, {"vary_click_costs", &settings.VaryClickCosts}, {"vary_click_shapes", &settings.VaryClickShapes},
 				{"intelligent_finalists", &settings.IntelligentFinalists},
 				{"deferred_optimization", &settings.DeferredOptimization},
+				{"require_click_payback", &settings.RequireClickPayback},
 				{"generate_cost_thresholds", &settings.GenerateCostThresholds}}) {
 				if(!value.contains(key)) continue;
 				if(!value.at(key).is_boolean()) throw std::invalid_argument(std::string("Expected boolean: ") + key);
@@ -512,8 +517,8 @@ namespace {
 			{"benchmark", stage(diagnostics.Benchmark)}, {"optimization", stage(diagnostics.Optimization)},
 			{"finalization", stage(diagnostics.Finalization)}, {"forwarded", diagnostics.Forwarded},
 			{"finalization_queued", diagnostics.FinalizationQueued},
-			{"duplicates", diagnostics.Duplicates}, {"filtered", diagnostics.Filtered},
-			{"awaiting_selection", diagnostics.Screening.Completed - diagnostics.Forwarded - diagnostics.Duplicates - diagnostics.Filtered},
+			{"duplicates", diagnostics.Duplicates}, {"filtered", diagnostics.Filtered}, {"too_similar", diagnostics.TooSimilar},
+			{"awaiting_selection", diagnostics.Screening.Completed - diagnostics.Forwarded - diagnostics.Duplicates - diagnostics.Filtered - diagnostics.TooSimilar},
 			{"finalists_not_started", diagnostics.FinalizationQueued - diagnostics.Finalization.Started}};
 	}
 
@@ -537,7 +542,7 @@ namespace {
 				{"score", candidate.Fitness.Score}, {"magnitudes", candidate.Magnitudes}, {"shapes", std::move(shapes)},
 				{"payout_intervals_seconds", std::move(intervals)}, {"threshold_multipliers", candidate.ThresholdMultipliers}, {"save_error", error}});
 			if(auto& rule = candidate.Source.Economy.Prestige; rule)
-				candidates.back()["prestige"] = {{"requirement", rule->Requirement}, {"bonus_per_level", rule->BonusPerLevel}};
+				candidates.back()["prestige"] = {{"requirement", rule->Requirement}, {"bonus_per_level", rule->BonusPerLevel}, {"compounding", rule->Compounding}};
 		}
 		Json evaluations = Json::array();
 		for(auto& sample : generated.Evaluations)

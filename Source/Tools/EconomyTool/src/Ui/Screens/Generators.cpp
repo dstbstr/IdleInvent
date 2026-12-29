@@ -532,8 +532,9 @@ namespace {
 		auto changed = ResourcePicker("Prestige resource", rule.Resource, EconomyResources(economy));
 		changed |= InputString("Requirement (p = level)", rule.Requirement);
 		changed |= ImGui::InputDouble("Income bonus per level", &rule.BonusPerLevel, 0, 0, "%.6g");
+		changed |= ImGui::Checkbox("Compounding bonus", &rule.Compounding);
 		if(changed) Apply(state, state.Editor.SetPrestige(std::move(rule)));
-		ImGui::TextDisabled("Reset at the required balance. Income multiplier: 1 + bonus * p.");
+		ImGui::TextDisabled("Reset at the required balance. Income multiplier: %s.", economy.Prestige->Compounding ? "(1 + bonus) ^ p" : "1 + bonus * p");
 	}
 
 	void RenderWorkspace(Workspace& state) {

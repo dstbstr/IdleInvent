@@ -70,6 +70,7 @@ namespace EconomyTool::Ui {
 			json result{{"name", economy.Name}, {"generators", std::move(generators)}};
 			if(economy.Prestige) result["prestige"] = {{"type", "discrete"}, {"resource", economy.Prestige->Resource},
 				{"requirement", economy.Prestige->Requirement}, {"bonusPerLevel", economy.Prestige->BonusPerLevel}};
+			if(economy.Prestige && economy.Prestige->Compounding) result["prestige"]["compounding"] = true;
 			if(economy.Click) result["click"] = {{"outputResource", economy.Click->OutputResource}, {"income", economy.Click->Income},
 				{"costResource", economy.Click->CostResource}, {"cost", economy.Click->Cost}};
 			if(economy.Click) {
@@ -97,6 +98,7 @@ namespace EconomyTool::Ui {
 					throw std::invalid_argument("Unsupported prestige type.");
 				economy.Prestige = GE::PrestigeRule{rule.at("resource").get<std::string>(), rule.at("requirement").get<std::string>()};
 				economy.Prestige->BonusPerLevel = rule.value("bonusPerLevel", 1.0);
+				economy.Prestige->Compounding = rule.value("compounding", false);
 			}
 			if(value.contains("click") && !value.at("click").is_null()) {
 				auto& click = value.at("click");

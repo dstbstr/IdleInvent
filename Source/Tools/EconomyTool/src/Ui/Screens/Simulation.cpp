@@ -17,6 +17,7 @@
 #include <Platform/Platform.h>
 #include <Ui/Widgets/DotSlider.h>
 #include <imgui.h>
+#include <EconomyTool/Ui/FitnessRadar.h>
 #include <implot.h>
 #include <nlohmann/json.hpp>
 
@@ -47,12 +48,48 @@ namespace {
 		return economy.Generators.at(index).Name.c_str();
 	}
 
-	void RenderThresholdProgress(const char* label, std::span<const GE::CurveThreshold> thresholds, double owned) {
+	void RenderThresholdProgress(const char* label, std::span<const GE::CurveThreshold> thresholds, double owned, bool& shown) {
 		auto next = NextThresholdProgress(thresholds, owned);
 		if(!next) return;
-		ImGui::SameLine();
+		if(shown) ImGui::SameLine();
+		shown = true;
 		ImGui::ProgressBar(static_cast<float>(next->Fraction), ImVec2{120, 0}, "");
 		if(ImGui::IsItemHovered()) ImGui::SetTooltip("%s: %.0f/%d (x%.3g)", label, owned, next->Next, next->Multiplier);
+	}
+
+	void RenderMilestone(const std::string& label, double fraction) {
+		ImGui::ProgressBar(static_cast<float>(fraction), ImVec2{120, 0}, "");
+		ImGui::SameLine();
+		ImGui::TextUnformatted(label.c_str());
+	}
+
+	void RenderClickMilestones(const GE::ClickRule& click, double level) {
+		auto income = NextThresholdProgress(click.IncomeThresholds, level);
+		auto cost = NextThresholdProgress(click.CostThresholds, level);
+		auto render = [&](const ThresholdProgress& next, const std::string& effect) {
+			RenderMilestone(std::format("Click milestone {:.0f}/{} ({})", level, next.Next, effect), next.Fraction);
+		};
+		if(income && cost && income->Next == cost->Next)
+			render(*income, std::format("income x{:.3g}, upgrade cost x{:.3g}", income->Multiplier, cost->Multiplier));
+		else {
+			if(income) render(*income, std::format("income x{:.3g}", income->Multiplier));
+			if(cost) render(*cost, std::format("upgrade cost x{:.3g}", cost->Multiplier));
+		}
+	}
+
+	void RenderGlobalMilestone(std::span<const GE::Generator> generators, double minimumOwned) {
+		auto next = NextGlobalMilestone(generators, minimumOwned);
+		if(!next) return;
+		std::string effect;
+		auto add = [&](const char* name, double minimum, double maximum) {
+			if(minimum == 1 && maximum == 1) return;
+			if(!effect.empty()) effect += ", ";
+			effect += minimum == maximum ? std::format("{} x{:.3g}", name, minimum) : std::format("{} x{:.3g}-{:.3g}", name, minimum, maximum);
+		};
+		add("income", next->MinIncome, next->MaxIncome);
+		add("speed", next->MinSpeed, next->MaxSpeed);
+		RenderMilestone(std::format("All generators {:.0f}/{} ({})", minimumOwned, next->Next, effect), next->Fraction);
+		if(ImGui::IsItemHovered()) ImGui::SetTooltip("Applies once every generator type owns at least %d.", next->Next);
 	}
 
 	struct Workspace {
@@ -782,7 +819,8 @@ namespace {
 			if(state.Economy->Prestige) {
 				auto& rule = *state.Economy->Prestige;
 				ImGui::TextWrapped("Discrete prestige: %s %s (p = level)", rule.Requirement.c_str(), rule.Resource.c_str());
-				ImGui::TextWrapped("Reset to starting balances/counts with fresh payout timers. Income becomes x(1 + %.6g * level). Elapsed time and limits continue.", rule.BonusPerLevel);
+				ImGui::TextWrapped("Reset to starting balances/counts with fresh payout timers. Income becomes %s with bonus %.6g. Elapsed time and limits continue.",
+					rule.Compounding ? "x(1 + bonus)^level" : "x(1 + bonus * level)", rule.BonusPerLevel);
 			}
 			ImGui::SeparatorText("Starting state");
 			auto tableFlags = ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_Resizable;
@@ -886,6 +924,37 @@ namespace {
 		return true;
 	}
 
+	void RenderClickUpgradeRow(Workspace& state) {
+		auto& manual = *state.Manual;
+		auto& click = *state.Economy->Click;
+		auto level = manual.State().ClickUpgrades;
+		auto values = GE::EvaluateClick(*state.Economy, level, manual.State().PrestigeLevel);
+		if(!values) { state.Error = values.error(); state.ManualFinished = true; return; }
+		ImGui::TableNextRow();
+		ImGui::TableNextColumn();
+		ImGui::BeginDisabled(manual.Stop().has_value() || state.ManualFinished ||
+			manual.State().Resources.GetBalance(click.CostResource) < values->UpgradeCost);
+		if(ImGui::Button("Upgrade click")) {
+			if(auto upgraded = manual.UpgradeClick(); !upgraded) { state.Error = upgraded.error(); state.ManualFinished = true; }
+		}
+		ImGui::EndDisabled();
+		ImGui::TableNextColumn();
+		ImGui::Text("%zu", level);
+		ImGui::TableNextColumn();
+		ImGui::Text("%s %s", FormatAmount(values->UpgradeCost).c_str(), click.CostResource.c_str());
+		if(ImGui::IsItemHovered()) ImGui::SetTooltip("Upgrade cost: %.15g %s", values->UpgradeCost, click.CostResource.c_str());
+		ImGui::TableNextColumn();
+		if(level < std::numeric_limits<size_t>::max()) {
+			auto next = GE::EvaluateClick(*state.Economy, level + 1, manual.State().PrestigeLevel);
+			if(next) {
+				ImGui::Text("+%s %s/click", FormatAmount(next->Income - values->Income).c_str(), click.OutputResource.c_str());
+				if(ImGui::IsItemHovered()) ImGui::SetTooltip("Income after upgrade: %.15g %s per click", next->Income, click.OutputResource.c_str());
+			} else ImGui::TextUnformatted("(preview unavailable)");
+		}
+		ImGui::TableNextColumn();
+		RenderClickMilestones(click, static_cast<double>(level));
+	}
+
 	void RenderPlayer(Workspace& state) {
 		auto& manual = *state.Manual;
 		Math::VarMap counts;
@@ -918,8 +987,9 @@ namespace {
 			ImGui::SeparatorText("Clicking");
 			if(state.Inputs.Goal == GE::SimulationGoal::ResourceIncome)
 				ImGui::TextWrapped("Manual income targets count passive generator income only; automated simulations include 3 clicks per second.");
+			ImGui::Text("Income: %s %s per click", FormatAmount(values->Income).c_str(), state.Economy->Click->OutputResource.c_str());
+			ImGui::Text("Click level: %zu | Total button presses: %zu", manual.State().ClickUpgrades, manual.ClickCount());
 			auto width = std::min(300.0f, ImGui::GetContentRegionAvail().x);
-			ImGui::SetCursorPosX(ImGui::GetCursorPosX() + (ImGui::GetContentRegionAvail().x - width) / 2);
 			ImGui::PushStyleColor(ImGuiCol_Button, ImVec4{0.12f, 0.42f, 0.65f, 1});
 			ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4{0.18f, 0.57f, 0.82f, 1});
 			ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4{0.10f, 0.70f, 0.48f, 1});
@@ -929,73 +999,69 @@ namespace {
 			}
 			ImGui::EndDisabled();
 			ImGui::PopStyleColor(3);
-			ImGui::Text("Income: %s %s per click", FormatAmount(values->Income).c_str(), state.Economy->Click->OutputResource.c_str());
-			ImGui::Text("Click level: %zu | Total button presses: %zu", manual.State().ClickUpgrades, manual.ClickCount());
-			ImGui::BeginDisabled(manual.Stop().has_value() || state.ManualFinished ||
-				manual.State().Resources.GetBalance(state.Economy->Click->CostResource) < values->UpgradeCost);
-			if(ImGui::Button("Upgrade click")) {
-				if(auto upgraded = manual.UpgradeClick(); !upgraded) { state.Error = upgraded.error(); state.ManualFinished = true; }
-			}
-			ImGui::EndDisabled();
-			ImGui::SameLine();
-			ImGui::Text("Upgrade cost: %s %s", FormatAmount(values->UpgradeCost).c_str(), state.Economy->Click->CostResource.c_str());
-			if(ImGui::IsItemHovered()) ImGui::SetTooltip("Upgrade cost: %.15g %s", values->UpgradeCost, state.Economy->Click->CostResource.c_str());
-			if(manual.State().ClickUpgrades < std::numeric_limits<size_t>::max()) {
-				auto next = GE::EvaluateClick(*state.Economy, manual.State().ClickUpgrades + 1, manual.State().PrestigeLevel);
-				if(next) ImGui::Text("Income after upgrade: %s %s per click", FormatAmount(next->Income).c_str(), state.Economy->Click->OutputResource.c_str());
-				else ImGui::TextWrapped("Cannot preview next click level: %s", next.error().c_str());
-			}
-			RenderThresholdProgress("Click income", state.Economy->Click->IncomeThresholds, static_cast<double>(manual.State().ClickUpgrades));
-			RenderThresholdProgress("Upgrade cost", state.Economy->Click->CostThresholds, static_cast<double>(manual.State().ClickUpgrades));
 		}
-		ImGui::SeparatorText("Generators");
-		for(size_t i = 0; i < state.Economy->Generators.size(); ++i) {
-			ImGui::PushID(static_cast<int>(i));
-			auto costs = manual.Costs(i);
-			if(!costs) { state.Error = costs.error(); state.ManualFinished = true; ImGui::PopID(); break; }
-			auto gain = manual.PurchaseIncomeGain(i);
-			bool affordable = true;
-			for(const auto& [resource, cost] : *costs) if(manual.State().Resources.GetBalance(resource) < cost) affordable = false;
-			ImGui::BeginDisabled(!affordable || manual.Stop().has_value() || state.ManualFinished);
-			if(ImGui::Button(state.Economy->Generators[i].Name.c_str())) {
-				auto purchased = manual.Purchase(i);
-				if(!purchased) { state.Error = purchased.error(); state.ManualFinished = true; }
+		ImGui::SeparatorText("Upgrades");
+		if(ImGui::BeginTable("Upgrades", 5, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_SizingFixedFit)) {
+			for(auto label : {"Buy", "Owned", "Cost", "Income change", "Milestones"}) ImGui::TableSetupColumn(label);
+			ImGui::TableHeadersRow();
+			if(state.Economy->Click) RenderClickUpgradeRow(state);
+			auto minimum = std::ranges::min(manual.State().Generators, {}, &GE::GeneratorState::Count).Count;
+			if(NextGlobalMilestone(state.Economy->Generators, static_cast<double>(minimum))) {
+				ImGui::TableNextRow();
+				ImGui::TableNextColumn(); ImGui::TextUnformatted("All generators");
+				ImGui::TableNextColumn(); ImGui::Text("%zu", minimum);
+				ImGui::TableSetColumnIndex(4);
+				RenderGlobalMilestone(state.Economy->Generators, static_cast<double>(minimum));
 			}
-			ImGui::EndDisabled();
-			ImGui::SameLine();
-			ImGui::Text("Owned: %zu", manual.State().Generators[i].Count);
-			for(const auto& [resource, cost] : *costs) {
-				ImGui::SameLine(); ImGui::Text("%s: %s", resource.c_str(), FormatAmount(cost).c_str());
-				if(ImGui::IsItemHovered()) ImGui::SetTooltip("Cost: %.15g", cost);
+			for(size_t i = 0; i < state.Economy->Generators.size(); ++i) {
+				ImGui::PushID(static_cast<int>(i));
+				auto costs = manual.Costs(i);
+				if(!costs) { state.Error = costs.error(); state.ManualFinished = true; ImGui::PopID(); break; }
+				auto gain = manual.PurchaseIncomeGain(i);
+				bool affordable = true;
+				for(const auto& [resource, cost] : *costs) if(manual.State().Resources.GetBalance(resource) < cost) affordable = false;
+				ImGui::TableNextRow();
+				ImGui::TableNextColumn();
+				ImGui::BeginDisabled(!affordable || manual.Stop().has_value() || state.ManualFinished);
+				if(ImGui::Button(state.Economy->Generators[i].Name.c_str())) {
+					auto purchased = manual.Purchase(i);
+					if(!purchased) { state.Error = purchased.error(); state.ManualFinished = true; }
+				}
+				ImGui::EndDisabled();
+				ImGui::TableNextColumn();
+				ImGui::Text("%zu", manual.State().Generators[i].Count);
+				ImGui::TableNextColumn();
+				for(const auto& [resource, cost] : *costs) {
+					ImGui::Text("%s %s", FormatAmount(cost).c_str(), resource.c_str());
+					if(ImGui::IsItemHovered()) ImGui::SetTooltip("Cost: %.15g", cost);
+				}
+				ImGui::TableNextColumn();
+				if(!gain) {
+					ImGui::TextUnformatted("(preview unavailable)");
+					if(ImGui::IsItemHovered()) ImGui::SetTooltip("%s", gain.error().c_str());
+				} else for(const auto& [resource, rate] : *gain) {
+					if(rate == 0 && resource != state.Economy->Generators[i].OutputResource) continue;
+					ImGui::Text("%s%s %s/s", rate >= 0 ? "+" : "", FormatAmount(rate).c_str(), resource.c_str());
+					if(ImGui::IsItemHovered()) ImGui::SetTooltip("Change in total average income: %+.15g/s, including payout intervals, thresholds, and effects on other generators; not time until the next payout.", rate);
+				}
+				ImGui::TableNextColumn();
+				auto& generator = state.Economy->Generators[i];
+				auto owned = static_cast<double>(manual.State().Generators[i].Count);
+				std::vector<GE::CurveThreshold> income = generator.Income.Thresholds, speed;
+				for(auto& threshold : generator.Thresholds) {
+					if(threshold.AllGenerators) continue;
+					if(threshold.IncomeMultiplier != 1) income.push_back({threshold.Index, threshold.IncomeMultiplier});
+					if(threshold.SpeedMultiplier != 1) speed.push_back({threshold.Index, threshold.SpeedMultiplier});
+				}
+				bool shown = false;
+				RenderThresholdProgress("Income", income, owned, shown);
+				RenderThresholdProgress("Speed", speed, owned, shown);
+				RenderThresholdProgress("Payout interval", generator.PayoutIntervalMultiplier.Thresholds, owned, shown);
+				for(auto& [resource, curve] : generator.Costs)
+					RenderThresholdProgress((resource + " cost").c_str(), curve.Thresholds, owned, shown);
+				ImGui::PopID();
 			}
-			if(!gain) {
-				ImGui::SameLine();
-				ImGui::TextUnformatted("(income preview unavailable)");
-				if(ImGui::IsItemHovered()) ImGui::SetTooltip("%s", gain.error().c_str());
-			} else for(const auto& [resource, rate] : *gain) {
-				if(rate == 0 && resource != state.Economy->Generators[i].OutputResource) continue;
-				ImGui::SameLine();
-				ImGui::Text("(%s%s %s/s)", rate >= 0 ? "+" : "", FormatAmount(rate).c_str(), resource.c_str());
-				if(ImGui::IsItemHovered()) ImGui::SetTooltip("Change in total average income: %+.15g/s, including payout intervals, thresholds, and effects on other generators; not time until the next payout.", rate);
-			}
-			auto& generator = state.Economy->Generators[i];
-			auto owned = static_cast<double>(manual.State().Generators[i].Count);
-			std::vector<GE::CurveThreshold> income = generator.Income.Thresholds, globalIncome, speed, globalSpeed;
-			for(auto& threshold : generator.Thresholds) {
-				if(threshold.IncomeMultiplier != 1)
-					(threshold.AllGenerators ? globalIncome : income).push_back({threshold.Index, threshold.IncomeMultiplier});
-				if(threshold.SpeedMultiplier != 1)
-					(threshold.AllGenerators ? globalSpeed : speed).push_back({threshold.Index, threshold.SpeedMultiplier});
-			}
-			auto minimumOwned = static_cast<double>(std::ranges::min(manual.State().Generators, {}, &GE::GeneratorState::Count).Count);
-			RenderThresholdProgress("Income", income, owned);
-			RenderThresholdProgress("All-generator income", globalIncome, minimumOwned);
-			RenderThresholdProgress("Speed", speed, owned);
-			RenderThresholdProgress("All-generator speed", globalSpeed, minimumOwned);
-			RenderThresholdProgress("Payout interval", generator.PayoutIntervalMultiplier.Thresholds, owned);
-			for(auto& [resource, curve] : generator.Costs)
-				RenderThresholdProgress((resource + " cost").c_str(), curve.Thresholds, owned);
-			ImGui::PopID();
+			ImGui::EndTable();
 		}
 		ImGui::BeginDisabled(state.ManualFinished);
 		if(ImGui::Button("Finish and save")) FinishManual(state);
@@ -1397,56 +1463,7 @@ namespace {
 		if(!state.FitnessError.empty()) ImGui::TextWrapped("%s", state.FitnessError.c_str());
 	}
 
-	void RenderFitnessRadar(const EconomyTool::FitnessProfile& profile) {
-		std::array names{"Waits", "Streaks", "Completion", "Optimization gain", "Final wait", "Acceleration", "Maximum wait", "Phase balance", "Prestige count", "Cycle pacing", "Purchase rate", "Forced wait", "Strategic wait", "Opening clicks", "Later clicks"};
-		std::array<size_t, names.size()> axes{};
-		size_t count = 0;
-		for(size_t i = 0; i < profile.Measurements.size(); ++i)
-			if(profile.Measurements[i].WeightFraction > 0) axes[count++] = i;
-		ImGui::SeparatorText("Metric strengths");
-		if(ImGui::IsItemHovered()) ImGui::SetTooltip("Unweighted fit: 0 at center, 1 at boundary. Disabled metrics are omitted; area is not the score.");
-		if(count < 3) { ImGui::TextDisabled("Enable at least three available metrics to show the radar chart."); return; }
-		auto font = ImGui::GetFontSize();
-		auto width = std::min(ImGui::GetContentRegionAvail().x - 3 * font, 38 * font);
-		if(width < 20 * font) { ImGui::TextDisabled("More horizontal space is needed for the radar chart."); return; }
-		auto height = 22 * font;
-		auto origin = ImGui::GetCursorScreenPos();
-		auto center = ImVec2{origin.x + width / 2, origin.y + height / 2};
-		auto radius = std::min(width / 2 - 8 * font, 7.5f * font);
-		ImGui::Dummy(ImVec2{width, height});
-		auto* draw = ImGui::GetWindowDrawList();
-		std::array<ImVec2, names.size()> boundary{}, values{}, directions{};
-		for(size_t i = 0; i < count; ++i) {
-			auto angle = -std::numbers::pi_v<float> / 2 + 2 * std::numbers::pi_v<float> * static_cast<float>(i) / static_cast<float>(count);
-			directions[i] = {std::cos(angle), std::sin(angle)};
-			boundary[i] = {center.x + radius * directions[i].x, center.y + radius * directions[i].y};
-			auto strength = static_cast<float>(1 - *profile.Measurements[axes[i]].Penalty);
-			values[i] = {center.x + radius * strength * directions[i].x, center.y + radius * strength * directions[i].y};
-		}
-		for(size_t i = 0; i < count; ++i)
-			draw->AddTriangleFilled(center, boundary[i], boundary[(i + 1) % count], IM_COL32(110, 150, 200, 28));
-		for(int ring = 1; ring <= 4; ++ring) {
-			auto scale = static_cast<float>(ring) / 4;
-			for(size_t i = 0; i < count; ++i) {
-				auto next = (i + 1) % count;
-				draw->AddLine({center.x + radius * scale * directions[i].x, center.y + radius * scale * directions[i].y},
-					{center.x + radius * scale * directions[next].x, center.y + radius * scale * directions[next].y}, IM_COL32(150, 170, 190, 100));
-			}
-		}
-		for(size_t i = 0; i < count; ++i) {
-			auto next = (i + 1) % count;
-			draw->AddLine(center, boundary[i], IM_COL32(150, 170, 190, 100));
-			draw->AddTriangleFilled(center, values[i], values[next], IM_COL32(90, 210, 140, 80));
-			draw->AddLine(values[i], values[next], IM_COL32(110, 235, 160, 255), 2);
-			draw->AddCircleFilled(values[i], 3, IM_COL32(110, 235, 160, 255));
-			auto label = std::format("{}\n{:.2f}", names[axes[i]], 1 - *profile.Measurements[axes[i]].Penalty);
-			auto size = ImGui::CalcTextSize(label.c_str());
-			auto position = ImVec2{boundary[i].x + directions[i].x * font, boundary[i].y + directions[i].y * font};
-			position.x -= directions[i].x > 0.1f ? 0 : directions[i].x < -0.1f ? size.x : size.x / 2;
-			position.y -= directions[i].y > 0.1f ? 0 : directions[i].y < -0.1f ? size.y : size.y / 2;
-			draw->AddText(position, ImGui::GetColorU32(ImGuiCol_Text), label.c_str());
-		}
-	}
+
 }
 
 namespace EconomyTool::Ui::Screens::Simulation {
@@ -1883,6 +1900,9 @@ namespace EconomyTool::Ui::Screens::Simulation {
 		ImGui::Checkbox("Click income", &settings.VaryClickIncome);
 		ImGui::SameLine();
 		ImGui::Checkbox("Click upgrade costs", &settings.VaryClickCosts);
+		ImGui::SameLine();
+		ImGui::Checkbox("Click curve families", &settings.VaryClickShapes);
+		if(ImGui::IsItemHovered()) ImGui::SetTooltip("Let selected click curves change family and growth rate, even without \"Vary curve shapes\".");
 		ImGui::Checkbox("Prestige requirement", &settings.VaryPrestigeRequirement);
 		ImGui::SameLine();
 		ImGui::Checkbox("Prestige income bonus", &settings.VaryPrestigeBonus);
@@ -1934,6 +1954,8 @@ namespace EconomyTool::Ui::Screens::Simulation {
 			ImGui::InputInt("Variations per start / pass", &settings.Variations, 0);
 			ImGui::InputInt("Candidates to keep", &settings.Keep, 0);
 			if(ImGui::IsItemHovered()) ImGui::SetTooltip("Identical purchase sequences, purchase times, completion times, and stop reasons are always deduplicated.");
+			ImGui::InputDouble("Minimum diversity (0 = off)", &settings.MinimumDiversity, 0, 0, "%.3g");
+			if(ImGui::IsItemHovered()) ImGui::SetTooltip("Candidates and mutation parents must play at least this differently (0-1), so fewer than requested may be kept. Higher-scoring candidates win.");
 			ImGui::InputDouble("Mutation size (%)", &settings.MutationPercent, 0, 0, "%.3g");
 			if(ImGui::IsItemHovered()) ImGui::SetTooltip("Mutate a magnitude or an enabled shape or payout interval. Fresh starts vary all selected parameters over a wider log range; payout intervals are rounded to milliseconds within the configured bounds.");
 			ImGui::SeparatorText("Candidate evaluation");
@@ -2054,7 +2076,8 @@ namespace EconomyTool::Ui::Screens::Simulation {
 				if(saved.VariationId) ImGui::Text("%s %zu", candidate.Scope.c_str(), *saved.VariationId);
 				else ImGui::TextUnformatted("Unsaved candidate");
 				if(auto& rule = candidate.Source.Economy.Prestige; rule && ImGui::IsItemHovered())
-					ImGui::SetTooltip("Requirement: %s\nIncome: 1 + %.6g * p", rule->Requirement.c_str(), rule->BonusPerLevel);
+					ImGui::SetTooltip(rule->Compounding ? "Requirement: %s\nIncome: (1 + %.6g) ^ p" : "Requirement: %s\nIncome: 1 + %.6g * p",
+						rule->Requirement.c_str(), rule->BonusPerLevel);
 				ImGui::TableNextColumn(); ImGui::Text("%.4f", candidate.Fitness.Score);
 				ImGui::TableNextColumn(); ImGui::Text("%.2f", std::chrono::duration<double>(candidate.Optimized ? candidate.Optimized->Result.Elapsed : candidate.Source.Result.Elapsed).count());
 				ImGui::TableNextColumn();
@@ -2106,12 +2129,14 @@ namespace EconomyTool::Ui::Screens::Simulation {
 		std::array names{"Purchase waits (s)", "Same-generator streaks", "Completion time (s)", "Optimization gain (%)",
 			percentFinalWait ? "Final wait (% of runtime)" : "Final wait (s)", "Accelerating stretches (%)", "Maximum wait (s)", "Progression phase (% of equal share)",
 			"Prestige resets", "Prestige cycles (% of target)", "Purchases / minute", "Longest forced wait (s)", "Longest strategic wait (s)",
-			"Opening click income share (%)", "Later click income share (%)"};
+			"Opening click income share (%)", "Later click income share (%)",
+			"Late click income share (%)"};
 		std::array settings{&state.FitnessSettings.PurchaseWait, &state.FitnessSettings.StreakLength,
 			&state.FitnessSettings.CompletionTime, &state.FitnessSettings.OptimizationGain, &state.FitnessSettings.FinalWait,
 			&state.FitnessSettings.AcceleratingStretches, &state.FitnessSettings.MaximumWait, &state.FitnessSettings.ProgressionPhase,
 			&state.FitnessSettings.PrestigeCount, &state.FitnessSettings.PrestigeCycle, &state.FitnessSettings.PurchaseRate,
-			&state.FitnessSettings.ForcedWait, &state.FitnessSettings.StrategicWait, &state.FitnessSettings.OpeningClickShare, &state.FitnessSettings.LaterClickShare};
+			&state.FitnessSettings.ForcedWait, &state.FitnessSettings.StrategicWait, &state.FitnessSettings.OpeningClickShare, &state.FitnessSettings.LaterClickShare,
+			&state.FitnessSettings.LateClickShare};
 		ImGui::InputDouble("Prestige cycle duration growth", &state.FitnessSettings.PrestigeCycleGrowth, 0, 0, "%.4g");
 		if(ImGui::IsItemHovered()) ImGui::SetTooltip("1 gives equal cycles; 1.4 targets each cycle 40%% longer, including the final push.");
 		if(ImGui::BeginTable("Fitness targets", 6, ImGuiTableFlags_Borders | ImGuiTableFlags_SizingStretchSame)) {
@@ -2129,7 +2154,7 @@ namespace EconomyTool::Ui::Screens::Simulation {
 				if(i == 9 && ImGui::IsItemHovered()) ImGui::SetTooltip("100 means the target duration for that cycle. Combine with prestige count to avoid rewarding a run with no resets.");
 				if(i == 10 && ImGui::IsItemHovered()) ImGui::SetTooltip("Generator and click upgrades per minute of replay time, excluding resets.");
 				if((i == 11 || i == 12) && ImGui::IsItemHovered()) ImGui::SetTooltip("Enable either wait weight to split gaps at the first affordable purchase or prestige. Strategic means an option was available, not necessarily worthwhile.");
-				if(i >= 13 && ImGui::IsItemHovered()) ImGui::SetTooltip("Click income at 3 clicks/s as a share of total income in its output resource. Opening ends at the first higher-tier generator purchase, restarting after prestige; starting with a higher tier skips opening. Shares and range penalties are time-weighted within each phase. Human runs use normalized replay.");
+				if(i >= 13 && ImGui::IsItemHovered()) ImGui::SetTooltip("Click income at 3 clicks/s as a share of total income in its output resource. Opening ends at the first higher-tier generator purchase, restarting after prestige; starting with a higher tier skips opening. Late covers the final third of the run. Shares and range penalties are time-weighted within each phase. Human runs use normalized replay.");
 				ImGui::TableNextColumn();
 				if(i < 2) {
 					auto mode = target.Curve ? 1 : 0;
@@ -2227,7 +2252,7 @@ namespace EconomyTool::Ui::Screens::Simulation {
 					: i == 10 ? "Generator and click upgrades per minute of replay time."
 					: i == 11 ? "Longest continuous time with no affordable action."
 					: i == 12 ? "Longest time waiting while an action was affordable."
-					: i >= 13 ? "Time-weighted click income share at 3 clicks/s. Range penalties are averaged over time; opening restarts after prestige. An absent phase is unavailable, not zero."
+					: i >= 13 ? "Time-weighted click income share at 3 clicks/s. Range penalties are averaged over time; opening restarts after prestige. Late covers the final third of the run. An absent phase is unavailable, not zero."
 					: "Elapsed simulation seconds.");
 				for(auto value : {metric.Value, i < 2 || i == 7 || i == 9 || i >= 13 ? metric.Minimum : std::nullopt, i < 2 || i == 7 || i == 9 || i >= 13 ? metric.Maximum : std::nullopt}) {
 					ImGui::TableNextColumn();

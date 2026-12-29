@@ -71,6 +71,18 @@ TEST(FitnessTest, ClickSharesWeightTimeAndPenaltiesAcrossUpgradesResetsAndFinalW
 	EXPECT_GT(EvaluateFitness(run, heavy)->Score, EvaluateFitness(run, idle)->Score);
 }
 
+TEST(FitnessTest, LateClickShareCoversOnlyTheFinalThirdOfTheRun) {
+	auto targets = ClickShareTargets();
+	targets.OpeningClickShare.Weight = targets.LaterClickShare.Weight = 0;
+	targets.LateClickShare = {50, 60, 1, 25};
+	auto profile = EvaluateFitness(ClickShareExample(), targets);
+	ASSERT_TRUE(profile) << profile.error();
+	// The final third of 7 s is [14/3, 7): 4/3 s at 50% click share, then 1 s at 25%.
+	EXPECT_GT(*profile->Measurements[15].Penalty, 0);
+	EXPECT_NEAR(*profile->Measurements[15].Value, 275.0 / 7, 1e-10);
+	EXPECT_LT(profile->Score, 1);
+}
+
 TEST(FitnessTest, ClickShareUnavailablePhasesAndLegacyNoClickRunsAreExplicit) {
 	auto run = ClickShareExample();
 	auto openingOnly = run;

@@ -100,6 +100,19 @@ namespace GE {
 		EXPECT_FALSE(EvaluateClick(economy, 0, 0));
 	}
 
+	TEST_F(MarshallerTest, CompoundingPrestigeMultipliesPerLevelAndRoundTrips) {
+		Economy economy{.Name = "Compounding", .Prestige = PrestigeRule{"clicks", "100 * 10 ^ p"}};
+		economy.Prestige->BonusPerLevel = 2;
+		economy.Prestige->Compounding = true;
+		EXPECT_DOUBLE_EQ(economy.Prestige->Multiplier(0), 1);
+		EXPECT_DOUBLE_EQ(economy.Prestige->Multiplier(3), 27);
+		SerializeGenerators(economy, stream);
+		auto restored = DeserializeGenerators(stream);
+		EXPECT_EQ(restored.Prestige, economy.Prestige);
+		std::stringstream unknown{"h:\"Test\"\np:discrete \"clicks\" \"100\" 2 linear\n"};
+		EXPECT_THROW(DeserializeGenerators(unknown), std::invalid_argument);
+	}
+
 	TEST_F(MarshallerTest, GeneratorMarshaller_GeneratorWithThresholds_RoundTrips) {
 		Generator original{
 			.Thresholds = {{

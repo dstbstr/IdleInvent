@@ -134,3 +134,18 @@ TEST(ThresholdProgressTest, MeasuresProgressSincePreviousMilestoneAndCombinesSam
 	EXPECT_DOUBLE_EQ(EconomyTool::Ui::NextThresholdProgress(thresholds, 16)->Multiplier, 5.2);
 	EXPECT_EQ(EconomyTool::Ui::NextThresholdProgress(thresholds, 0)->Next, 10);
 }
+
+TEST(ThresholdProgressTest, SummarizesGlobalMilestoneAcrossGenerators) {
+	std::vector<GE::Generator> generators(2);
+	generators[0].Thresholds = {{5, 3, 1, false}, {10, 2, 1, true}, {25, 2, 1, true}};
+	generators[1].Thresholds = {{10, 4, 1, true}, {25, 2, 1, true}};
+	auto next = EconomyTool::Ui::NextGlobalMilestone(generators, 7);
+	ASSERT_TRUE(next);
+	EXPECT_EQ(next->Next, 10);
+	EXPECT_DOUBLE_EQ(next->Fraction, 0.7);
+	EXPECT_DOUBLE_EQ(next->MinIncome, 2);
+	EXPECT_DOUBLE_EQ(next->MaxIncome, 4);
+	EXPECT_DOUBLE_EQ(next->MaxSpeed, 1);
+	EXPECT_DOUBLE_EQ(EconomyTool::Ui::NextGlobalMilestone(generators, 10)->Fraction, 0);
+	EXPECT_FALSE(EconomyTool::Ui::NextGlobalMilestone(generators, 25));
+}

@@ -21,7 +21,8 @@ namespace {
 		{"lookahead_depth", &GenerationSettings::LookaheadDepth}, {"max_passes", &GenerationSettings::MaxPasses},
 		{"stalled_passes", &GenerationSettings::StalledPasses}, {"optimizer_passes", &GenerationSettings::OptimizerPasses},
 		{"workers", &GenerationSettings::Workers}, {"optimizer_restarts", &GenerationSettings::OptimizerRestarts}}};
-	constexpr std::array<std::pair<const char*, double GenerationSettings::*>, 3> Amounts{{
+	constexpr std::array<std::pair<const char*, double GenerationSettings::*>, 4> Amounts{{
+		{"minimum_diversity", &GenerationSettings::MinimumDiversity},
 		{"mutation_percent", &GenerationSettings::MutationPercent},
 		{"search_seconds", &GenerationSettings::SearchSeconds}, {"optimizer_seconds", &GenerationSettings::OptimizerSeconds}}};
 	constexpr std::array<std::pair<const char*, GE::StrategyKind>, 9> Strategies{{

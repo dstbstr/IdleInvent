@@ -87,7 +87,7 @@ TEST_F(AnalysisRpcTest, ListsClickAcademyTemplateWithoutChangingTheSession) {
 
 TEST_F(AnalysisRpcTest, ClickShareProfilesScoreNormalizedRunsAndGeneration) {
 	Ui::Scenario scenario{"Click shares", {.Name = "Click test", .Generators = {
-		{.Name = "Starter", .OutputResource = "food", .Income = GE::Curve{"x"}, .Costs = {{"food", GE::Curve{"1000000 * 2 ^ x"}}}},
+		{.Name = "Starter", .OutputResource = "food", .Income = GE::Curve{"x"}, .Costs = {{"food", GE::Curve{"5 * 2 ^ x"}}}},
 		{.Name = "Next", .OutputResource = "food", .Income = GE::Curve{"10 * x"}, .Costs = {{"food", GE::Curve{"6 * 2 ^ x"}}}}
 	}, .Click = GE::ClickRule{"food", "1 + x", "food", "1000000"}},
 		{.Goal = GE::SimulationGoal::ResourceBalance, .TimeLimitSeconds = 30, .Generators = {{.Count = 1}, {}}, .Targets = {{"food", 20}}}};
@@ -873,7 +873,7 @@ TEST_F(AnalysisRpcTest, GeneratesPlayableVariationsWithRescorableRuns) {
 	auto& stats = result["diagnostics"];
 	EXPECT_EQ(stats["screening"]["started"], result["evaluated"]);
 	EXPECT_EQ(stats["screening"]["completed"].get<size_t>(), stats["forwarded"].get<size_t>()
-		+ stats["duplicates"].get<size_t>() + stats["filtered"].get<size_t>());
+		+ stats["duplicates"].get<size_t>() + stats["too_similar"].get<size_t>() + stats["filtered"].get<size_t>());
 	EXPECT_EQ(stats["finalization"]["started"], stats["finalization_queued"]);
 	EXPECT_EQ(stats["finalists_not_started"], 0);
 	EXPECT_GT(stats["wall_seconds"].get<double>(), 0);

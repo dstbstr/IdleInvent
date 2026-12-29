@@ -55,10 +55,13 @@ namespace EconomyTool {
 			std::lerp(0.5, 3.0, prestige)};
 		if(seed->Prestige && seed->Prestige->Resource != resource)
 			return std::unexpected("Prestige must use the design's resource.");
+		// Additive bonuses make later resets too small to be worth their requirements.
+		if(seed->Prestige) seed->Prestige->Compounding = true;
 		if(clicking == 0) seed->Click.reset();
+		// Each upgrade spans about five generator-sized steps, so buying them doesn't crowd out clicking.
 		else if(!seed->Click) seed->Click = GE::ClickRule{resource,
-			std::to_string(std::lerp(0.5, 3.0, clicking)) + " * " + std::to_string(std::lerp(1.03, 1.2, clicking)) + " ^ x",
-			resource, "10 * 1.2 ^ x"};
+			std::to_string(std::lerp(0.5, 3.0, clicking)) + " * " + std::to_string(std::pow(std::lerp(1.03, 1.2, clicking), 5)) + " ^ x",
+			resource, "75 * 2.5 ^ x"};
 		if(seed->Click && (seed->Click->OutputResource != resource || seed->Click->CostResource != resource))
 			return std::unexpected("Click income and costs must use the design's resource.");
 		if(seed->Click) {
@@ -79,8 +82,11 @@ namespace EconomyTool {
 			for(auto& [name, cost] : generator.Costs) cost.Thresholds.clear();
 			if(milestones > 0) {
 				auto counts = milestones < 0.5 ? std::vector{10, 50} : std::vector{5, 10, 25, 50, 100};
-				for(auto count : counts)
+				for(auto count : counts) {
 					generator.Thresholds.push_back({count, std::lerp(1.1, 3.0, milestones), 1, false});
+					// Matches the fixed all-generator bonus used by generation.
+					if(milestones > 0.5) generator.Thresholds.push_back({count, 2, 1, true});
+				}
 			}
 		}
 		auto seconds = static_cast<double>(design.PlayTimeMinutes) * 60;
@@ -90,6 +96,8 @@ namespace EconomyTool {
 				generator.Income.SetExpression("(" + generator.Income.GetExpression() + ") * " + std::format("{:.17f}", scale));
 			if(seed->Click) seed->Click->Income = "(" + seed->Click->Income + ") * " + std::format("{:.17f}", scale);
 		}
+		if(auto ratio = ClickPaybackRatio(*seed); ratio > 0.8 && std::isfinite(ratio))
+			seed->Click->Cost = "(" + seed->Click->Cost + ") * " + std::format("{:.17f}", 0.8 / ratio);
 		EconomyDesignSetup setup;
 		auto generatorCount = seed->Generators.size();
 		setup.Scenario = {design.Name, std::move(*seed), {.Goal = GE::SimulationGoal::ResourceBalance,
@@ -102,6 +110,7 @@ namespace EconomyTool {
 		targets.PurchaseWait.Weight = targets.StreakLength.Weight = 0;
 		targets.CompletionTime = {seconds * 0.95, seconds * 1.05, 5, seconds * 0.25};
 		targets.ForcedWait = {waiting * 80, waiting * 80 + 10, 2, 20};
+		targets.MaximumWait = {0, 30, 3, 30};
 		auto consistency = design.ProgressionConsistency / 100;
 		auto tolerance = std::lerp(100.0, 10.0, consistency);
 		targets.ProgressionPhase = {100 - tolerance, 100 + tolerance, 3 * consistency, 50};
@@ -114,10 +123,13 @@ namespace EconomyTool {
 			targets.OpeningClickShare = {35, 100, 1, 25};
 			auto share = clicking * 80;
 			targets.LaterClickShare = {std::max(0.0, share - 10), std::min(100.0, share + 10), 2, 25};
+			auto late = clicking * 50;
+			targets.LateClickShare = {std::max(0.0, late - 10), std::min(100.0, late + 10), 6, 15};
 		}
 		auto& search = setup.Search;
 		search.VaryIncome = search.VaryCosts = true;
-		search.VaryClickIncome = search.VaryClickCosts = clicking > 0;
+		search.VaryClickIncome = search.VaryClickCosts = search.VaryClickShapes = clicking > 0;
+		search.RequireClickPayback = clicking > 0;
 		search.VaryPrestigeRequirement = search.VaryPrestigeBonus = prestige > 0;
 		search.MinimumPrestigeBonus = std::lerp(0.25, 1.5, prestige);
 		search.MaximumPrestigeBonus = std::lerp(1.0, 4.0, prestige);

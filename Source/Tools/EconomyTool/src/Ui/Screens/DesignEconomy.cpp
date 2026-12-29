@@ -1,6 +1,7 @@
 #include <EconomyTool/EconomyDesign.h>
 #include <EconomyTool/Ui/EconomyFiles.h>
 #include <EconomyTool/Ui/PlaylistFiles.h>
+#include <EconomyTool/Ui/FitnessRadar.h>
 #include <EconomyTool/Ui/GenerationDiagnostics.h>
 #include <EconomyTool/Ui/Screens/Screens.h>
 
@@ -311,7 +312,7 @@ namespace EconomyTool::Ui::Screens::DesignEconomy {
 				ImGui::PushID(static_cast<int>(i));
 				ImGui::TableNextRow();
 				ImGui::TableNextColumn();
-				ImGui::Text("%zu", i + 1);
+				ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(RadarColor(i)), "%zu", i + 1);
 				ImGui::TableNextColumn();
 				ImGui::Text("%.1f%%", candidate.Fitness.Score * 100);
 				if(ImGui::IsItemHovered()) ImGui::SetTooltip("Evaluation %.3f s: benchmark %.3f s, optimization %.3f s",
@@ -341,6 +342,9 @@ namespace EconomyTool::Ui::Screens::DesignEconomy {
 			}
 			ImGui::EndTable();
 		}
+		std::vector<const FitnessProfile*> profiles;
+		for(auto& candidate : state.Result->Candidates) profiles.push_back(&candidate.Fitness);
+		RenderFitnessRadar(std::span<const FitnessProfile* const>(profiles));
 		if(remove) {
 			auto erase = [&](auto& values) { values.erase(values.begin() + static_cast<std::ptrdiff_t>(*remove)); };
 			erase(state.Result->Candidates);

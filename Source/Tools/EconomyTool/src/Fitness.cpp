@@ -41,7 +41,8 @@ namespace {
 	auto Metrics(const EconomyTool::FitnessTargets& targets) {
 		return std::array{targets.PurchaseWait, targets.StreakLength, targets.CompletionTime, targets.OptimizationGain, targets.FinalWait,
 			targets.AcceleratingStretches, targets.MaximumWait, targets.ProgressionPhase, targets.PrestigeCount, targets.PrestigeCycle,
-			targets.PurchaseRate, targets.ForcedWait, targets.StrategicWait, targets.OpeningClickShare, targets.LaterClickShare};
+			targets.PurchaseRate, targets.ForcedWait, targets.StrategicWait, targets.OpeningClickShare, targets.LaterClickShare,
+			targets.LateClickShare};
 	}
 }
 
@@ -134,12 +135,12 @@ namespace EconomyTool {
 			return std::unexpected("Cycle shares must be nonnegative and duration growth must be finite and at least 1.");
 		if(targets.PurchaseRate.Minimum < 0 || targets.ForcedWait.Minimum < 0 || targets.StrategicWait.Minimum < 0)
 			return std::unexpected("Purchase rate and wait ranges must be nonnegative.");
-		for(auto& target : {targets.OpeningClickShare, targets.LaterClickShare})
+		for(auto& target : {targets.OpeningClickShare, targets.LaterClickShare, targets.LateClickShare})
 			if(target.Minimum < 0 || target.Maximum > 100) return std::unexpected("Click income shares must be between zero and 100 percent.");
 		if(targets.CompletionTime.Curve || targets.OptimizationGain.Curve || targets.FinalWait.Curve ||
 			targets.AcceleratingStretches.Curve || targets.MaximumWait.Curve || targets.ProgressionPhase.Curve
 			|| targets.PrestigeCount.Curve || targets.PrestigeCycle.Curve || targets.PurchaseRate.Curve || targets.ForcedWait.Curve || targets.StrategicWait.Curve
-			|| targets.OpeningClickShare.Curve || targets.LaterClickShare.Curve)
+			|| targets.OpeningClickShare.Curve || targets.LaterClickShare.Curve || targets.LateClickShare.Curve)
 			return std::unexpected("Only purchase waits and same-generator streaks support curve targets.");
 		for(auto* target : {&targets.PurchaseWait, &targets.StreakLength}) {
 			if(!target->Curve) continue;
@@ -256,7 +257,7 @@ namespace EconomyTool {
 			auto rate = 60 * static_cast<double>(profile.Purchases) / elapsed;
 			measures[10] = {rate, Penalty(rate, targets.PurchaseRate), rate, rate};
 		}
-		if(targets.OpeningClickShare.Weight || targets.LaterClickShare.Weight ||
+		if(targets.OpeningClickShare.Weight || targets.LaterClickShare.Weight || targets.LateClickShare.Weight ||
 			(run.Economy.Click && !run.Result.Samples.empty())) {
 			if(run.Economy.Click && run.Options.Clicking != GE::ClickMode::ThreePerSecond)
 				return std::unexpected("Click share scoring requires a normalized three-clicks-per-second run.");
@@ -271,6 +272,8 @@ namespace EconomyTool {
 			double clickRate = 0;
 			bool clickDirty = true;
 			std::array<double, 2> sums{}, penalties{};
+			auto lateStart = std::chrono::duration<double>(run.Result.Elapsed).count() * 2 / 3;
+			double lateSum = 0, latePenalty = 0, lateSeconds = 0;
 			for(size_t i = 0; i + 1 < samples.size(); ++i) {
 				auto& sample = samples[i];
 				auto duration = std::chrono::duration<double>(samples[i + 1].Elapsed - sample.Elapsed).count();
@@ -308,6 +311,17 @@ namespace EconomyTool {
 				penalties[phase] += Penalty(share, settings[13 + phase]) * duration;
 				profile.ClickPhaseSeconds[phase] += duration;
 				recordRange(measures[13 + phase], share);
+				auto late = std::chrono::duration<double>(samples[i + 1].Elapsed).count()
+					- std::max(lateStart, std::chrono::duration<double>(sample.Elapsed).count());
+				if(late <= 0) continue;
+				lateSum += share * late;
+				latePenalty += Penalty(share, settings[15]) * late;
+				lateSeconds += late;
+				recordRange(measures[15], share);
+			}
+			if(lateSeconds > 0) {
+				measures[15].Value = lateSum / lateSeconds;
+				measures[15].Penalty = latePenalty / lateSeconds;
 			}
 			for(size_t phase = 0; phase < 2; ++phase) {
 				auto duration = profile.ClickPhaseSeconds[phase];
@@ -421,6 +435,7 @@ namespace EconomyTool {
 				: i == 10 ? "Purchase rate requires positive elapsed time."
 				: i == 13 ? "Opening click share requires positive time before reaching a higher generator tier."
 				: i == 14 ? "Later click share requires positive time after reaching a higher generator tier."
+				: i == 15 ? "Late click share requires positive elapsed time."
 				: "Run has no purchases; disable wait and streak weights to score completion time alone.");
 			totalWeight += settings[i].Weight / maxWeight;
 		}

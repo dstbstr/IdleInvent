@@ -82,7 +82,7 @@ namespace {
 		}
 		Json result{{"name", economy.Name}, {"generators", std::move(generators)}};
 		if(economy.Prestige) result["prestige"] = {{"type", "discrete"}, {"resource", economy.Prestige->Resource},
-			{"requirement", economy.Prestige->Requirement}, {"bonus_per_level", economy.Prestige->BonusPerLevel}};
+			{"requirement", economy.Prestige->Requirement}, {"bonus_per_level", economy.Prestige->BonusPerLevel}, {"compounding", economy.Prestige->Compounding}};
 		if(economy.Click) result["click"] = {{"output_resource", economy.Click->OutputResource}, {"income", economy.Click->Income},
 			{"cost_resource", economy.Click->CostResource}, {"cost", economy.Click->Cost}};
 		if(economy.Click) for(auto [name, thresholds] : {std::pair{"income_thresholds", &economy.Click->IncomeThresholds}, {"cost_thresholds", &economy.Click->CostThresholds}}) {
@@ -175,6 +175,10 @@ namespace EconomyHeadless {
 			if(params.contains("bonus_per_level")) {
 				if(!params.at("bonus_per_level").is_number()) return Invalid("Expected numeric bonus_per_level.");
 				draft.Prestige->BonusPerLevel = params.at("bonus_per_level").get<double>();
+			}
+			if(params.contains("compounding")) {
+				if(!params.at("compounding").is_boolean()) return Invalid("Expected boolean compounding.");
+				draft.Prestige->Compounding = params.at("compounding").get<bool>();
 			}
 			if(auto valid = GE::ValidatePrestige(draft); !valid) return Invalid(valid.error());
 			return Done(editor.SetPrestige(std::move(draft.Prestige)));

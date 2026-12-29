@@ -40,6 +40,7 @@ TEST_F(FitnessFilesTest, RoundTripsNamedProfilesAndEveryTargetField) {
 	sprint.PurchaseRate.Weight = 3;
 	sprint.OpeningClickShare = {60, 90, 2, 20};
 	sprint.LaterClickShare = {20, 40, 3, 15};
+	sprint.LateClickShare = {10, 30, 2, 10};
 	day.CompletionTime = {80000, 90000, 2, 86400};
 	store.Save({{"10-minute sprint", sprint}, {"1-day run", day}});
 	auto loaded = FitnessFiles(Root / "profiles.json").Load();

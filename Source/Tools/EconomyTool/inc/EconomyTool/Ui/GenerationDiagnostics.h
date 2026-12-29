@@ -11,10 +11,10 @@ namespace EconomyTool::Ui {
 		ImGui::Text("Wall time: screening %.2f s | finalization %.2f s | other %.2f s",
 			diagnostics.ScreeningWallSeconds, diagnostics.FinalizationWallSeconds,
 			std::max(0.0, diagnostics.WallSeconds - diagnostics.ScreeningWallSeconds - diagnostics.FinalizationWallSeconds));
-		ImGui::Text("Forwarded: %zu | Duplicate: %zu | Filtered: %zu",
-			diagnostics.Forwarded, diagnostics.Duplicates, diagnostics.Filtered);
+		ImGui::Text("Forwarded: %zu | Duplicate: %zu | Too similar: %zu | Filtered: %zu",
+			diagnostics.Forwarded, diagnostics.Duplicates, diagnostics.TooSimilar, diagnostics.Filtered);
 		ImGui::Text("Awaiting selection: %zu", diagnostics.Screening.Completed
-			- diagnostics.Forwarded - diagnostics.Duplicates - diagnostics.Filtered);
+			- diagnostics.Forwarded - diagnostics.Duplicates - diagnostics.TooSimilar - diagnostics.Filtered);
 		auto& finalized = diagnostics.Finalization;
 		auto pending = diagnostics.FinalizationQueued - finalized.Started;
 		ImGui::Text("Finalists not started: %zu | Completed/min: %.1f", pending,

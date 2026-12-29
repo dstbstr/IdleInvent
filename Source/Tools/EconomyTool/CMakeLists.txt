@@ -5,6 +5,7 @@ if(NOT TARGET EconomyEditor)
 endif()
 
 add_library(EconomyAnalysis
+	src/Diversity.cpp
 	src/EconomyDesign.cpp
 	src/EconomyTemplates.cpp
 	src/GrowthCurve.cpp
@@ -30,6 +31,11 @@ add_executable(EconomyRankingExperiment EXCLUDE_FROM_ALL
 )
 target_link_libraries(EconomyRankingExperiment PRIVATE EconomyAnalysis)
 target_compile_definitions(EconomyRankingExperiment PRIVATE _CRT_SECURE_NO_WARNINGS)
+
+add_executable(EconomyDiversityExperiment EXCLUDE_FROM_ALL
+	../../../experiments/raw/diversity/methods/diversity.cpp
+)
+target_link_libraries(EconomyDiversityExperiment PRIVATE EconomyAnalysis)
 
 add_executable(${PROJECT_NAME})
 
