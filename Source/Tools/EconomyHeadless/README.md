@@ -167,3 +167,13 @@ The first pass seeds magnitudes and enabled base intervals over three times the 
 ```
 
 Requests and responses use JSON-RPC 2.0; errors contain a code and message. Use IDs for operations whose success must be observed. Notification errors cannot be returned by JSON-RPC.
+
+## Design economy and library
+
+`design.run(design?, settings?, root?, economy_id?, variation_id?, save?)` runs the desktop Design Economy search; `design.start` is its background form, using `generation.status`/`cancel`. `design` takes the `design.json` fields, but `search_seconds` defaults to 30; `settings` override the derived generation settings; `economy_id` supplies a starting point. Candidates are saved like the desktop's when `root` is given, unless `save` is false, and their results (as with `generation.run`) include fitness metrics, curves and purchase totals.
+
+`economy.list(root)`, `scenario.list(root, economy_id)` and `run.list(root, economy_id, scenario_id)` list saved items. `run.optimize(root, economy_id, scenario_id, run_id, max_passes?, restarts?, workers?)` hill-climbs a saved run and saves the result as a new run.
+
+```json
+{"jsonrpc":"2.0","id":40,"method":"design.run","params":{"design":{"clicking":75,"candidates":3},"settings":{"seed":42}}}
+```

@@ -1079,3 +1079,34 @@ TEST_F(AnalysisRpcTest, CreatesVariationScenariosAndGeneratesSiblingsWithoutChan
 	EXPECT_EQ(store.ListScenarios(1).size(), 1u);
 	EXPECT_EQ(economies.ListVariations(1).size(), 2u);
 }
+
+TEST_F(AnalysisRpcTest, DesignRunReportsCandidatesAndSavesOnlyWhenGivenRoot) {
+	Json params{{"design", {{"goal", 1000}, {"prestige", 0}, {"milestones", 0}, {"candidates", 1}, {"target_match", nullptr}}},
+		{"settings", {{"max_passes", 1}, {"starts", 1}, {"variations", 16}, {"workers", 1}}}};
+	auto response = Call("design.run", params);
+	ASSERT_TRUE(response.contains("result")) << response.dump();
+	auto candidate = response["result"]["candidates"].at(0);
+	EXPECT_TRUE(candidate["economy_id"].is_null());
+	EXPECT_TRUE(candidate["metrics"].contains("completion_time"));
+	EXPECT_TRUE(candidate.contains("click"));
+	auto root = (Directory / "economies").string();
+	params["root"] = root;
+	response = Call("design.run", params);
+	ASSERT_TRUE(response.contains("result")) << response.dump();
+	candidate = response["result"]["candidates"].at(0);
+	ASSERT_EQ(candidate["save_error"], "") << response.dump();
+	Json ids{{"root", root}, {"economy_id", candidate["economy_id"]}, {"variation_id", candidate["variation_id"]}};
+	EXPECT_EQ(Call("economy.list", {{"root", root}})["result"]["economies"].size(), 1u);
+	EXPECT_EQ(Call("scenario.list", ids)["result"]["scenarios"].size(), 1u);
+	ids["scenario_id"] = candidate["scenario_id"];
+	auto runs = Call("run.list", ids)["result"]["runs"];
+	ASSERT_FALSE(runs.empty());
+	ids["run_id"] = candidate["source_run_id"];
+	ids["max_passes"] = 1;
+	auto optimized = Call("run.optimize", ids);
+	ASSERT_TRUE(optimized.contains("result")) << optimized.dump();
+	ids.erase("run_id");
+	EXPECT_EQ(Call("run.list", ids)["result"]["runs"].size(), runs.size() + 1);
+	params["design"]["typo"] = 1;
+	EXPECT_TRUE(Call("design.run", params).contains("error"));
+}

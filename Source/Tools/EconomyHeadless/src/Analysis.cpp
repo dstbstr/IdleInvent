@@ -1,5 +1,6 @@
 #include <EconomyHeadless/Analysis.h>
 #include <EconomyHeadless/FileStore.h>
+#include <EconomyTool/EconomyDesign.h>
 #include <EconomyTool/FitnessFiles.h>
 #include <EconomyTool/EconomyTemplates.h>
 #include <EconomyTool/GrowthCurve.h>
@@ -411,13 +412,72 @@ namespace {
 		return response;
 	}
 
+	Json Library(std::string_view method, const Json& params) {
+		auto root = Path(params, "root");
+		Json items = Json::array();
+		if(method == "economy.list") {
+			for(auto& [id, entry] : Ui::EconomyFiles(root).List())
+				items.push_back({{"economy_id", id}, {"name", entry.Name}, {"error", entry.Error}});
+			return {{"economies", std::move(items)}};
+		}
+		Ui::ScenarioFiles store(root, Variation(params));
+		auto economyId = Unsigned(params, "economy_id");
+		if(method == "scenario.list") {
+			for(auto& [id, entry] : store.ListScenarios(economyId))
+				items.push_back({{"scenario_id", id}, {"name", entry.Value ? entry.Value->Name : ""}, {"error", entry.Error}});
+			return {{"scenarios", std::move(items)}};
+		}
+		for(auto& [id, entry] : store.ListRuns(economyId, Unsigned(params, "scenario_id"))) {
+			Json item{{"run_id", id}, {"error", entry.Error}};
+			if(auto& run = entry.Value) item.update({{"elapsed_seconds", std::chrono::duration<double>(run->Result.Elapsed).count()},
+				{"action_count", run->Result.Actions.size()}, {"optimized", run->HillClimb.has_value()}, {"human", run->Human.has_value()}});
+			items.push_back(std::move(item));
+		}
+		return {{"runs", std::move(items)}};
+	}
+
+	Json Optimize(const Json& params) {
+		Ui::ScenarioFiles store(Path(params, "root"), Variation(params));
+		auto economyId = Unsigned(params, "economy_id");
+		auto scenarioId = Unsigned(params, "scenario_id");
+		auto entries = store.ListRuns(economyId, scenarioId);
+		auto found = entries.find(Unsigned(params, "run_id"));
+		if(found == entries.end()) throw std::invalid_argument("Saved run not found.");
+		if(!found->second.Value) throw std::runtime_error("Cannot load saved run: " + found->second.Error);
+		auto passes = Integer(params, "max_passes", 0);
+		auto restarts = Integer(params, "restarts", 0);
+		auto workers = Integer(params, "workers", 0);
+		if(passes < 0 || restarts < 0 || workers < 0) throw std::invalid_argument("Optimizer counts must be nonnegative.");
+		GE::HillClimbExecution execution;
+		execution.Workers = workers ? static_cast<size_t>(workers) : std::max(2u, std::thread::hardware_concurrency()) - 1;
+		execution.MaxPasses = static_cast<size_t>(passes);
+		execution.MaxRestarts = static_cast<size_t>(restarts);
+		Ui::BackgroundSimulation optimizer;
+		optimizer.StartHillClimb(std::move(*found->second.Value), execution);
+		auto completed = optimizer.Poll();
+		for(; !completed; completed = optimizer.Poll()) std::this_thread::sleep_for(std::chrono::milliseconds{10});
+		if(!*completed) throw std::invalid_argument(completed->error());
+		if(!**completed) throw std::runtime_error("Optimization produced no run.");
+		auto& run = ***completed;
+		return {{"run_id", store.SaveRun(economyId, scenarioId, run)},
+			{"elapsed_seconds", std::chrono::duration<double>(run.Result.Elapsed).count()},
+			{"source_elapsed_seconds", std::chrono::duration<double>(run.HillClimb->SourceElapsed).count()},
+			{"evaluations", run.HillClimb->Evaluations}, {"completed_passes", run.HillClimb->CompletedPasses},
+			{"converged", run.HillClimb->Converged}};
+	}
+
 	struct GenerationRequest {
 		std::filesystem::path Root;
 		size_t EconomyId;
 		Ui::Scenario Scenario;
 		FitnessTargets Targets;
 		GenerationSettings Settings;
+		// Design requests create their candidate collection on save; without a root nothing is written.
+		std::optional<EconomyDesign> Design;
+		GE::Economy DesignEconomy;
 	};
+
+	void ApplySettings(const Json& value, GenerationSettings& settings);
 
 	GenerationRequest ReadGenerationRequest(const Json& params) {
 		auto root = Path(params, "root");
@@ -434,69 +494,115 @@ namespace {
 			if(preset == presets.end()) throw std::invalid_argument("Search preset not found.");
 			ApplyGenerationPreset(settings, DescribeGenerationPreset(preset->second));
 		}
-		if(params.contains("settings")) {
-			auto& value = Object(params, "settings");
-			if(value.contains("distinct")) throw std::invalid_argument("distinct was removed; identical playthroughs are always deduplicated.");
-			if(value.contains("seed")) settings.Seed = Unsigned(value, "seed");
-			settings.Starts = Integer(value, "starts", settings.Starts);
-			settings.Variations = Integer(value, "variations", settings.Variations);
-			settings.Keep = Integer(value, "keep", settings.Keep);
-			settings.Finalists = Integer(value, "finalists", settings.Finalists);
-			settings.MutationPercent = Number(value, "mutation_percent", settings.MutationPercent);
-			settings.MinimumDiversity = Number(value, "minimum_diversity", settings.MinimumDiversity);
-			settings.MaxPasses = Integer(value, "max_passes", settings.MaxPasses);
-			settings.StalledPasses = Integer(value, "stalled_passes", settings.StalledPasses);
-			settings.OptimizerPasses = Integer(value, "optimizer_passes", settings.OptimizerPasses);
-			settings.OptimizerRestarts = Integer(value, "optimizer_restarts", settings.OptimizerRestarts);
-			settings.SearchSeconds = Number(value, "search_seconds", settings.SearchSeconds);
-			if(value.contains("target_match") && !value.at("target_match").is_null())
-				settings.TargetMatch = Number(value, "target_match", 0.85);
-			settings.OptimizerSeconds = Number(value, "optimizer_seconds", settings.OptimizerSeconds);
-			settings.Workers = Integer(value, "workers", settings.Workers);
-			settings.MinimumIntervalSeconds = Number(value, "minimum_interval_seconds", settings.MinimumIntervalSeconds);
-			settings.MaximumIntervalSeconds = Number(value, "maximum_interval_seconds", settings.MaximumIntervalSeconds);
-			settings.MinimumThresholdMultiplier = Number(value, "minimum_threshold_multiplier", settings.MinimumThresholdMultiplier);
-			settings.MaximumThresholdMultiplier = Number(value, "maximum_threshold_multiplier", settings.MaximumThresholdMultiplier);
-			settings.ThresholdJitterPercent = Number(value, "threshold_jitter_percent", settings.ThresholdJitterPercent);
-			settings.MinimumCostThresholdMultiplier = Number(value, "minimum_cost_threshold_multiplier", settings.MinimumCostThresholdMultiplier);
-			settings.MaximumCostThresholdMultiplier = Number(value, "maximum_cost_threshold_multiplier", settings.MaximumCostThresholdMultiplier);
-			settings.MinimumFirstPrestige = Number(value, "minimum_first_prestige", settings.MinimumFirstPrestige);
-			settings.MaximumFirstPrestige = Number(value, "maximum_first_prestige", settings.MaximumFirstPrestige);
-			settings.MinimumPrestigeGrowth = Number(value, "minimum_prestige_growth", settings.MinimumPrestigeGrowth);
-			settings.MaximumPrestigeGrowth = Number(value, "maximum_prestige_growth", settings.MaximumPrestigeGrowth);
-			settings.MinimumPrestigeBonus = Number(value, "minimum_prestige_bonus", settings.MinimumPrestigeBonus);
-			settings.MaximumPrestigeBonus = Number(value, "maximum_prestige_bonus", settings.MaximumPrestigeBonus);
-			if(value.contains("optimizer")) {
-				auto optimizer = Text(value, "optimizer");
-				if(optimizer == "hill_climb") settings.OptimizerMode = GE::HillClimbMode::BestNeighbor;
-				else if(optimizer == "forward_pass") settings.OptimizerMode = GE::HillClimbMode::ForwardPass;
-				else throw std::invalid_argument("Optimizer must be hill_climb or forward_pass.");
-			}
-			for(auto [key, target] : {std::pair{"vary_income", &settings.VaryIncome}, {"vary_costs", &settings.VaryCosts}, {"vary_shapes", &settings.VaryShapes},
-				{"share_income_family", &settings.ShareIncomeFamily}, {"share_cost_family", &settings.ShareCostFamily},
-				{"vary_intervals", &settings.VaryIntervals}, {"vary_thresholds", &settings.VaryThresholds},
-				{"vary_prestige_requirement", &settings.VaryPrestigeRequirement}, {"vary_prestige_bonus", &settings.VaryPrestigeBonus},
-				{"vary_click_income", &settings.VaryClickIncome}, {"vary_click_costs", &settings.VaryClickCosts}, {"vary_click_shapes", &settings.VaryClickShapes},
-				{"intelligent_finalists", &settings.IntelligentFinalists},
-				{"deferred_optimization", &settings.DeferredOptimization},
-				{"require_click_payback", &settings.RequireClickPayback},
-				{"generate_cost_thresholds", &settings.GenerateCostThresholds}}) {
-				if(!value.contains(key)) continue;
-				if(!value.at(key).is_boolean()) throw std::invalid_argument(std::string("Expected boolean: ") + key);
-				*target = value.at(key).get<bool>();
-			}
-			Ui::SimulationInputs inputs;
-			inputs.Strategy = settings.Strategy;
-			inputs.LookaheadDepth = settings.LookaheadDepth;
-			Strategy(value, inputs);
-			settings.Strategy = inputs.Strategy;
-			settings.LookaheadDepth = inputs.LookaheadDepth;
-		}
+		if(params.contains("settings")) ApplySettings(Object(params, "settings"), settings);
 		auto targets = ResolveTargets(params);
 		if(auto valid = ValidateGenerationSettings(settings); !valid) throw std::invalid_argument(valid.error());
 		if(auto valid = ValidateFitnessTargets(targets); !valid) throw std::invalid_argument(valid.error());
-		return {std::move(root), economyId, std::move(*found->second.Value), std::move(targets), settings};
+		return {std::move(root), economyId, std::move(*found->second.Value), std::move(targets), settings, {}, {}};
 	}
+
+	GenerationRequest ReadDesignRequest(const Json& params) {
+		EconomyDesign design;
+		design.SearchTimeSeconds = 30;
+		if(params.contains("design")) {
+			auto& value = Object(params, "design");
+			constexpr std::array keys{"name", "goal", "play_minutes", "search_seconds", "candidates", "prestige", "milestones",
+				"clicking", "waiting", "progression_consistency", "workers", "target_match"};
+			for(auto& [key, item] : value.items())
+				if(std::ranges::find(keys, key) == keys.end()) throw std::invalid_argument("Unknown design setting: " + key);
+			if(value.contains("name")) design.Name = Text(value, "name");
+			design.Goal = Number(value, "goal", design.Goal);
+			design.PlayTimeMinutes = Integer(value, "play_minutes", design.PlayTimeMinutes);
+			design.SearchTimeSeconds = Integer(value, "search_seconds", design.SearchTimeSeconds);
+			design.Candidates = Integer(value, "candidates", design.Candidates);
+			design.Prestige = Number(value, "prestige", design.Prestige);
+			design.Milestones = Number(value, "milestones", design.Milestones);
+			design.Clicking = Number(value, "clicking", design.Clicking);
+			design.Waiting = Number(value, "waiting", design.Waiting);
+			design.ProgressionConsistency = Number(value, "progression_consistency", design.ProgressionConsistency);
+			design.Workers = Integer(value, "workers", design.Workers);
+			if(value.contains("target_match")) design.TargetMatch = value.at("target_match").is_null()
+				? std::nullopt : std::optional{Number(value, "target_match", 0)};
+		}
+		std::filesystem::path root;
+		if(params.contains("root")) root = Path(params, "root");
+		std::optional<GE::Economy> startingPoint;
+		if(params.contains("economy_id")) {
+			if(root.empty()) throw std::invalid_argument("A starting economy needs root.");
+			startingPoint = Ui::EconomyFiles(root).Load(Unsigned(params, "economy_id"), Variation(params));
+		}
+		auto setup = PrepareEconomyDesign(design, startingPoint ? &*startingPoint : nullptr);
+		if(!setup) throw std::invalid_argument(setup.error());
+		if(params.contains("settings")) ApplySettings(Object(params, "settings"), setup->Search);
+		if(auto valid = ValidateGenerationSettings(setup->Search); !valid) throw std::invalid_argument(valid.error());
+		bool save = !root.empty();
+		if(params.contains("save")) {
+			if(!params.at("save").is_boolean()) throw std::invalid_argument("Expected boolean save.");
+			save = params.at("save").get<bool>();
+			if(save && root.empty()) throw std::invalid_argument("Saving needs root.");
+		}
+		auto economy = setup->Scenario.Economy;
+		return {save ? root : std::filesystem::path{}, 0, std::move(setup->Scenario), setup->Targets, setup->Search, design, std::move(economy)};
+	}
+
+	void ApplySettings(const Json& value, GenerationSettings& settings) {
+		if(value.contains("distinct")) throw std::invalid_argument("distinct was removed; identical playthroughs are always deduplicated.");
+		if(value.contains("seed")) settings.Seed = Unsigned(value, "seed");
+		settings.Starts = Integer(value, "starts", settings.Starts);
+		settings.Variations = Integer(value, "variations", settings.Variations);
+		settings.Keep = Integer(value, "keep", settings.Keep);
+		settings.Finalists = Integer(value, "finalists", settings.Finalists);
+		settings.MutationPercent = Number(value, "mutation_percent", settings.MutationPercent);
+		settings.MinimumDiversity = Number(value, "minimum_diversity", settings.MinimumDiversity);
+		settings.MaxPasses = Integer(value, "max_passes", settings.MaxPasses);
+		settings.StalledPasses = Integer(value, "stalled_passes", settings.StalledPasses);
+		settings.OptimizerPasses = Integer(value, "optimizer_passes", settings.OptimizerPasses);
+		settings.OptimizerRestarts = Integer(value, "optimizer_restarts", settings.OptimizerRestarts);
+		settings.SearchSeconds = Number(value, "search_seconds", settings.SearchSeconds);
+		if(value.contains("target_match") && !value.at("target_match").is_null())
+			settings.TargetMatch = Number(value, "target_match", 0.85);
+		settings.OptimizerSeconds = Number(value, "optimizer_seconds", settings.OptimizerSeconds);
+		settings.Workers = Integer(value, "workers", settings.Workers);
+		settings.MinimumIntervalSeconds = Number(value, "minimum_interval_seconds", settings.MinimumIntervalSeconds);
+		settings.MaximumIntervalSeconds = Number(value, "maximum_interval_seconds", settings.MaximumIntervalSeconds);
+		settings.MinimumThresholdMultiplier = Number(value, "minimum_threshold_multiplier", settings.MinimumThresholdMultiplier);
+		settings.MaximumThresholdMultiplier = Number(value, "maximum_threshold_multiplier", settings.MaximumThresholdMultiplier);
+		settings.ThresholdJitterPercent = Number(value, "threshold_jitter_percent", settings.ThresholdJitterPercent);
+		settings.MinimumCostThresholdMultiplier = Number(value, "minimum_cost_threshold_multiplier", settings.MinimumCostThresholdMultiplier);
+		settings.MaximumCostThresholdMultiplier = Number(value, "maximum_cost_threshold_multiplier", settings.MaximumCostThresholdMultiplier);
+		settings.MinimumFirstPrestige = Number(value, "minimum_first_prestige", settings.MinimumFirstPrestige);
+		settings.MaximumFirstPrestige = Number(value, "maximum_first_prestige", settings.MaximumFirstPrestige);
+		settings.MinimumPrestigeGrowth = Number(value, "minimum_prestige_growth", settings.MinimumPrestigeGrowth);
+		settings.MaximumPrestigeGrowth = Number(value, "maximum_prestige_growth", settings.MaximumPrestigeGrowth);
+		settings.MinimumPrestigeBonus = Number(value, "minimum_prestige_bonus", settings.MinimumPrestigeBonus);
+		settings.MaximumPrestigeBonus = Number(value, "maximum_prestige_bonus", settings.MaximumPrestigeBonus);
+		if(value.contains("optimizer")) {
+			auto optimizer = Text(value, "optimizer");
+			if(optimizer == "hill_climb") settings.OptimizerMode = GE::HillClimbMode::BestNeighbor;
+			else if(optimizer == "forward_pass") settings.OptimizerMode = GE::HillClimbMode::ForwardPass;
+			else throw std::invalid_argument("Optimizer must be hill_climb or forward_pass.");
+		}
+		for(auto [key, target] : {std::pair{"vary_income", &settings.VaryIncome}, {"vary_costs", &settings.VaryCosts}, {"vary_shapes", &settings.VaryShapes},
+			{"share_income_family", &settings.ShareIncomeFamily}, {"share_cost_family", &settings.ShareCostFamily},
+			{"vary_intervals", &settings.VaryIntervals}, {"vary_thresholds", &settings.VaryThresholds},
+			{"vary_prestige_requirement", &settings.VaryPrestigeRequirement}, {"vary_prestige_bonus", &settings.VaryPrestigeBonus},
+			{"vary_click_income", &settings.VaryClickIncome}, {"vary_click_costs", &settings.VaryClickCosts}, {"vary_click_shapes", &settings.VaryClickShapes},
+			{"intelligent_finalists", &settings.IntelligentFinalists},
+			{"deferred_optimization", &settings.DeferredOptimization},
+			{"require_click_payback", &settings.RequireClickPayback},
+			{"generate_cost_thresholds", &settings.GenerateCostThresholds}}) {
+			if(!value.contains(key)) continue;
+			if(!value.at(key).is_boolean()) throw std::invalid_argument(std::string("Expected boolean: ") + key);
+			*target = value.at(key).get<bool>();
+		}
+		Ui::SimulationInputs inputs;
+		inputs.Strategy = settings.Strategy;
+		inputs.LookaheadDepth = settings.LookaheadDepth;
+		Strategy(value, inputs);
+		settings.Strategy = inputs.Strategy;
+		settings.LookaheadDepth = inputs.LookaheadDepth;
+	}
+
 
 	Json Diagnostics(const GenerationDiagnostics& diagnostics) {
 		auto stage = [](const GenerationStage& value) {
@@ -522,13 +628,55 @@ namespace {
 			{"finalists_not_started", diagnostics.FinalizationQueued - diagnostics.Finalization.Started}};
 	}
 
+	Json Summarize(const GenerationCandidate& candidate) {
+		auto& run = candidate.Optimized ? *candidate.Optimized : candidate.Source;
+		auto& economy = candidate.Source.Economy;
+		Json metrics = Json::object();
+		for(size_t i = 0; i < candidate.Fitness.Measurements.size(); ++i) {
+			auto& metric = candidate.Fitness.Measurements[i];
+			if(metric.WeightFraction <= 0) continue;
+			metrics[Metrics[i]] = {{"value", metric.Value ? Json(*metric.Value) : Json(nullptr)},
+				{"penalty", metric.Penalty ? Json(*metric.Penalty) : Json(nullptr)}};
+		}
+		auto clickUpgrades = std::ranges::count_if(run.Result.Actions,
+			[&](auto& action) { return action.GeneratorIndex == economy.Generators.size() + 1; });
+		Json generators = Json::array();
+		for(size_t i = 0; i < economy.Generators.size(); ++i) {
+			auto& generator = economy.Generators[i];
+			Json costs = Json::object();
+			for(auto& [resource, curve] : generator.Costs) costs[resource] = curve.GetExpression();
+			generators.push_back({{"name", generator.Name}, {"income", generator.Income.GetExpression()}, {"costs", std::move(costs)},
+				{"owned", run.Result.FinalState.Generators[i].Count}});
+		}
+		Json result{{"metrics", std::move(metrics)}, {"elapsed_seconds", std::chrono::duration<double>(run.Result.Elapsed).count()},
+			{"action_count", run.Result.Actions.size()}, {"click_upgrades", clickUpgrades},
+			{"prestige_level", run.Result.FinalState.PrestigeLevel}, {"generators", std::move(generators)}};
+		if(economy.Click) result["click"] = {{"income", economy.Click->Income}, {"cost", economy.Click->Cost}};
+		return result;
+	}
+
 	Json SaveGeneration(const GenerationRequest& request, const GenerationResult& generated) {
+		auto economyId = request.EconomyId;
+		SavedDesignEconomy parent;
+		std::string collectionError;
+		auto save = !request.Root.empty();
+		if(save && request.Design && !generated.Candidates.empty()) {
+			try {
+				auto collection = *request.Design;
+				collection.Name += " - Candidates";
+				SaveDesignEconomy(request.Root, collection, request.DesignEconomy, parent);
+				economyId = *parent.EconomyId;
+				SaveEconomyDesign(Ui::EconomyFiles(request.Root).Directory(economyId), *request.Design);
+			} catch(const std::exception& failure) { collectionError = failure.what(); }
+		}
 		Json candidates = Json::array();
 		for(auto& candidate : generated.Candidates) {
 			SavedGenerationCandidate saved;
-			std::string error;
-			try { SaveGenerationCandidate(request.Root, request.EconomyId, request.Scenario.Name, candidate, saved); }
-			catch(const std::exception& failure) { error = failure.what(); }
+			std::string error = collectionError;
+			if(save && error.empty()) try {
+				SaveGenerationCandidate(request.Root, economyId, request.Scenario.Name, candidate, saved);
+				if(request.Design) SaveEconomyDesign(Ui::EconomyFiles(request.Root).Directory(economyId, saved.VariationId), *request.Design);
+			} catch(const std::exception& failure) { error = failure.what(); }
 			auto id = [](std::optional<size_t> value) { return value ? Json(*value) : Json(nullptr); };
 			Json shapes = Json::array();
 			for(auto& shape : candidate.Shapes)
@@ -541,6 +689,7 @@ namespace {
 				{"source_run_id", id(saved.SourceRunId)}, {"optimized_run_id", id(saved.OptimizedRunId)},
 				{"score", candidate.Fitness.Score}, {"magnitudes", candidate.Magnitudes}, {"shapes", std::move(shapes)},
 				{"payout_intervals_seconds", std::move(intervals)}, {"threshold_multipliers", candidate.ThresholdMultipliers}, {"save_error", error}});
+			candidates.back().update(Summarize(candidate));
 			if(auto& rule = candidate.Source.Economy.Prestige; rule)
 				candidates.back()["prestige"] = {{"requirement", rule->Requirement}, {"bonus_per_level", rule->BonusPerLevel}, {"compounding", rule->Compounding}};
 		}
@@ -557,17 +706,19 @@ namespace {
 
 	class GenerationJob {
 	public:
-		Json Run(const Json& params) {
+		using Reader = GenerationRequest (*)(const Json&);
+
+		Json Run(const Json& params, Reader read) {
 			RequireIdle();
-			auto request = ReadGenerationRequest(params);
+			auto request = read(params);
 			auto result = GenerateEconomies(request.Scenario, request.Targets, request.Settings);
 			if(!result) throw std::invalid_argument(result.error());
 			return SaveGeneration(request, *result);
 		}
 
-		Json Start(const Json& params) {
+		Json Start(const Json& params, Reader read) {
 			RequireIdle();
-			auto request = ReadGenerationRequest(params);
+			auto request = read(params);
 			std::lock_guard lock(m_Mutex);
 			m_Worker = std::jthread([this, request = std::move(request)](std::stop_token token) { Work(request, token); });
 			++m_Id;
@@ -657,8 +808,12 @@ namespace {
 			}
 			return {{"templates", std::move(templates)}};
 		}
-		if(method == "generation.run") return generation.Run(params);
-		if(method == "generation.start") return generation.Start(params);
+		if(method == "generation.run") return generation.Run(params, ReadGenerationRequest);
+		if(method == "generation.start") return generation.Start(params, ReadGenerationRequest);
+		if(method == "design.run") return generation.Run(params, ReadDesignRequest);
+		if(method == "design.start") return generation.Start(params, ReadDesignRequest);
+		if(method == "economy.list" || method == "scenario.list" || method == "run.list") return Library(method, params);
+		if(method == "run.optimize") return Optimize(params);
 		if(method == "generation.status" || method == "generation.cancel")
 			return generation.Status(params, method == "generation.cancel");
 		if(method == "economy.variations.list") {
@@ -717,7 +872,8 @@ namespace EconomyHeadless {
 		auto generation = std::make_shared<GenerationJob>();
 		for(auto method : {"growth.generate", "growth.shuffle", "growth.sample", "fitness.defaults", "fitness.evaluate", "fitness.profiles.list", "fitness.profiles.save", "scenario.create", "simulation.run",
 			"generation.run", "generation.start", "generation.status", "generation.cancel", "generation.presets.list", "generation.presets.save", "economy.variations.list", "feedback.save", "feedback.list",
-			"playlist.list", "playlist.add", "playlist.remove", "playlist.shuffle", "playlist.complete", "economy.templates.list"}) {
+			"playlist.list", "playlist.add", "playlist.remove", "playlist.shuffle", "playlist.complete", "economy.templates.list",
+			"design.run", "design.start", "economy.list", "scenario.list", "run.list", "run.optimize"}) {
 			if(!server.Register(method, [method, generation](const Json& params) -> Rpc::Result {
 				try {
 					return Handle(method, params, *generation);
