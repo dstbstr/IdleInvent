@@ -135,6 +135,8 @@ namespace EconomyTool {
 			return std::unexpected("Cycle shares must be nonnegative and duration growth must be finite and at least 1.");
 		if(targets.PurchaseRate.Minimum < 0 || targets.ForcedWait.Minimum < 0 || targets.StrategicWait.Minimum < 0)
 			return std::unexpected("Purchase rate and wait ranges must be nonnegative.");
+		if(!std::isfinite(targets.PurchaseRateSeconds) || targets.PurchaseRateSeconds <= 0)
+			return std::unexpected("Purchase rate time unit must be positive.");
 		for(auto& target : {targets.OpeningClickShare, targets.LaterClickShare, targets.LateClickShare})
 			if(target.Minimum < 0 || target.Maximum > 100) return std::unexpected("Click income shares must be between zero and 100 percent.");
 		if(targets.CompletionTime.Curve || targets.OptimizationGain.Curve || targets.FinalWait.Curve ||
@@ -253,10 +255,32 @@ namespace EconomyTool {
 				if(curves[i]) measures[i].Penalty = relativeErrors[i] == 0 ? 0 : 1 / (1 + settings[i].PenaltyDistance / relativeErrors[i]);
 		}
 		auto elapsed = std::chrono::duration<double>(run.Result.Elapsed).count();
-		if(elapsed > 0) {
-			auto rate = 60 * static_cast<double>(profile.Purchases) / elapsed;
-			measures[10] = {rate, Penalty(rate, targets.PurchaseRate), rate, rate};
-		}
+		// The final save-up is scored by the wait metrics, so pace covers the time up to the last purchase.
+		auto spending = 0.0;
+		for(auto& action : run.Result.Actions)
+			if(action.GeneratorIndex != run.Economy.Generators.size()) spending = std::chrono::duration<double>(action.Elapsed).count();
+		if(spending > 0) {
+			constexpr size_t Slices = 10;
+			std::array<double, Slices> decisions{};
+			std::map<size_t, BaseTime> clicked;
+			for(auto& action : run.Result.Actions) {
+				if(action.GeneratorIndex == run.Economy.Generators.size()) { clicked.clear(); continue; }
+				// Buy Max covers everything one item allows, so count at most one click per item every two seconds.
+				auto [last, first] = clicked.try_emplace(action.GeneratorIndex, action.Elapsed);
+				if(!first && action.Elapsed - last->second < OneSecond * 2) continue;
+				last->second = action.Elapsed;
+				auto position = std::chrono::duration<double>(action.Elapsed).count() / spending;
+				++decisions[std::min(Slices - 1, static_cast<size_t>(position * Slices))];
+			}
+			auto& metric = measures[10];
+			metric.Value = metric.Penalty = 0;
+			for(auto count : decisions) {
+				auto rate = count * Slices * targets.PurchaseRateSeconds / spending;
+				*metric.Value += rate / Slices;
+				*metric.Penalty += Penalty(rate, targets.PurchaseRate) / Slices;
+				recordRange(metric, rate);
+			}
+		} else if(elapsed > 0) measures[10] = {0.0, Penalty(0, targets.PurchaseRate), 0.0, 0.0};
 		if(targets.OpeningClickShare.Weight || targets.LaterClickShare.Weight || targets.LateClickShare.Weight ||
 			(run.Economy.Click && !run.Result.Samples.empty())) {
 			if(run.Economy.Click && run.Options.Clicking != GE::ClickMode::ThreePerSecond)
@@ -405,7 +429,9 @@ namespace EconomyTool {
 		}
 		measures[2] = {elapsed, Penalty(elapsed, targets.CompletionTime), elapsed, elapsed};
 		auto finalWait = std::chrono::duration<double>(run.Result.Elapsed - previousTime).count();
-		auto maximumWait = std::max(profile.LongestWait, finalWait);
+		// Saving up at the end of a most-balance time box is deliberate; FinalWait judges it instead.
+		auto saving = run.Options.Goal == GE::SimulationGoal::TimeLimit && run.Options.Maximize == GE::TimeLimitMeasure::Balance;
+		auto maximumWait = saving ? profile.LongestWait : std::max(profile.LongestWait, finalWait);
 		measures[6] = {maximumWait, Penalty(maximumWait, targets.MaximumWait), maximumWait, maximumWait};
 		if(targets.FinalWaitUnits == FinalWaitUnit::CompletionPercent) finalWait = elapsed == 0 ? 0 : 100 * (finalWait / elapsed);
 		measures[4] = {finalWait, Penalty(finalWait, targets.FinalWait), finalWait, finalWait};

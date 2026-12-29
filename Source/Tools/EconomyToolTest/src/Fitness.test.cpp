@@ -199,7 +199,7 @@ TEST(FitnessTest, WaitsSplitAtAffordableActionsIncludingPrestigeAndFinalPush) {
 	targets.ForcedWait.Weight = 1;
 	auto result = EvaluateFitness(*replay, targets);
 	ASSERT_TRUE(result) << result.error();
-	EXPECT_EQ(result->Measurements[10].Value, 4);
+	EXPECT_EQ(result->Measurements[10].Value, 12); // One purchase by 5 s.
 	EXPECT_EQ(result->ForcedSeconds, 3);
 	EXPECT_EQ(result->StrategicSeconds, 12);
 	EXPECT_EQ(result->Measurements[11].Value, 2);

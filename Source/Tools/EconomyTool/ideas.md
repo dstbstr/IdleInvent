@@ -3,7 +3,7 @@
 Open experiments and features:
 
 - Explore continuous prestige points, configurable prestige benefits, and single-run versus lifetime-earned eligibility.
-- Try fixed-duration wealth objectives, such as wealth after three minutes, to time-box playtests.
+- Extend time-boxed and income objectives (supported by Extended Opportunist and Design Economy) to plain Opportunist, Hybrid and Prestige Cycles.
 - Compare progression-phase balance and maximum-wait fitness against subjective playtests.
 - Explore bounded-player strategies with configurable waiting tolerances, validating their behavior against playtests.
 - Score each candidate with several strategies representing different play styles, and show and target the ranges (play time, longest wait, prestige count) instead of a single path. Today screening scores (Opportunist) and final scores (after the speed-only optimizer) can differ widely.

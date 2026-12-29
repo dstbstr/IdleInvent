@@ -29,6 +29,7 @@ namespace {
 		}
 		result[4]["unit"] = targets.FinalWaitUnits == EconomyTool::FinalWaitUnit::Seconds ? "seconds" : "completion_percent";
 		result[9]["growth"] = targets.PrestigeCycleGrowth;
+		result[10]["unitSeconds"] = targets.PurchaseRateSeconds;
 		return result;
 	}
 
@@ -36,6 +37,7 @@ namespace {
 		if(!values.is_array() || (values.size() != 4 && values.size() != 5 && values.size() != 7 && values.size() != 8 && values.size() != 10 && values.size() != 13 && values.size() != 15 && values.size() != 16)) throw std::invalid_argument("Invalid fitness profile metrics.");
 		EconomyTool::FitnessTargets targets;
 		if(values.size() >= 10) targets.PrestigeCycleGrowth = values[9].value("growth", 1.0);
+		if(values.size() >= 11) targets.PurchaseRateSeconds = values[10].value("unitSeconds", 60.0);
 		size_t i = 0;
 		for(auto* target : {&targets.PurchaseWait, &targets.StreakLength, &targets.CompletionTime, &targets.OptimizationGain, &targets.FinalWait,
 			&targets.AcceleratingStretches, &targets.MaximumWait, &targets.ProgressionPhase, &targets.PrestigeCount, &targets.PrestigeCycle,

@@ -7,6 +7,7 @@
 #include <Windows.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <fstream>
 #include <format>
@@ -17,16 +18,25 @@ namespace {
 	using namespace EconomyTool;
 	using Json = nlohmann::json;
 
+	constexpr std::array ObjectiveNames{"reach_balance", "reach_income", "most_balance", "most_income"};
+
 	std::expected<void, std::string> Validate(const EconomyDesign& design) {
 		if(design.Name.find_first_not_of(" \t\r\n") == std::string::npos)
 			return std::unexpected("Enter an economy name.");
 		if(!std::isfinite(design.Goal) || design.Goal <= 0)
 			return std::unexpected("Target balance must be positive and finite.");
+		if(!std::isfinite(design.IncomeGoal) || design.IncomeGoal <= 0)
+			return std::unexpected("Target income must be positive and finite.");
+		if(static_cast<size_t>(design.Objective) >= ObjectiveNames.size())
+			return std::unexpected("Unknown objective.");
 		if(design.PlayTimeMinutes < 1 || design.SearchTimeSeconds < 1 || design.Candidates < 1 || design.Candidates > 5)
 			return std::unexpected("Times must be positive; keep between 1 and 5 candidates.");
 		for(auto value : {design.Prestige, design.Milestones, design.Clicking, design.Waiting, design.ProgressionConsistency})
 			if(!std::isfinite(value) || value < 0 || value > 100)
 				return std::unexpected("Experience parameters must be within [0, 100].");
+		if(!(design.PaceMinimum >= 0 && design.PaceMinimum <= design.PaceMaximum && design.PaceMaximum > 0
+			&& std::isfinite(design.PaceMaximum) && design.PaceSeconds > 0 && std::isfinite(design.PaceSeconds)))
+			return std::unexpected("Purchase pace needs an ordered, positive range and time unit.");
 		if(!(design.PayoutSeconds >= 0.5 && design.PayoutSeconds <= 10))
 			return std::unexpected("Payout speed must be within [0.5, 10] seconds.");
 		if(design.TargetMatch && (!std::isfinite(*design.TargetMatch) || *design.TargetMatch <= 0 || *design.TargetMatch > 1))
@@ -37,6 +47,16 @@ namespace {
 }
 
 namespace EconomyTool {
+	std::string_view DesignObjectiveName(DesignObjective objective) {
+		return ObjectiveNames.at(static_cast<size_t>(objective));
+	}
+
+	DesignObjective ParseDesignObjective(std::string_view name) {
+		auto found = std::ranges::find(ObjectiveNames, name);
+		if(found == ObjectiveNames.end()) throw std::invalid_argument("Unknown design objective: " + std::string(name));
+		return static_cast<DesignObjective>(found - ObjectiveNames.begin());
+	}
+
 	std::expected<EconomyDesignSetup, std::string> PrepareEconomyDesign(const EconomyDesign& design, const GE::Economy* startingPoint) {
 		if(auto valid = Validate(design); !valid) return std::unexpected(valid.error());
 		auto seed = startingPoint ? std::expected<GE::Economy, std::string>{*startingPoint}
@@ -115,10 +135,16 @@ namespace EconomyTool {
 			seed->Click->Cost = "(" + seed->Click->Cost + ") * " + std::format("{:.17f}", 0.8 / ratio);
 		EconomyDesignSetup setup;
 		auto generatorCount = seed->Generators.size();
-		setup.Scenario = {design.Name, std::move(*seed), {.Goal = GE::SimulationGoal::ResourceBalance,
-			.TimeLimitSeconds = seconds * 4, .MaxActions = 10000, .MaxEvents = 1000000,
+		auto objective = design.Objective;
+		auto timed = objective == DesignObjective::MostBalance || objective == DesignObjective::MostIncome;
+		auto goal = timed ? GE::SimulationGoal::TimeLimit : objective == DesignObjective::ReachIncome
+			? GE::SimulationGoal::ResourceIncome : GE::SimulationGoal::ResourceBalance;
+		auto target = objective == DesignObjective::ReachIncome || objective == DesignObjective::MostIncome ? design.IncomeGoal : design.Goal;
+		setup.Scenario = {design.Name, std::move(*seed), {.Goal = goal,
+			.TimeLimitSeconds = timed ? seconds : seconds * 4, .MaxActions = 10000, .MaxEvents = 1000000,
 			.Balances = {{resource, 0}}, .Generators = std::vector<Ui::GeneratorInput>(generatorCount),
-			.Targets = {{resource, design.Goal}}}};
+			.Targets = {{resource, target}}}};
+		if(objective == DesignObjective::MostBalance) setup.Scenario.Inputs.Maximize = GE::TimeLimitMeasure::Balance;
 		// A free first generator replaces the opening click when clicking is disabled.
 		if(clicking == 0) setup.Scenario.Inputs.Generators.front().Count = 1;
 		auto& targets = setup.Targets;
@@ -126,6 +152,14 @@ namespace EconomyTool {
 		targets.CompletionTime = {seconds * 0.95, seconds * 1.05, 5, seconds * 0.25};
 		targets.ForcedWait = {waiting * 80, waiting * 80 + 10, 2, 20};
 		targets.MaximumWait = {0, 30, 3, 30};
+		targets.PurchaseRate = {design.PaceMinimum, design.PaceMaximum, 3, design.PaceMaximum / 2};
+		targets.PurchaseRateSeconds = design.PaceSeconds;
+		if(timed) targets.CompletionTime.Weight = targets.OptimizationGain.Weight = 0;
+		// Most balance should end with a stretch of saving up.
+		if(objective == DesignObjective::MostBalance) {
+			targets.FinalWaitUnits = FinalWaitUnit::CompletionPercent;
+			targets.FinalWait = {10, 25, 3, 15};
+		}
 		auto consistency = design.ProgressionConsistency / 100;
 		auto tolerance = std::lerp(100.0, 10.0, consistency);
 		targets.ProgressionPhase = {100 - tolerance, 100 + tolerance, 3 * consistency, 50};
@@ -151,10 +185,13 @@ namespace EconomyTool {
 		search.VaryPrestigeRequirement = search.VaryPrestigeBonus = prestige > 0;
 		search.MinimumPrestigeBonus = std::lerp(0.25, 1.5, prestige);
 		search.MaximumPrestigeBonus = std::lerp(1.0, 4.0, prestige);
-		search.MinimumFirstPrestige = std::min(100.0, design.Goal / 100);
-		search.MaximumFirstPrestige = std::max(search.MinimumFirstPrestige, std::min(design.Goal / 2, 100000.0));
+		// Only a balance target says how large the first prestige requirement can be.
+		auto scale = objective == DesignObjective::ReachBalance ? design.Goal : std::numeric_limits<double>::infinity();
+		search.MinimumFirstPrestige = std::min(100.0, scale / 100);
+		search.MaximumFirstPrestige = std::max(search.MinimumFirstPrestige, std::min(scale / 2, 100000.0));
 		search.Strategy = GE::StrategyKind::ExtendedOpportunist;
 		search.DeferredOptimization = true;
+		search.CalibrateTarget = timed;
 		search.Keep = design.Candidates;
 		search.Finalists = std::max(search.Finalists, design.Candidates);
 		search.SearchSeconds = design.SearchTimeSeconds;
@@ -174,12 +211,14 @@ namespace EconomyTool {
 		if(auto valid = Validate(design); !valid) throw std::invalid_argument(valid.error());
 		auto path = directory / "design.json";
 		auto temporary = directory / "design.json.tmp";
-		auto text = Json{{"version", 1}, {"name", design.Name}, {"goal", design.Goal}, {"play_minutes", design.PlayTimeMinutes},
+		auto text = Json{{"version", 1}, {"name", design.Name}, {"objective", DesignObjectiveName(design.Objective)},
+			{"goal", design.Goal}, {"income_goal", design.IncomeGoal}, {"play_minutes", design.PlayTimeMinutes},
 			{"search_seconds", design.SearchTimeSeconds}, {"candidates", design.Candidates}, {"prestige", design.Prestige},
 			{"milestones", design.Milestones}, {"clicking", design.Clicking}, {"waiting", design.Waiting},
 			{"progression_consistency", design.ProgressionConsistency},
 			{"shared_income_tick", design.SharedIncomeTick},
 			{"payout_seconds", design.PayoutSeconds},
+			{"pace_minimum", design.PaceMinimum}, {"pace_maximum", design.PaceMaximum}, {"pace_seconds", design.PaceSeconds},
 			{"workers", design.Workers},
 			{"target_match", design.TargetMatch ? Json(*design.TargetMatch) : Json(nullptr)}}.dump(2) + "\n";
 		std::filesystem::create_directories(directory);
@@ -215,7 +254,9 @@ namespace EconomyTool {
 		};
 		EconomyDesign design;
 		design.Name = value.at("name").get<std::string>();
+		design.Objective = ParseDesignObjective(value.value("objective", std::string(DesignObjectiveName(design.Objective))));
 		design.Goal = value.at("goal").get<double>();
+		design.IncomeGoal = value.value("income_goal", design.IncomeGoal);
 		design.PlayTimeMinutes = integer("play_minutes");
 		design.SearchTimeSeconds = integer("search_seconds");
 		design.Candidates = integer("candidates");
@@ -226,6 +267,9 @@ namespace EconomyTool {
 		design.ProgressionConsistency = value.value("progression_consistency", design.ProgressionConsistency);
 		design.SharedIncomeTick = value.value("shared_income_tick", design.SharedIncomeTick);
 		design.PayoutSeconds = value.value("payout_seconds", design.PayoutSeconds);
+		design.PaceMinimum = value.value("pace_minimum", design.PaceMinimum);
+		design.PaceMaximum = value.value("pace_maximum", design.PaceMaximum);
+		design.PaceSeconds = value.value("pace_seconds", design.PaceSeconds);
 		// Designs saved with only a tick length.
 		if(auto tick = value.value("income_tick_seconds", 0.0); tick > 0) {
 			design.SharedIncomeTick = true;

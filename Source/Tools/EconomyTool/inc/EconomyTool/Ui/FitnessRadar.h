@@ -9,6 +9,7 @@
 #include <format>
 #include <numbers>
 #include <span>
+#include <utility>
 
 namespace EconomyTool::Ui {
 	inline ImU32 RadarColor(size_t index, int alpha = 255) {
@@ -18,10 +19,20 @@ namespace EconomyTool::Ui {
 		return IM_COL32(color[0], color[1], color[2], alpha);
 	}
 
+	inline void TimeUnitCombo(const char* id, double& seconds) {
+		constexpr std::array units{std::pair{"per minute", 60.0}, std::pair{"per hour", 3600.0}, std::pair{"per day", 86400.0}};
+		auto found = std::ranges::find(units, seconds, &std::pair<const char*, double>::second);
+		if(ImGui::BeginCombo(id, found != units.end() ? found->first : std::format("per {:g} s", seconds).c_str())) {
+			for(auto& [label, value] : units)
+				if(ImGui::Selectable(label, seconds == value)) seconds = value;
+			ImGui::EndCombo();
+		}
+	}
+
 	// Axes come from the first profile's weighted metrics; all profiles must share the same targets.
 	inline void RenderFitnessRadar(std::span<const FitnessProfile* const> profiles) {
 		std::array names{"Waits", "Streaks", "Completion", "Optimization gain", "Final wait", "Acceleration", "Maximum wait", "Phase balance",
-			"Prestige count", "Cycle pacing", "Purchase rate", "Forced wait", "Strategic wait", "Opening clicks", "Later clicks", "Late clicks"};
+			"Prestige count", "Cycle pacing", "Purchase pace", "Forced wait", "Strategic wait", "Opening clicks", "Later clicks", "Late clicks"};
 		static_assert(names.size() == std::tuple_size_v<decltype(FitnessProfile::Measurements)>);
 		if(profiles.empty()) return;
 		std::array<size_t, names.size()> axes{};

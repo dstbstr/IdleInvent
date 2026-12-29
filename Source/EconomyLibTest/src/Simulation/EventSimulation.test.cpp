@@ -44,6 +44,21 @@ namespace {
 		}
 	}
 
+	TEST(EventSimulationTest, TimeLimitMeasureDecidesWhetherSpendingIsWorthIt) {
+		// The only purchase costs 8 and earns back 2 before time runs out.
+		Economy economy{.Generators = {{.Name = "Farm", .OutputResource = "food", .Income = Curve{"x"}, .Costs = {{"food", Curve{"8"}}}}}};
+		SimulationState state{.Generators = {{1, ZeroTime}}};
+		SimulationOptions options{.TimeLimit = OneSecond * 10, .Targets = {{"food", 0}}};
+		auto income = RunEventSimulation(economy, state, options, StrategyKind::Lookahead, 0, 1);
+		ASSERT_TRUE(income) << income.error();
+		EXPECT_EQ(income->Actions.size(), 1);
+		options.Maximize = TimeLimitMeasure::Balance;
+		auto balance = RunEventSimulation(economy, state, options, StrategyKind::Lookahead, 0, 1);
+		ASSERT_TRUE(balance) << balance.error();
+		EXPECT_TRUE(balance->Actions.empty());
+		EXPECT_EQ(balance->FinalState.Resources.GetBalance("food"), 10);
+	}
+
 	TEST(EventSimulationTest, ClickPayoutsAndUpgradesUseExactThreePerSecond) {
 		struct Upgrade : SimulationStrategy {
 			bool Bought{};

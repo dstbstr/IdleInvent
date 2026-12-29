@@ -15,6 +15,7 @@ namespace {
 	using namespace EconomyTool::Ui;
 	using Json = nlohmann::json;
 	constexpr std::array Tabs{"economies", "scenarios", "run", "results", "growth_curves", "fitness", "generation", "playlists", "design_economy"};
+	constexpr std::array BuyModes{"one", "next", "max"};
 
 	std::optional<size_t> Id(const Json& value) {
 		if(value.is_null()) return {};
@@ -44,6 +45,13 @@ namespace EconomyTool::Ui {
 		auto found = std::find(Tabs.begin(), Tabs.end(), tab);
 		if(found == Tabs.end()) throw std::invalid_argument("Unknown UI tab: " + tab);
 		state.Tab = static_cast<Screen>(found - Tabs.begin());
+		if(value.contains("buy_mode")) {
+			auto mode = value.at("buy_mode").get<std::string>();
+			auto known = std::find(BuyModes.begin(), BuyModes.end(), mode);
+			if(known == BuyModes.end()) throw std::invalid_argument("Unknown buy mode: " + mode);
+			state.Play.Buying = static_cast<BuyMode>(known - BuyModes.begin());
+		}
+		state.Play.ShowIncomePerSecond = value.value("show_income_per_second", false);
 		Validate(state);
 		return state;
 	}
@@ -52,7 +60,8 @@ namespace EconomyTool::Ui {
 		Validate(state);
 		auto id = [](std::optional<size_t> value) { return value ? Json(*value) : Json(nullptr); };
 		auto text = Json{{"version", 1}, {"economy_id", id(state.Economy)}, {"variation_id", id(state.Variation)},
-			{"scenario_id", id(state.Scenario)}, {"tab", Tabs.at(static_cast<size_t>(state.Tab))}}.dump(2) + "\n";
+			{"scenario_id", id(state.Scenario)}, {"tab", Tabs.at(static_cast<size_t>(state.Tab))},
+			{"buy_mode", BuyModes.at(static_cast<size_t>(state.Play.Buying))}, {"show_income_per_second", state.Play.ShowIncomePerSecond}}.dump(2) + "\n";
 		std::filesystem::create_directories(m_Path.parent_path());
 		auto temporary = m_Path;
 		temporary += ".tmp";

@@ -17,7 +17,7 @@ namespace {
 
 	void SaveState(bool retry = false) {
 		UiState current{Screens::Simulation::SelectedEconomy(), Screens::Simulation::SelectedVariation(),
-			Screens::Simulation::SelectedScenario(), Screens::GetActive()};
+			Screens::Simulation::SelectedScenario(), Screens::GetActive(), Screens::Simulation::Settings()};
 		if(!StateFile || (!retry && current == ObservedState)) return;
 		ObservedState = current;
 		try { StateFile->Save(current); StateError.clear(); }
@@ -52,6 +52,7 @@ namespace EconomyTool::Ui {
 			ObservedState = StateFile->Load();
 			Screens::Simulation::RestoreSelection(ObservedState.Economy, ObservedState.Variation, ObservedState.Scenario);
 			Screens::SetActive(ObservedState.Tab);
+			Screens::Simulation::Settings() = ObservedState.Play;
 		} catch(const std::exception& error) { StateError = error.what(); }
 		return true;
 	}

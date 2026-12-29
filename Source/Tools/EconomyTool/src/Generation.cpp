@@ -540,7 +540,7 @@ namespace {
 	std::expected<GenerationCandidate, std::string> Finalize(Ui::SimulationRun source, std::vector<double> magnitudes,
 		std::vector<std::optional<GenerationShape>> shapes, std::vector<BaseTime> intervals,
 		const FitnessTargets& targets, const GenerationSettings& settings, size_t workers, std::stop_token token,
-		GenerationDiagnostics& diagnostics) {
+		GenerationDiagnostics& diagnostics, std::span<const size_t> start = {}) {
 		auto finalizedAt = Clock::now();
 		StageTimer finalization(diagnostics.Finalization, token);
 		if(settings.IntelligentFinalists) {
@@ -566,6 +566,7 @@ namespace {
 		auto started = Clock::now();
 		std::vector<size_t> sequence;
 		for(auto& action : source.Result.Actions) sequence.push_back(action.GeneratorIndex);
+		if(!start.empty()) sequence.assign(start.begin(), start.end());
 		auto result = [&] {
 			StageTimer timing(diagnostics.Optimization, deadline.Token());
 			auto run = GE::RunHillClimb(source.Economy, prepared->first, prepared->second, sequence, deadline.Token(), {}, optimized.HillClimb->Execution);
@@ -591,6 +592,43 @@ namespace {
 		return GenerationCandidate{std::move(magnitudes), std::move(source), std::move(optimized), *score, std::move(shapes), std::move(intervals), GenerationScope(settings), {},
 			{diagnostics.Benchmark.WorkerSeconds, diagnostics.Optimization.WorkerSeconds,
 				std::chrono::duration<double>(Clock::now() - finalizedAt).count()}, std::move(profile)};
+	}
+
+	// Scaling every money amount together keeps all purchase timing and scales the final amount.
+	void ScaleMoney(GE::Economy& economy, double factor) {
+		auto scaled = [suffix = ") * " + std::format("{:.20f}", factor)](const std::string& expression) {
+			return "(" + expression + suffix;
+		};
+		for(auto& generator : economy.Generators) {
+			generator.Income.SetExpression(scaled(generator.Income.GetExpression()));
+			for(auto& [resource, cost] : generator.Costs) cost.SetExpression(scaled(cost.GetExpression()));
+		}
+		if(economy.Click) {
+			economy.Click->Income = scaled(economy.Click->Income);
+			economy.Click->Cost = scaled(economy.Click->Cost);
+		}
+		if(economy.Prestige) economy.Prestige->Requirement = scaled(economy.Prestige->Requirement);
+	}
+
+	std::expected<GenerationCandidate, std::string> Calibrate(const GenerationCandidate& candidate, const FitnessTargets& targets,
+		const GenerationSettings& settings, size_t workers, std::stop_token token, GenerationDiagnostics& diagnostics) {
+		auto& optimized = *candidate.Optimized;
+		auto& [resource, target] = *optimized.Inputs.Targets.begin();
+		auto& amounts = optimized.Result.Samples.back().Resources.at(resource);
+		auto amount = optimized.Inputs.Maximize == GE::TimeLimitMeasure::Balance ? amounts.Balance : amounts.Income;
+		auto factor = target / amount;
+		if(!(amount > 0 && std::isfinite(factor) && factor > 0))
+			return std::unexpected("Cannot rescale a run that ends with no " + resource + " to the target.");
+		// Four significant digits keep expressions readable and still land on the target.
+		auto digit = std::pow(10.0, std::floor(std::log10(factor)) - 3);
+		auto economy = candidate.Source.Economy;
+		ScaleMoney(economy, std::round(factor / digit) * digit);
+		auto source = Ui::RunSimulation(economy, candidate.Source.Inputs, token, &diagnostics.Solver);
+		if(!source) return std::unexpected(source.error());
+		std::vector<size_t> start;
+		for(auto& action : optimized.Result.Actions) start.push_back(action.GeneratorIndex);
+		return Finalize(std::move(*source), candidate.Magnitudes, candidate.Shapes, candidate.PayoutIntervals, targets, settings,
+			workers, token, diagnostics, start);
 	}
 }
 
@@ -644,6 +682,8 @@ namespace EconomyTool {
 		if(!std::isfinite(settings.MinimumDiversity) || settings.MinimumDiversity < 0 || settings.MinimumDiversity > 1)
 			return std::unexpected("Minimum diversity must be within [0, 1].");
 		if(settings.Workers < 0) return std::unexpected("Worker budget must be nonnegative; zero selects automatically.");
+		if(settings.CalibrateTarget && !settings.DeferredOptimization)
+			return std::unexpected("Target calibration requires deferred optimization.");
 		if(settings.OptimizerRestarts < 0) return std::unexpected("Optimizer restarts must be nonnegative.");
 		if(settings.OptimizerMode != GE::HillClimbMode::BestNeighbor && settings.OptimizerMode != GE::HillClimbMode::ForwardPass)
 			return std::unexpected("Unknown purchase optimizer mode.");
@@ -680,6 +720,8 @@ namespace EconomyTool {
 			return std::unexpected("Screening needs a positive purchase wait, streak, completion, or final wait weight.");
 		auto prepared = Ui::PrepareSimulation(scenario.Economy, scenario.Inputs);
 		if(!prepared) return std::unexpected(prepared.error());
+		if(settings.CalibrateTarget && (scenario.Inputs.Goal != GE::SimulationGoal::TimeLimit || scenario.Inputs.Targets.size() != 1))
+			return std::unexpected("Target calibration requires a time limit goal with one target amount.");
 		if(settings.VariesPrestige() && !scenario.Economy.Prestige)
 			return std::unexpected("Prestige variation requires an economy with discrete prestige.");
 		if((settings.VaryClickIncome || settings.VaryClickCosts) && !scenario.Economy.Click)
@@ -702,7 +744,7 @@ namespace EconomyTool {
 		if(settings.Strategy == GE::StrategyKind::Opportunist || settings.Strategy == GE::StrategyKind::ExtendedOpportunist || settings.Strategy == GE::StrategyKind::Hybrid
 			|| settings.Strategy == GE::StrategyKind::MilestoneHybrid || settings.Strategy == GE::StrategyKind::AStar
 			|| settings.Strategy == GE::StrategyKind::PrestigeCycles)
-			if(auto valid = GE::ValidateOpportunist(scenario.Economy, prepared->second); !valid) return std::unexpected(valid.error());
+			if(auto valid = GE::ValidateOpportunist(scenario.Economy, prepared->second, settings.Strategy == GE::StrategyKind::ExtendedOpportunist); !valid) return std::unexpected(valid.error());
 		size_t dimensions = 0;
 		std::vector<size_t> sharedIncome, sharedCosts;
 		for(auto& generator : scenario.Economy.Generators) {
@@ -999,6 +1041,8 @@ namespace EconomyTool {
 				auto finalStarted = Clock::now();
 				auto result = Finalize(candidate.Source, candidate.Magnitudes, candidate.Shapes,
 					candidate.PayoutIntervals, targets, finalSettings, output.Workers, token, timing);
+				if(settings.CalibrateTarget && result && !token.stop_requested())
+					result = Calibrate(*result, targets, finalSettings, output.Workers, token, timing);
 				output.Diagnostics.FinalizationWallSeconds += std::chrono::duration<double>(Clock::now() - finalStarted).count();
 				output.Diagnostics.Finalization.Add(timing.Finalization);
 				output.Diagnostics.Optimization.Add(timing.Optimization);

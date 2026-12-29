@@ -26,6 +26,7 @@ namespace EconomyTool::Ui {
 		std::map<std::string, double> Balances;
 		std::vector<GeneratorInput> Generators;
 		std::map<std::string, double> Targets;
+		GE::TimeLimitMeasure Maximize{GE::TimeLimitMeasure::Income};
 	};
 
 	struct HillClimbStats {
@@ -50,6 +51,8 @@ namespace EconomyTool::Ui {
 		std::optional<GE::SimulationStop> Stop;
 		std::optional<PlaylistSource> Playlist;
 		std::optional<size_t> ClickCount;
+		// Target amounts actually reached in live play; the replay's timing differs.
+		std::map<std::string, double> Score;
 	};
 
 	struct SimulationRun {
@@ -63,6 +66,8 @@ namespace EconomyTool::Ui {
 		bool Selected{true};
 	};
 
+	// Time-limit runs only: the run's amounts as a percentage of the best AI or optimized run's.
+	std::optional<double> PercentOfBest(const SimulationRun& run, std::span<const SimulationRun> runs);
 	bool SameScenarioSettings(const SimulationInputs& left, const SimulationInputs& right);
 	void ClearRunsIfSettingsChanged(const SimulationInputs& previous, const SimulationInputs& current, std::vector<SimulationRun>& runs);
 	std::string RunLabel(const SimulationRun& run, std::optional<size_t> id, size_t index);

@@ -166,7 +166,8 @@ namespace GE {
 	// Cancelled runs have no partial results.
 	std::expected<EventSimulationResult, std::string> RunEventSimulation(const Economy& economy, SimulationState start, const SimulationOptions& options, SimulationStrategy& strategy, std::stop_token stopToken = {});
 	// Opportunist estimates wait plus marginal-income payback for one-resource balance goals.
-	std::expected<void, std::string> ValidateOpportunist(const Economy& economy, const SimulationOptions& options);
+	// Only Extended Opportunist can pursue goals other than a balance target.
+	std::expected<void, std::string> ValidateOpportunist(const Economy& economy, const SimulationOptions& options, bool anyGoal = false);
 	// Searches earliest-affordable purchase sequences, including stopping purchases.
 	// Requires own-count curves, nondecreasing income, and fixed payout intervals.
 	// Optimal refers to completion time within this model and the scenario's limits.

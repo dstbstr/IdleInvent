@@ -1,5 +1,6 @@
 #pragma once
 
+#include <EconomyTool/Ui/ManualSession.h>
 #include <EconomyTool/Ui/Screens/Screens.h>
 
 #include <filesystem>
@@ -9,6 +10,7 @@ namespace EconomyTool::Ui {
 	struct UiState {
 		std::optional<size_t> Economy, Variation, Scenario;
 		Screen Tab{Screen::Economies};
+		PlaySettings Play;
 		bool operator==(const UiState&) const = default;
 	};
 

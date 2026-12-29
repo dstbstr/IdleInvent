@@ -5,6 +5,7 @@
 #include <string>
 
 namespace EconomyTool::Ui {
+	struct PlaySettings;
 	enum class Screen { Economies, Scenarios, Run, Results, GrowthCurves, Fitness, Generation, Playlists, DesignEconomy };
 
 	namespace Screens {
@@ -33,6 +34,7 @@ namespace EconomyTool::Ui {
 		}
 		namespace Simulation {
 			void RenderSelection();
+			PlaySettings& Settings();
 			std::optional<size_t> SelectedEconomy();
 			std::optional<size_t> SelectedVariation();
 			std::optional<size_t> SelectedScenario();

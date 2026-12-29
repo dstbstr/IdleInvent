@@ -69,13 +69,26 @@ namespace {
 		EXPECT_EQ(loaded.Value->Economy.Click, scenario.Economy.Click);
 	}
 
+	TEST_F(ScenarioFilesTest, TimeLimitMeasureSurvivesScenarioAndRunRoundTrips) {
+		ScenarioFiles files(Root);
+		auto scenario = MakeScenario();
+		scenario.Inputs.Goal = GE::SimulationGoal::TimeLimit;
+		scenario.Inputs.Maximize = GE::TimeLimitMeasure::Balance;
+		auto id = files.CreateScenario(1, scenario);
+		EXPECT_EQ(files.ListScenarios(1).at(id).Value->Inputs.Maximize, GE::TimeLimitMeasure::Balance);
+		auto runId = files.SaveRun(1, id, MakeRun(scenario));
+		auto loaded = files.ListRuns(1, id).at(runId);
+		ASSERT_TRUE(loaded.Value) << loaded.Error;
+		EXPECT_EQ(loaded.Value->Options.Maximize, GE::TimeLimitMeasure::Balance);
+	}
+
 	TEST_F(ScenarioFilesTest, ClickHumanReplayAndRunRoundTrip) {
 		ScenarioFiles files(Root);
 		auto scenario = MakeScenario();
 		scenario.Economy.Click = GE::ClickRule{"food", "1 + x", "food", "1"};
 		scenario.Inputs.Generators[0].Count = 0;
 		scenario.Inputs.Targets["food"] = 5;
-		HumanRun human{.Purchases = {2}, .Elapsed = BaseTime{4000}, .ClickCount = 8};
+		HumanRun human{.Purchases = {2}, .Elapsed = BaseTime{4000}, .ClickCount = 8, .Score = {{"food", 3}}};
 		auto replay = ReplayHuman(scenario.Economy, scenario.Inputs, human);
 		ASSERT_TRUE(replay) << replay.error();
 		EXPECT_EQ(replay->Result.Elapsed, BaseTime{1334});
@@ -86,6 +99,7 @@ namespace {
 		ASSERT_TRUE(loaded.Value) << loaded.Error;
 		EXPECT_EQ(loaded.Value->Human->Elapsed, BaseTime{4000});
 		EXPECT_EQ(loaded.Value->Human->ClickCount, 8u);
+		EXPECT_EQ(loaded.Value->Human->Score.at("food"), 3);
 		EXPECT_EQ(loaded.Value->Result.FinalState.ClickUpgrades, 1u);
 		EXPECT_EQ(loaded.Value->Result.FinalState.ClickPhase, replay->Result.FinalState.ClickPhase);
 		EXPECT_EQ(loaded.Value->Options.Clicking, GE::ClickMode::ThreePerSecond);

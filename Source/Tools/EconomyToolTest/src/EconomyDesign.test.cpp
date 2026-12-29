@@ -165,6 +165,10 @@ TEST_F(DesignFilesTest, SettingsRoundTripAndFailedSavePreservesPreviousSettings)
 	design.TargetMatch.reset();
 	design.PlayTimeMinutes = 525600;
 	design.ProgressionConsistency = 87;
+	design.Objective = DesignObjective::MostBalance;
+	design.IncomeGoal = 1234;
+	design.PaceMinimum = 2;
+	design.PaceSeconds = 3600;
 	design.Workers = 3;
 	EXPECT_FALSE(LoadEconomyDesign(Root));
 	SaveEconomyDesign(Root, design);
@@ -305,4 +309,66 @@ TEST(EconomyDesignTest, SearchVariesPayoutPacingWithoutChangingEarnings) {
 			}
 		}
 	}
+}
+
+TEST(EconomyDesignTest, ObjectivesSetGoalsAndTimeBoxesProduceCompletedCandidates) {
+	for(auto objective : {DesignObjective::ReachIncome, DesignObjective::MostBalance, DesignObjective::MostIncome}) {
+		EconomyDesign design;
+		design.Objective = objective;
+		design.Goal = 5000000;
+		design.IncomeGoal = 1000;
+		design.PlayTimeMinutes = 2;
+		design.Candidates = 1;
+		design.TargetMatch.reset();
+		auto setup = PrepareEconomyDesign(design);
+		ASSERT_TRUE(setup) << setup.error();
+		auto timed = objective != DesignObjective::ReachIncome;
+		auto& inputs = setup->Scenario.Inputs;
+		EXPECT_EQ(inputs.Goal, timed ? GE::SimulationGoal::TimeLimit : GE::SimulationGoal::ResourceIncome);
+		EXPECT_EQ(inputs.TimeLimitSeconds, timed ? 120 : 480);
+		EXPECT_EQ(inputs.Maximize == GE::TimeLimitMeasure::Balance, objective == DesignObjective::MostBalance);
+		EXPECT_EQ(setup->Targets.CompletionTime.Weight == 0, timed);
+		EXPECT_EQ(setup->Targets.FinalWaitUnits == FinalWaitUnit::CompletionPercent && setup->Targets.FinalWait.Weight > 0,
+			objective == DesignObjective::MostBalance);
+		setup->Search.MaxPasses = 2;
+		setup->Search.Starts = 2;
+		setup->Search.Variations = 3;
+		setup->Search.OptimizerSeconds = 2;
+		setup->Search.Workers = 1;
+		auto result = GenerateEconomies(setup->Scenario, setup->Targets, setup->Search);
+		ASSERT_TRUE(result) << result.error();
+		ASSERT_FALSE(result->Candidates.empty()) << result->LastRejection;
+		EXPECT_EQ(result->Candidates.front().Source.Result.Stop, GE::SimulationStop::ObjectiveReached);
+		if(timed) {
+			auto& run = *result->Candidates.front().Optimized;
+			auto& [resource, target] = *run.Inputs.Targets.begin();
+			auto& amounts = run.Result.Samples.back().Resources.at(resource);
+			auto amount = objective == DesignObjective::MostBalance ? amounts.Balance : amounts.Income;
+			EXPECT_EQ(target, objective == DesignObjective::MostBalance ? 5000000 : 1000);
+			EXPECT_NEAR(amount, target, target * 0.15);
+		}
+		EXPECT_EQ(ParseDesignObjective(DesignObjectiveName(objective)), objective);
+	}
+	EXPECT_THROW(ParseDesignObjective("unknown"), std::invalid_argument);
+}
+
+TEST(EconomyDesignTest, PaceScoresEachPartOfTheRunAndCountsBurstsOnce) {
+	EconomyDesign design;
+	design.Prestige = design.Milestones = design.Clicking = 0;
+	auto setup = PrepareEconomyDesign(design);
+	ASSERT_TRUE(setup) << setup.error();
+	auto targets = setup->Targets;
+	targets.ForcedWait.Weight = targets.StrategicWait.Weight = 0;
+	Ui::SimulationRun run{.Economy = setup->Scenario.Economy, .Inputs = setup->Scenario.Inputs};
+	run.Result.Stop = GE::SimulationStop::ObjectiveReached;
+	run.Result.Elapsed = OneSecond * 120;
+	for(int i = 1; i <= 20; ++i) run.Result.Actions.push_back({static_cast<size_t>(i % 2), OneSecond * (3 * i)});
+	auto steady = EvaluateFitness(run, targets);
+	ASSERT_TRUE(steady) << steady.error();
+	EXPECT_EQ(*steady->Measurements[10].Penalty, 0);
+	for(int i = 0; i < 20; ++i) run.Result.Actions[i] = {1, OneSecond * (i < 19 ? 1 : 60)};
+	auto burst = EvaluateFitness(run, targets);
+	ASSERT_TRUE(burst);
+	EXPECT_EQ(*burst->Measurements[10].Value, 2);
+	EXPECT_GT(*burst->Measurements[10].Penalty, 0);
 }

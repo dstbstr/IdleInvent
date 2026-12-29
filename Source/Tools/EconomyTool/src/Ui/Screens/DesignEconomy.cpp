@@ -2,6 +2,7 @@
 #include <EconomyTool/Ui/EconomyFiles.h>
 #include <EconomyTool/Ui/PlaylistFiles.h>
 #include <EconomyTool/Ui/FitnessRadar.h>
+#include <EconomyTool/Ui/FormatAmount.h>
 #include <EconomyTool/Ui/GenerationDiagnostics.h>
 #include <EconomyTool/Ui/Screens/Screens.h>
 
@@ -138,6 +139,27 @@ namespace EconomyTool::Ui::Screens::DesignEconomy {
 		}
 	}
 
+	// Two joined choices drawn as one bordered switch.
+	void Toggle(const char* id, bool& second, const char* first, const char* firstHelp, const char* other, const char* otherHelp) {
+		ImGui::PushID(id);
+		auto padding = ImGui::GetStyle().FramePadding;
+		auto width = std::max(ImGui::CalcTextSize(first).x, ImGui::CalcTextSize(other).x) + padding.x * 6;
+		ImVec2 size{width, ImGui::GetFrameHeight()};
+		ImGui::PushStyleVar(ImGuiStyleVar_SelectableTextAlign, {0.5f, 0.5f});
+		ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {0, 0});
+		ImGui::BeginGroup();
+		if(ImGui::Selectable(first, !second, 0, size)) second = false;
+		if(ImGui::IsItemHovered()) ImGui::SetTooltip("%s", firstHelp);
+		ImGui::SameLine();
+		if(ImGui::Selectable(other, second, 0, size)) second = true;
+		if(ImGui::IsItemHovered()) ImGui::SetTooltip("%s", otherHelp);
+		ImGui::EndGroup();
+		ImGui::PopStyleVar(2);
+		ImGui::GetWindowDrawList()->AddRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax(),
+			ImGui::GetColorU32(ImGuiCol_Border), ImGui::GetStyle().FrameRounding);
+		ImGui::PopID();
+	}
+
 	void Render() {
 		auto& state = GetWorkspace();
 		if(auto completed = state.Worker.Poll()) Receive(state, std::move(*completed));
@@ -146,9 +168,10 @@ namespace EconomyTool::Ui::Screens::DesignEconomy {
 		auto running = Running();
 		auto blocked = running || Unsaved(state);
 		auto resource = state.StartingPoint ? state.StartingPoint->Generators.front().OutputResource : academy.Generators.front().OutputResource;
-		auto balanceLabel = "Target Balance (" + resource + ")";
+		auto balanceLabel = "Target Wealth (" + resource + ")";
+		auto incomeLabel = "Target Income/s (" + resource + ")";
 		float labelWidth{};
-		for(auto label : {balanceLabel.c_str(), "Play Time Minutes", "Search Time Seconds", "Candidates to Keep", "Progression Consistency"})
+		for(auto label : {balanceLabel.c_str(), incomeLabel.c_str(), "Play Time Minutes", "Search Time Seconds", "Candidates to Keep", "Progression Consistency"})
 			labelWidth = std::max(labelWidth, ImGui::CalcTextSize(label).x);
 		labelWidth += ImGui::GetStyle().ItemSpacing.x;
 		ImGui::BeginDisabled(blocked);
@@ -202,6 +225,27 @@ namespace EconomyTool::Ui::Screens::DesignEconomy {
 			if(ImGui::Button("Reset")) { settings = {}; state.StartingPoint.reset(); state.Error.clear(); }
 			ImGui::EndTable();
 		}
+		ImGui::SeparatorText("Objective");
+		auto timed = settings.Objective == DesignObjective::MostBalance || settings.Objective == DesignObjective::MostIncome;
+		auto income = settings.Objective == DesignObjective::ReachIncome || settings.Objective == DesignObjective::MostIncome;
+		Toggle("Mode", timed, "Speedrun", "Reach the target as fast as possible.", "Time limit",
+			"Get as much as possible before time runs out. Money is scaled so the best play lands on the target.");
+		ImGui::SameLine(0, ImGui::GetStyle().ItemSpacing.x * 4);
+		Toggle("Measure", income, "Wealth", "Score the amount saved.", "Income", "Score the income per second.");
+		settings.Objective = timed ? income ? DesignObjective::MostIncome : DesignObjective::MostBalance
+			: income ? DesignObjective::ReachIncome : DesignObjective::ReachBalance;
+		if(ImGui::BeginTable("Objective", 2, ImGuiTableFlags_PadOuterX)) {
+			ImGui::TableSetupColumn("Parameter", ImGuiTableColumnFlags_WidthFixed, labelWidth);
+			ImGui::TableSetupColumn("Value", ImGuiTableColumnFlags_WidthStretch);
+			SearchRow(income ? incomeLabel.c_str() : balanceLabel.c_str());
+			if(income) ImGui::InputDouble("##IncomeGoal", &settings.IncomeGoal, 0, 0, "%.0f");
+			else ImGui::InputDouble("##Goal", &settings.Goal, 0, 0, "%.0f");
+			if(ImGui::IsItemHovered()) ImGui::SetTooltip("%s", timed ? "Roughly what the best play ends with." : "The amount that finishes the game.");
+			SearchRow("Play Time Minutes");
+			ImGui::InputInt("##Duration", &settings.PlayTimeMinutes);
+			if(ImGui::IsItemHovered()) ImGui::SetTooltip("%s", timed ? "The exact time limit." : "The intended time to reach the target.");
+			ImGui::EndTable();
+		}
 		ImGui::SeparatorText("Experience");
 		if(ImGui::BeginTable("Experience", 2, ImGuiTableFlags_PadOuterX)) {
 			ImGui::TableSetupColumn("Parameter", ImGuiTableColumnFlags_WidthFixed, labelWidth);
@@ -211,6 +255,25 @@ namespace EconomyTool::Ui::Screens::DesignEconomy {
 			IntentSlider("Clicks", settings.Clicking);
 			IntentSlider("Forced waiting", settings.Waiting, false);
 			IntentSlider("Progression Consistency", settings.ProgressionConsistency);
+			SearchRow("Purchase pace");
+			auto unitWidth = ImGui::CalcTextSize("per minute").x + ImGui::GetFrameHeight() * 2;
+			auto spacing = ImGui::GetStyle().ItemSpacing.x;
+			auto width = std::floor((ImGui::GetContentRegionAvail().x - unitWidth - spacing * 2) / 2);
+			auto pace = [&](const char* id, const char* format, double& value, double& other, bool isMinimum) {
+				auto edited = static_cast<float>(value);
+				ImGui::SetNextItemWidth(width);
+				if(ImGui::InputFloat(id, &edited, 0, 0, format))
+					value = std::clamp(std::round(edited), isMinimum ? 0.0f : 1.0f, 10000.0f);
+				// Keep the range ordered only once typing is done, so partial numbers don't drag the other end along.
+				if(ImGui::IsItemDeactivatedAfterEdit()) other = isMinimum ? std::max(other, value) : std::min(other, value);
+				if(ImGui::IsItemHovered()) ImGui::SetTooltip("Purchases the player makes, checked in each tenth of the run. Counts Buy Max clicks: one per item every two seconds.");
+			};
+			pace("##PaceMinimum", "min %.0f", settings.PaceMinimum, settings.PaceMaximum, true);
+			ImGui::SameLine();
+			pace("##PaceMaximum", "max %.0f", settings.PaceMaximum, settings.PaceMinimum, false);
+			ImGui::SameLine();
+			ImGui::SetNextItemWidth(-1);
+			TimeUnitCombo("##PaceUnit", settings.PaceSeconds);
 			SearchRow("Payout speed");
 			auto payout = static_cast<float>(settings.PayoutSeconds);
 			if(ImGui::SliderFloat("##PayoutSpeed", &payout, 0.5f, 10, "%.1f s", ImGuiSliderFlags_Logarithmic))
@@ -225,10 +288,6 @@ namespace EconomyTool::Ui::Screens::DesignEconomy {
 		if(ImGui::BeginTable("Search", 2, ImGuiTableFlags_PadOuterX)) {
 			ImGui::TableSetupColumn("Parameter", ImGuiTableColumnFlags_WidthFixed, labelWidth);
 			ImGui::TableSetupColumn("Value", ImGuiTableColumnFlags_WidthStretch);
-			SearchRow(balanceLabel.c_str());
-			ImGui::InputDouble("##Goal", &settings.Goal, 0, 0, "%.0f");
-			SearchRow("Play Time Minutes");
-			ImGui::InputInt("##Duration", &settings.PlayTimeMinutes);
 			SearchRow("Search Time Seconds");
 			ImGui::InputInt("##SearchSeconds", &settings.SearchTimeSeconds);
 			SearchRow("Target match");
@@ -313,7 +372,10 @@ namespace EconomyTool::Ui::Screens::DesignEconomy {
 		ImGui::EndDisabled();
 		std::optional<size_t> remove;
 		if(ImGui::BeginTable("Candidates", 4, ImGuiTableFlags_RowBg | ImGuiTableFlags_Borders | ImGuiTableFlags_SizingStretchSame)) {
-			for(auto label : {"Candidate", "Target match", "Play time", "Actions"}) ImGui::TableSetupColumn(label);
+			auto searchedTimed = state.Searched.Objective == DesignObjective::MostBalance || state.Searched.Objective == DesignObjective::MostIncome;
+			auto resultLabel = state.Searched.Objective == DesignObjective::MostBalance ? "Final wealth"
+				: state.Searched.Objective == DesignObjective::MostIncome ? "Final income/s" : "Play time";
+			for(auto label : {"Candidate", "Target match", resultLabel, "Actions"}) ImGui::TableSetupColumn(label);
 			ImGui::TableHeadersRow();
 			for(size_t i = 0; i < state.Result->Candidates.size(); ++i) {
 				auto& candidate = state.Result->Candidates[i];
@@ -328,7 +390,11 @@ namespace EconomyTool::Ui::Screens::DesignEconomy {
 					candidate.Timing.TotalSeconds, candidate.Timing.BenchmarkSeconds, candidate.Timing.OptimizationSeconds);
 				ImGui::TableNextColumn();
 				auto& run = candidate.Optimized ? *candidate.Optimized : candidate.Source;
-				ImGui::Text("%.2f min", std::chrono::duration<double>(run.Result.Elapsed).count() / 60);
+				if(searchedTimed && !run.Result.Samples.empty() && !run.Inputs.Targets.empty()) {
+					auto& values = run.Result.Samples.back().Resources.at(run.Inputs.Targets.begin()->first);
+					auto value = state.Searched.Objective == DesignObjective::MostBalance ? values.Balance : values.Income;
+					ImGui::TextUnformatted(FormatAmount(value).c_str());
+				} else ImGui::Text("%.2f min", std::chrono::duration<double>(run.Result.Elapsed).count() / 60);
 				ImGui::TableNextColumn();
 				ImGui::BeginDisabled(!saved.ScenarioId || !state.SaveErrors[i].empty() || !Simulation::CanRefresh());
 				if(ImGui::SmallButton("Play") && !Simulation::PlayCandidate(*saved.EconomyId, saved.VariationId, *saved.ScenarioId))

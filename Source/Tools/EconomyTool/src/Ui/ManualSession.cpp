@@ -167,25 +167,121 @@ namespace EconomyTool::Ui {
 		return true;
 	}
 
+	std::expected<BuyPlan, std::string> ManualSession::Plan(size_t actionIndex, BuyMode mode) const {
+		auto generators = m_Economy.Generators.size();
+		auto clickUpgrade = m_Economy.Click && actionIndex == generators + 1;
+		if(actionIndex >= generators && !clickUpgrade) return std::unexpected("Invalid purchase.");
+		auto owned = clickUpgrade ? m_State.ClickUpgrades : m_State.Generators[actionIndex].Count;
+		std::optional<size_t> milestone;
+		auto consider = [&](auto& thresholds) {
+			for(auto& threshold : thresholds) {
+				if(threshold.Index <= 0) continue;
+				auto index = static_cast<size_t>(threshold.Index);
+				if(index > owned && (!milestone || index < *milestone)) milestone = index;
+			}
+		};
+		if(clickUpgrade) {
+			consider(m_Economy.Click->IncomeThresholds);
+			consider(m_Economy.Click->CostThresholds);
+		} else {
+			auto& generator = m_Economy.Generators[actionIndex];
+			consider(generator.Thresholds);
+			consider(generator.Income.Thresholds);
+			consider(generator.PayoutIntervalMultiplier.Thresholds);
+			for(auto& [resource, curve] : generator.Costs) consider(curve.Thresholds);
+		}
+		if(mode == BuyMode::Next && !milestone) mode = BuyMode::Max;
+		auto limit = mode == BuyMode::One ? size_t{1} : mode == BuyMode::Next ? *milestone - owned
+			: m_Options.MaxActions - std::min(m_Options.MaxActions, m_Actions.size());
+		auto state = m_State;
+		std::map<std::string, double> balances;
+		BuyPlan plan{.Affordable = true};
+		try {
+			Math::VarMap vars;
+			for(size_t i = 0; i < generators; ++i)
+				vars[m_Economy.Generators[i].Name + "_Count"] = static_cast<f64>(state.Generators[i].Count);
+			while(plan.Count < std::max(size_t{1}, limit)) {
+				std::map<std::string, double> costs;
+				if(clickUpgrade) {
+					auto values = GE::EvaluateClick(m_Economy, owned + plan.Count, state.PrestigeLevel);
+					if(!values) return std::unexpected(values.error());
+					costs.emplace(m_Economy.Click->CostResource, values->UpgradeCost);
+				} else {
+					auto& generator = m_Economy.Generators[actionIndex];
+					GE::SetCount(vars, generator, owned + plan.Count);
+					for(auto& [resource, curve] : generator.Costs) costs.emplace(resource, curve.Evaluate(vars));
+				}
+				auto affordable = true;
+				for(auto& [resource, cost] : costs) {
+					if(!std::isfinite(cost) || cost < 0) return std::unexpected("Purchase costs must be finite and nonnegative.");
+					auto& balance = balances.try_emplace(resource, state.Resources.GetBalance(resource)).first->second;
+					affordable &= balance >= cost;
+				}
+				if(!affordable && mode == BuyMode::Max && plan.Count > 0) break;
+				plan.Affordable &= affordable;
+				for(auto& [resource, cost] : costs) {
+					balances.at(resource) -= cost;
+					plan.Costs[resource] += cost;
+				}
+				++plan.Count;
+				if(!affordable && mode == BuyMode::Max) break;
+			}
+		} catch(const std::logic_error& error) {
+			return std::unexpected(std::string("Cannot evaluate economy: ") + error.what());
+		}
+		return plan;
+	}
+
+	std::expected<void, std::string> ManualSession::Buy(size_t actionIndex, BuyMode mode) {
+		auto plan = Plan(actionIndex, mode);
+		if(!plan) return std::unexpected(plan.error());
+		if(!plan->Affordable) return {};
+		// A purchase can finish the run, which ends the batch.
+		for(size_t i = 0; i < plan->Count && !m_Stop; ++i) {
+			auto bought = PerformAction(actionIndex);
+			if(!bought) return std::unexpected(bought.error());
+			if(!*bought) break;
+		}
+		return {};
+	}
+
 	std::expected<std::map<std::string, double>, std::string> ManualSession::IncomeRates() const {
 		return IncomeRates(std::nullopt);
 	}
 
-	std::expected<std::map<std::string, double>, std::string> ManualSession::PurchaseIncomeGain(size_t generatorIndex) const {
-		return PurchaseGain(generatorIndex, false);
+	std::expected<std::map<std::string, double>, std::string> ManualSession::Score() const {
+		auto balance = m_Options.Maximize == GE::TimeLimitMeasure::Balance;
+		std::map<std::string, double> score;
+		if(balance) {
+			for(auto& [resource, target] : m_Options.Targets) score[resource] = m_State.Resources.GetBalance(resource);
+			return score;
+		}
+		auto rates = IncomeRates();
+		if(!rates) return std::unexpected(rates.error());
+		if(m_Economy.Click && m_Options.Clicking == GE::ClickMode::Manual) {
+			auto click = GE::EvaluateClick(m_Economy, m_State.ClickUpgrades, m_State.PrestigeLevel);
+			if(!click) return std::unexpected(click.error());
+			(*rates)[m_Economy.Click->OutputResource] += 3 * click->Income;
+		}
+		for(auto& [resource, target] : m_Options.Targets) score[resource] = rates->at(resource);
+		return score;
 	}
 
-	std::expected<std::map<std::string, double>, std::string> ManualSession::PurchasePayoutGain(size_t generatorIndex) const {
-		return PurchaseGain(generatorIndex, true);
+	std::expected<std::map<std::string, double>, std::string> ManualSession::PurchaseIncomeGain(size_t generatorIndex, size_t quantity) const {
+		return PurchaseGain(generatorIndex, false, quantity);
 	}
 
-	std::expected<std::map<std::string, double>, std::string> ManualSession::PurchaseGain(size_t generatorIndex, bool perPayout) const {
+	std::expected<std::map<std::string, double>, std::string> ManualSession::PurchasePayoutGain(size_t generatorIndex, size_t quantity) const {
+		return PurchaseGain(generatorIndex, true, quantity);
+	}
+
+	std::expected<std::map<std::string, double>, std::string> ManualSession::PurchaseGain(size_t generatorIndex, bool perPayout, size_t quantity) const {
 		if(generatorIndex >= m_Economy.Generators.size()) return std::unexpected("Invalid generator index.");
-		if(m_State.Generators[generatorIndex].Count == std::numeric_limits<size_t>::max())
+		if(m_State.Generators[generatorIndex].Count > std::numeric_limits<size_t>::max() - quantity)
 			return std::unexpected("Generator count is too large.");
 		auto before = IncomeRates(std::nullopt, perPayout);
 		if(!before) return std::unexpected(before.error());
-		auto after = IncomeRates(generatorIndex, perPayout);
+		auto after = IncomeRates(generatorIndex, perPayout, quantity);
 		if(!after) return std::unexpected(after.error());
 		for(auto& [resource, rate] : *after) {
 			rate -= before->at(resource);
@@ -194,9 +290,9 @@ namespace EconomyTool::Ui {
 		return after;
 	}
 
-	std::expected<std::map<std::string, double>, std::string> ManualSession::IncomeRates(std::optional<size_t> purchase, bool perPayout) const {
+	std::expected<std::map<std::string, double>, std::string> ManualSession::IncomeRates(std::optional<size_t> purchase, bool perPayout, size_t quantity) const {
 		try {
-			auto count = [&](size_t i) { return m_State.Generators[i].Count + (purchase == i ? 1u : 0u); };
+			auto count = [&](size_t i) { return m_State.Generators[i].Count + (purchase == i ? quantity : 0); };
 			Math::VarMap vars;
 			for(size_t i = 0; i < m_Economy.Generators.size(); ++i)
 				vars[m_Economy.Generators[i].Name + "_Count"] = static_cast<f64>(count(i));

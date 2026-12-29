@@ -33,7 +33,9 @@ namespace EconomyTool {
 		FitnessTarget PrestigeCount{4, 4, 0, 1};
 		FitnessTarget PrestigeCycle{50, 150, 0, 50};
 		double PrestigeCycleGrowth{1};
+		// Purchases per PurchaseRateSeconds in each tenth of the run.
 		FitnessTarget PurchaseRate{10, 30, 0, 10};
+		double PurchaseRateSeconds{60};
 		FitnessTarget ForcedWait{0, 10, 0, 10};
 		FitnessTarget StrategicWait{0, 30, 0, 30};
 		FitnessTarget OpeningClickShare{50, 100, 0, 25};

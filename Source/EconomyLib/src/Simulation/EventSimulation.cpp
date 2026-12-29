@@ -203,9 +203,19 @@ namespace {
 			};
 			auto current = income(std::nullopt);
 			if(!current) return std::unexpected(current.error());
-			auto remaining = *current > 0 ? std::max(0.0, m_Target - context.State.Resources.GetBalance(m_Resource)) / *current
-				: std::numeric_limits<double>::infinity();
-			auto best = remaining;
+			auto goal = context.Options.Goal;
+			auto timeLeft = std::chrono::duration<double>(context.Options.TimeLimit - context.Elapsed).count();
+			auto timedIncome = goal == SimulationGoal::TimeLimit && context.Options.Maximize == TimeLimitMeasure::Income;
+			// Purchases are only worth it if they pay for themselves before the run ends.
+			auto best = std::numeric_limits<double>::infinity();
+			if(goal == SimulationGoal::ResourceBalance) {
+				if(*current > 0) best = std::max(0.0, m_Target - context.State.Resources.GetBalance(m_Resource)) / *current;
+			} else if(goal == SimulationGoal::TimeLimit && !timedIncome) best = timeLeft;
+			auto paybackTime = [&](double wait, double cost, double gain) {
+				if(timedIncome && wait >= timeLeft) return std::numeric_limits<double>::infinity();
+				if(goal == SimulationGoal::ResourceIncome && *current + gain >= m_Target) return wait;
+				return wait + cost / gain;
+			};
 			std::optional<size_t> choice;
 			std::vector<std::pair<size_t, size_t>> bundlePlan;
 			for(auto& candidate : candidates) {
@@ -220,7 +230,7 @@ namespace {
 					if(!after) return std::unexpected(after.error());
 					auto gain = *after - *current;
 					if(gain > 0) {
-						auto payback = std::chrono::duration<double>(*candidate.Wait).count() + click->UpgradeCost / gain;
+						auto payback = paybackTime(std::chrono::duration<double>(*candidate.Wait).count(), click->UpgradeCost, gain);
 						if(payback < best) { best = payback; choice = candidate.GeneratorIndex; bundlePlan.clear(); }
 					}
 					if(m_Extended && *current > 0) {
@@ -246,7 +256,7 @@ namespace {
 							auto gain = *afterBundle - *current;
 							if(gain > 0) {
 								auto wait = std::max(0.0, totalCost - context.State.Resources.GetBalance(m_Resource)) / *current;
-								auto payback = wait + totalCost / gain;
+								auto payback = paybackTime(wait, totalCost, gain);
 								if(payback < best) { best = payback; choice = candidate.GeneratorIndex; bundlePlan = {{candidate.GeneratorIndex, *next}}; }
 							}
 						}
@@ -290,7 +300,7 @@ namespace {
 					}
 				}
 				if(gain > 0) {
-					auto payback = std::chrono::duration<double>(*candidate.Wait).count() + cost / gain;
+					auto payback = paybackTime(std::chrono::duration<double>(*candidate.Wait).count(), cost, gain);
 					if(payback < best) { best = payback; choice = candidate.GeneratorIndex; bundlePlan.clear(); }
 				}
 				if(m_Bundles && *current > 0) {
@@ -319,7 +329,7 @@ namespace {
 						auto bundleGain = *afterBundle - *current;
 						if(bundleGain > 0) {
 							auto wait = std::max(0.0, totalCost - context.State.Resources.GetBalance(m_Resource)) / *current;
-							auto payback = wait + totalCost / bundleGain;
+							auto payback = paybackTime(wait, totalCost, bundleGain);
 							if(payback < best) { best = payback; choice = candidate.GeneratorIndex; bundlePlan = {{candidate.GeneratorIndex, *next}}; }
 						}
 					}
@@ -365,7 +375,7 @@ namespace {
 							auto gain = *after - *current;
 							if(gain > 0) {
 								auto wait = std::max(0.0, totalCost - context.State.Resources.GetBalance(m_Resource)) / *current;
-								auto payback = wait + totalCost / gain;
+								auto payback = paybackTime(wait, totalCost, gain);
 								if(payback < best) { choice = plan.front().first; bundlePlan = std::move(plan); }
 							}
 						}
@@ -409,7 +419,7 @@ namespace {
 		auto& sample = result.Samples.back();
 		for(const auto& [resource, target] : targets) {
 			auto& values = sample.Resources.at(resource);
-			auto value = options.Goal == SimulationGoal::ResourceBalance ? values.Balance : values.Income;
+			auto value = MeasuresBalance(options.Goal, options.Maximize) ? values.Balance : values.Income;
 			if(options.Goal == SimulationGoal::TimeLimit) score.Progress += value;
 			else score.Progress += target > 0 ? std::min(value / target, 1.0) : 1.0;
 		}
@@ -1375,11 +1385,12 @@ namespace GE {
 		return std::move(*best);
 	}
 
-	std::expected<void, std::string> ValidateOpportunist(const Economy& economy, const SimulationOptions& options) {
-		if(options.Goal != SimulationGoal::ResourceBalance || options.Targets.size() > 1)
-			return std::unexpected("Opportunist requires a single resource-balance objective.");
+	std::expected<void, std::string> ValidateOpportunist(const Economy& economy, const SimulationOptions& options, bool anyGoal) {
+		auto required = anyGoal ? "Opportunist requires a single resource objective." : "Opportunist requires a single resource-balance objective.";
+		if((!anyGoal && options.Goal != SimulationGoal::ResourceBalance) || options.Targets.size() > 1)
+			return std::unexpected(required);
 		auto resource = options.Targets.empty() ? options.Resource : options.Targets.begin()->first;
-		if(resource.empty()) return std::unexpected("Opportunist requires a single resource-balance objective.");
+		if(resource.empty()) return std::unexpected(required);
 		if(economy.Click && (economy.Click->OutputResource != resource || economy.Click->CostResource != resource))
 			return std::unexpected("Opportunist requires click income and costs to use the objective resource.");
 		for(auto& generator : economy.Generators) {
@@ -1391,19 +1402,19 @@ namespace GE {
 
 	static std::expected<EventSimulationResult, std::string> RunExperimentalOpportunist(
 		const Economy& economy, SimulationState state, const SimulationOptions& options, bool milestones, bool bundles, bool extended, bool prestige, std::stop_token token) {
-		if(auto valid = ValidateOpportunist(economy, options); !valid) return std::unexpected(valid.error());
+		if(auto valid = ValidateOpportunist(economy, options, true); !valid) return std::unexpected(valid.error());
 		auto resource = options.Targets.empty() ? options.Resource : options.Targets.begin()->first;
 		auto target = options.Targets.empty() ? options.Target : options.Targets.begin()->second;
 		if(prestige && economy.Prestige && economy.Prestige->Resource != resource)
 			return std::unexpected("Prestige threshold strategy requires prestige and the goal to use the same resource.");
 		class Strategy : public OpportunistStrategy {
 		public:
-			Strategy(const std::string& resource, double target, bool milestones, bool bundles, bool extended, bool prestige)
-				: OpportunistStrategy(resource, target, milestones, bundles, extended), m_Target(target), m_Prestige(prestige) {}
+			Strategy(const std::string& resource, double target, bool milestones, bool bundles, bool extended, bool prestige, size_t maxLevel)
+				: OpportunistStrategy(resource, target, milestones, bundles, extended), m_Target(target), m_Prestige(prestige), m_MaxLevel(maxLevel) {}
 			std::expected<std::optional<size_t>, std::string> Choose(const EventStrategyContext& context, std::span<const PurchaseCandidate> candidates) override {
 				auto purchase = OpportunistStrategy::Choose(context, candidates);
 				if(!purchase) return std::unexpected(purchase.error());
-				if(m_Prestige && context.EconomyData.Prestige && context.State.PrestigeLevel < std::numeric_limits<size_t>::max()) {
+				if(m_Prestige && context.EconomyData.Prestige && context.State.PrestigeLevel < m_MaxLevel) {
 					auto reset = std::ranges::find(candidates, context.State.Generators.size(), &PurchaseCandidate::GeneratorIndex);
 					if(reset != candidates.end() && reset->Wait) {
 						auto& rule = *context.EconomyData.Prestige;
@@ -1411,7 +1422,8 @@ namespace GE {
 						if(!required) return std::unexpected(required.error());
 						auto gain = rule.Compounding ? rule.BonusPerLevel : rule.BonusPerLevel / rule.Multiplier(context.State.PrestigeLevel);
 						auto fraction = gain / (1 + 2 * gain);
-						if(*required < m_Target * fraction) {
+						// Only a balance target says whether a reset is worthwhile; other goals compare reset limits instead.
+						if(context.Options.Goal != SimulationGoal::ResourceBalance || *required < m_Target * fraction) {
 							auto next = std::ranges::find(candidates, purchase->value_or(context.State.Generators.size()), &PurchaseCandidate::GeneratorIndex);
 							if(!*purchase || next == candidates.end() || !next->Wait || *reset->Wait <= *next->Wait)
 								return std::optional{reset->GeneratorIndex};
@@ -1423,9 +1435,32 @@ namespace GE {
 		private:
 			double m_Target;
 			bool m_Prestige;
-		} strategy(resource, target, milestones, bundles, extended, prestige);
+			size_t m_MaxLevel;
+		};
 		ClickScope clickScope(economy);
-		return RunEventSimulation(economy, std::move(state), options, strategy, token);
+		auto run = [&](size_t maxLevel) {
+			Strategy strategy(resource, target, milestones, bundles, extended, prestige, maxLevel);
+			return RunEventSimulation(economy, state, options, strategy, token);
+		};
+		if(options.Goal == SimulationGoal::ResourceBalance || !prestige || !economy.Prestige)
+			return run(std::numeric_limits<size_t>::max());
+		// The most resets, or one fewer, nearly always wins, so search downward and stop at the first run that's no better.
+		constexpr size_t MaximumResets = 10;
+		auto best = run(state.PrestigeLevel + MaximumResets);
+		if(!best || token.stop_requested()) return best;
+		auto bestScore = Score(*best, options, ZeroTime);
+		if(!bestScore) return std::unexpected(bestScore.error());
+		auto resets = static_cast<size_t>(std::ranges::count(best->Actions, economy.Generators.size(), &SimulationAction::GeneratorIndex));
+		while(resets-- > 0) {
+			auto next = run(state.PrestigeLevel + resets);
+			if(!next || token.stop_requested()) return next;
+			auto score = Score(*next, options, ZeroTime);
+			if(!score) return std::unexpected(score.error());
+			if(!Better(*score, *bestScore)) break;
+			bestScore = *score;
+			best = std::move(*next);
+		}
+		return best;
 	}
 
 	std::expected<EventSimulationResult, std::string> Experimental::RunPrestigeThresholdOpportunist(

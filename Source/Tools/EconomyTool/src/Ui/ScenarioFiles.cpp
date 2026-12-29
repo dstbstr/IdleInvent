@@ -178,6 +178,18 @@ namespace EconomyTool::Ui {
 			throw std::invalid_argument("Unknown simulation goal: " + value);
 		}
 
+		std::string MeasureName(GE::TimeLimitMeasure measure) {
+			return measure == GE::TimeLimitMeasure::Balance ? "balance" : "income";
+		}
+
+		// Records saved before the measure existed maximized income.
+		GE::TimeLimitMeasure ParseMeasure(const json& value) {
+			auto name = value.value("maximize", "income");
+			if(name == "income") return GE::TimeLimitMeasure::Income;
+			if(name == "balance") return GE::TimeLimitMeasure::Balance;
+			throw std::invalid_argument("Unknown time limit measure: " + name);
+		}
+
 		std::string StopName(GE::SimulationStop stop) {
 			switch(stop) {
 				case GE::SimulationStop::ObjectiveReached: return "objectiveReached";
@@ -205,7 +217,7 @@ namespace EconomyTool::Ui {
 			return {{"goal", GoalName(inputs.Goal)}, {"timeLimitSeconds", inputs.TimeLimitSeconds},
 				{"strategy", StrategyName(inputs.Strategy)}, {"seed", inputs.Seed}, {"lookaheadDepth", inputs.LookaheadDepth},
 				{"maxActions", inputs.MaxActions}, {"maxEvents", inputs.MaxEvents}, {"balances", inputs.Balances},
-				{"generators", std::move(generators)}, {"targets", inputs.Targets}};
+				{"generators", std::move(generators)}, {"targets", inputs.Targets}, {"maximize", MeasureName(inputs.Maximize)}};
 		}
 
 		SimulationInputs DeserializeInputs(const json& value) {
@@ -222,7 +234,8 @@ namespace EconomyTool::Ui {
 				.MaxActions = value.at("maxActions").get<int>(),
 				.MaxEvents = value.at("maxEvents").get<int>(),
 				.Balances = value.at("balances").get<std::map<std::string, double>>(),
-				.Targets = value.at("targets").get<std::map<std::string, double>>()};
+				.Targets = value.at("targets").get<std::map<std::string, double>>(),
+				.Maximize = ParseMeasure(value)};
 			for(const auto& generator : value.at("generators")) {
 				RequireObject(generator, "Starting generator input");
 				inputs.Generators.push_back({generator.at("count").get<int>(), generator.at("payoutElapsedSeconds").get<double>()});
@@ -280,6 +293,7 @@ namespace EconomyTool::Ui {
 			json result{{"purchases", human->Purchases}, {"elapsedMilliseconds", human->Elapsed.count()}, {"stop", std::move(stop)},
 				{"playlist", std::move(playlist)}};
 			if(human->ClickCount) result["clickCount"] = *human->ClickCount;
+			if(!human->Score.empty()) result["score"] = human->Score;
 			return result;
 		}
 
@@ -294,6 +308,11 @@ namespace EconomyTool::Ui {
 				if(!count.is_number_integer() || (!count.is_number_unsigned() && count.get<std::int64_t>() < 0))
 					throw std::invalid_argument("Human click count must be a nonnegative integer.");
 				human.ClickCount = count.get<size_t>();
+			}
+			if(value.contains("score")) {
+				human.Score = value.at("score").get<std::map<std::string, double>>();
+				for(auto& [resource, amount] : human.Score)
+					if(!std::isfinite(amount) || amount < 0) throw std::invalid_argument("Human score must be finite and nonnegative.");
 			}
 			if(!value.at("stop").is_null()) human.Stop = ParseStop(value.at("stop").get<std::string>());
 			if(value.contains("playlist") && !value.at("playlist").is_null()) {
@@ -345,7 +364,8 @@ namespace EconomyTool::Ui {
 				{"options", {{"goal", GoalName(run.Options.Goal)}, {"resource", run.Options.Resource}, {"target", run.Options.Target},
 					{"timeLimitMilliseconds", run.Options.TimeLimit.count()}, {"maxActions", run.Options.MaxActions},
 					{"maxEvents", run.Options.MaxEvents}, {"targets", run.Options.Targets},
-					{"clickMode", run.Options.Clicking == GE::ClickMode::ThreePerSecond ? "three_per_second" : "unsupported"}}},
+					{"clickMode", run.Options.Clicking == GE::ClickMode::ThreePerSecond ? "three_per_second" : "unsupported"},
+					{"maximize", MeasureName(run.Options.Maximize)}}},
 				{"result", {{"stop", StopName(run.Result.Stop)}, {"finalResources", SerializeWallet(run.Result.FinalState.Resources)},
 					{"finalGenerators", std::move(generatorStates)}, {"prestigeLevel", run.Result.FinalState.PrestigeLevel},
 					{"clickUpgrades", run.Result.FinalState.ClickUpgrades}, {"clickPhase", run.Result.FinalState.ClickPhase}, {"elapsedMilliseconds", run.Result.Elapsed.count()},
@@ -365,6 +385,7 @@ namespace EconomyTool::Ui {
 				.MaxActions = options.at("maxActions").get<size_t>(),
 				.MaxEvents = options.at("maxEvents").get<size_t>(),
 				.Targets = options.at("targets").get<std::map<std::string, double>>()};
+			decodedOptions.Maximize = ParseMeasure(options);
 			const auto& result = value.at("result");
 			GE::SimulationState finalState{.Resources = DeserializeWallet(result.at("finalResources"))};
 			finalState.PrestigeLevel = result.value("prestigeLevel", size_t{0});
@@ -528,7 +549,7 @@ namespace EconomyTool::Ui {
 				throw std::invalid_argument("Saved run starting generator count does not match its economy.");
 			if(run.Inputs.MaxActions <= 0 || run.Inputs.MaxEvents <= 0 || run.Options.MaxActions != static_cast<size_t>(run.Inputs.MaxActions) || run.Options.MaxEvents != static_cast<size_t>(run.Inputs.MaxEvents))
 				throw std::invalid_argument("Saved run action or event limits do not match its inputs.");
-			if(run.Options.Goal != run.Inputs.Goal || run.Options.Targets != run.Inputs.Targets || !run.Options.Resource.empty() || run.Options.Target != 0)
+			if(run.Options.Goal != run.Inputs.Goal || run.Options.Maximize != run.Inputs.Maximize || run.Options.Targets != run.Inputs.Targets || !run.Options.Resource.empty() || run.Options.Target != 0)
 				throw std::invalid_argument("Saved run options do not match its inputs.");
 			if(run.Options.Clicking != (run.Economy.Click ? GE::ClickMode::ThreePerSecond : GE::ClickMode::Unsupported))
 				throw std::invalid_argument("Saved click mode does not match the economy.");

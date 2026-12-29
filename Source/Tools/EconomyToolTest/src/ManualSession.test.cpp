@@ -14,6 +14,33 @@ namespace {
 	GE::SimulationOptions Options() { return {.TimeLimit = OneSecond * 10}; }
 	GE::SimulationState Start() { return {.Generators = {{1, ZeroTime}}}; }
 
+	TEST(ManualSessionTest, BuyModesPlanAndPurchaseBatches) {
+		auto economy = Farm();
+		economy.Generators.front().Thresholds = {{4, 2.0}};
+		GE::SimulationState start{.Generators = {{0, ZeroTime}}};
+		start.Resources.AddBalance("food", 10); // Costs 2, 3, 4, 5, ...
+		auto session = ManualSession::Create(economy, start, Options());
+		ASSERT_TRUE(session) << session.error();
+		auto max = session->Plan(0, BuyMode::Max);
+		ASSERT_TRUE(max) << max.error();
+		EXPECT_EQ(max->Count, 3);
+		EXPECT_EQ(max->Costs.at("food"), 9);
+		auto next = session->Plan(0, BuyMode::Next);
+		ASSERT_TRUE(next);
+		EXPECT_EQ(next->Count, 4);
+		EXPECT_EQ(next->Costs.at("food"), 14);
+		EXPECT_FALSE(next->Affordable);
+		ASSERT_TRUE(session->Buy(0, BuyMode::Next));
+		EXPECT_EQ(session->State().Generators[0].Count, 0);
+		ASSERT_TRUE(session->Buy(0, BuyMode::Max));
+		EXPECT_EQ(session->State().Generators[0].Count, 3);
+		EXPECT_EQ(session->Actions().size(), 3);
+		auto none = session->Plan(0, BuyMode::Max);
+		ASSERT_TRUE(none);
+		EXPECT_EQ(none->Count, 1);
+		EXPECT_FALSE(none->Affordable);
+	}
+
 	TEST(ManualSessionTest, ClickAndUpgradeWorkInExplicitManualMode) {
 		auto economy = Farm();
 		economy.Click = GE::ClickRule{"food", "1 + x", "food", "2"};

@@ -116,6 +116,7 @@ namespace {
 		}
 		result["final_wait"]["unit"] = targets.FinalWaitUnits == FinalWaitUnit::Seconds ? "seconds" : "completion_percent";
 		result["prestige_cycle"]["growth"] = targets.PrestigeCycleGrowth;
+		result["purchase_rate"]["unit_seconds"] = targets.PurchaseRateSeconds;
 		return result;
 	}
 
@@ -126,6 +127,7 @@ namespace {
 			&result.PurchaseRate, &result.ForcedWait, &result.StrategicWait, &result.OpeningClickShare, &result.LaterClickShare,
 			&result.LateClickShare};
 		if(value.contains("prestige_cycle")) result.PrestigeCycleGrowth = Number(Object(value, "prestige_cycle"), "growth", 1);
+		if(value.contains("purchase_rate")) result.PurchaseRateSeconds = Number(Object(value, "purchase_rate"), "unit_seconds", 60);
 		for(size_t i = 0; i < settings.size(); ++i) {
 			if(i >= 4 && !value.contains(Metrics[i])) continue;
 			auto& target = Object(value, Metrics[i]);
@@ -212,8 +214,8 @@ namespace {
 		for(size_t i = 0; i < scored->Measurements.size(); ++i) {
 			if(i == 3 && !comparison) continue;
 			auto& metric = scored->Measurements[i];
-			metrics[Metrics[i]] = {{"average", optional(metric.Value)}, {"minimum", i < 2 || i == 7 || i == 9 || i >= 13 ? optional(metric.Minimum) : Json(nullptr)},
-				{"maximum", i < 2 || i == 7 || i == 9 || i >= 13 ? optional(metric.Maximum) : Json(nullptr)}, {"penalty", optional(metric.Penalty)},
+			metrics[Metrics[i]] = {{"average", optional(metric.Value)}, {"minimum", i < 2 || i == 7 || i == 9 || i == 10 || i >= 13 ? optional(metric.Minimum) : Json(nullptr)},
+				{"maximum", i < 2 || i == 7 || i == 9 || i == 10 || i >= 13 ? optional(metric.Maximum) : Json(nullptr)}, {"penalty", optional(metric.Penalty)},
 				{"weight_fraction", metric.WeightFraction}, {"contribution", metric.Contribution}};
 		}
 		metrics["final_wait"]["unit"] = targets.FinalWaitUnits == FinalWaitUnit::Seconds ? "seconds" : "completion_percent";
@@ -223,7 +225,8 @@ namespace {
 		metrics["prestige_cycle"]["unit"] = targets.PrestigeCycleGrowth == 1 ? "percent_of_equal_share" : "percent_of_target_share";
 		metrics["prestige_cycle"]["growth"] = targets.PrestigeCycleGrowth;
 		metrics["prestige_cycle"]["targets_percent"] = scored->PrestigeCycleTargets;
-		metrics["purchase_rate"]["unit"] = "purchases_per_minute";
+		metrics["purchase_rate"]["unit"] = targets.PurchaseRateSeconds == 60 ? "purchases_per_minute" : "purchases_per_unit";
+		metrics["purchase_rate"]["unit_seconds"] = targets.PurchaseRateSeconds;
 		metrics["forced_wait"]["total_seconds"] = optional(scored->ForcedSeconds);
 		metrics["strategic_wait"]["total_seconds"] = optional(scored->StrategicSeconds);
 		for(auto key : {"forced_wait", "strategic_wait"}) metrics[key]["unit"] = "longest_seconds";
@@ -235,6 +238,7 @@ namespace {
 		auto goal = runs[index].Options.Goal;
 		return {{"score", scored->Score}, {"metrics", std::move(metrics)}, {"purchase_count", scored->Purchases},
 			{"objective_type", goal == GE::SimulationGoal::TimeLimit ? "time_limit" : goal == GE::SimulationGoal::ResourceBalance ? "resource_balance" : "resource_income"},
+			{"maximize", runs[index].Options.Maximize == GE::TimeLimitMeasure::Balance ? "balance" : "income"},
 			{"objective_reached", runs[index].Result.Stop == GE::SimulationStop::ObjectiveReached},
 			{"comparison_run_id", comparison ? Json(ids[*comparison]) : Json(nullptr)}, {"unreadable_runs", std::move(unreadable)}};
 	}
@@ -363,6 +367,11 @@ namespace {
 			else if(goal == "resource_income") inputs.Goal = GE::SimulationGoal::ResourceIncome;
 			else throw std::invalid_argument("Unknown scenario goal.");
 			inputs.TimeLimitSeconds = Number(value, "time_limit_seconds", inputs.TimeLimitSeconds);
+			if(value.contains("maximize")) {
+				auto maximize = Text(value, "maximize");
+				if(maximize == "balance") inputs.Maximize = GE::TimeLimitMeasure::Balance;
+				else if(maximize != "income") throw std::invalid_argument("Unknown time limit measure.");
+			}
 			inputs.MaxActions = Integer(value, "max_actions", inputs.MaxActions);
 			inputs.MaxEvents = Integer(value, "max_events", inputs.MaxEvents);
 			inputs.Targets = Resources(value, "targets");
@@ -506,12 +515,15 @@ namespace {
 		design.SearchTimeSeconds = 30;
 		if(params.contains("design")) {
 			auto& value = Object(params, "design");
-			constexpr std::array keys{"name", "goal", "play_minutes", "search_seconds", "candidates", "prestige", "milestones",
-				"clicking", "waiting", "progression_consistency", "shared_income_tick", "payout_seconds", "workers", "target_match"};
+			constexpr std::array keys{"name", "objective", "goal", "income_goal", "play_minutes", "search_seconds", "candidates", "prestige", "milestones",
+				"clicking", "waiting", "progression_consistency", "shared_income_tick", "payout_seconds", "workers", "target_match",
+				"pace_minimum", "pace_maximum", "pace_seconds"};
 			for(auto& [key, item] : value.items())
 				if(std::ranges::find(keys, key) == keys.end()) throw std::invalid_argument("Unknown design setting: " + key);
 			if(value.contains("name")) design.Name = Text(value, "name");
+			if(value.contains("objective")) design.Objective = ParseDesignObjective(Text(value, "objective"));
 			design.Goal = Number(value, "goal", design.Goal);
+			design.IncomeGoal = Number(value, "income_goal", design.IncomeGoal);
 			design.PlayTimeMinutes = Integer(value, "play_minutes", design.PlayTimeMinutes);
 			design.SearchTimeSeconds = Integer(value, "search_seconds", design.SearchTimeSeconds);
 			design.Candidates = Integer(value, "candidates", design.Candidates);
@@ -522,6 +534,9 @@ namespace {
 			design.ProgressionConsistency = Number(value, "progression_consistency", design.ProgressionConsistency);
 			if(value.contains("shared_income_tick")) design.SharedIncomeTick = value.at("shared_income_tick").get<bool>();
 			design.PayoutSeconds = Number(value, "payout_seconds", design.PayoutSeconds);
+			design.PaceMinimum = Number(value, "pace_minimum", design.PaceMinimum);
+			design.PaceMaximum = Number(value, "pace_maximum", design.PaceMaximum);
+			design.PaceSeconds = Number(value, "pace_seconds", design.PaceSeconds);
 			design.Workers = Integer(value, "workers", design.Workers);
 			if(value.contains("target_match")) design.TargetMatch = value.at("target_match").is_null()
 				? std::nullopt : std::optional{Number(value, "target_match", 0)};

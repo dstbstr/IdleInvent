@@ -4,13 +4,19 @@
 #include <EconomyTool/Generation.h>
 
 namespace EconomyTool {
+	// Reach goals race to a target; Most goals maximize within the play time.
+	enum class DesignObjective { ReachBalance, ReachIncome, MostBalance, MostIncome };
+
 	struct EconomyDesign {
 		std::string Name{"My Click Academy"};
-		double Goal{1000000000};
+		DesignObjective Objective{DesignObjective::ReachBalance};
+		double Goal{1000000000}, IncomeGoal{10000000};
 		int PlayTimeMinutes{5}, SearchTimeSeconds{60}, Candidates{3};
 		double Prestige{50}, Milestones{75}, Clicking{25}, Waiting{25};
 		double ProgressionConsistency{50};
 		bool SharedIncomeTick{false};
+		// Target purchases per PaceSeconds throughout the run.
+		double PaceMinimum{10}, PaceMaximum{60}, PaceSeconds{60};
 		// Typical time between payouts; the search varies around it.
 		double PayoutSeconds{2};
 		std::optional<double> TargetMatch{0.85};
@@ -24,6 +30,8 @@ namespace EconomyTool {
 		GenerationSettings Search;
 	};
 
+	std::string_view DesignObjectiveName(DesignObjective objective);
+	DesignObjective ParseDesignObjective(std::string_view name);
 	std::expected<EconomyDesignSetup, std::string> PrepareEconomyDesign(const EconomyDesign& design,
 		const GE::Economy* startingPoint = nullptr);
 	void SaveEconomyDesign(const std::filesystem::path& directory, const EconomyDesign& design);

@@ -7,8 +7,36 @@
 #include <stdexcept>
 
 namespace EconomyTool::Ui {
+	std::optional<double> PercentOfBest(const SimulationRun& run, std::span<const SimulationRun> runs) {
+		if(run.Options.Goal != GE::SimulationGoal::TimeLimit) return std::nullopt;
+		auto played = [](const SimulationRun& value) { return value.Human && !value.HillClimb; };
+		auto amount = [&](const SimulationRun& value, const std::string& resource) -> std::optional<double> {
+			if(played(value)) {
+				auto found = value.Human->Score.find(resource);
+				if(found != value.Human->Score.end()) return found->second;
+			}
+			if(value.Result.Samples.empty()) return std::nullopt;
+			auto found = value.Result.Samples.back().Resources.find(resource);
+			if(found == value.Result.Samples.back().Resources.end()) return std::nullopt;
+			return value.Options.Maximize == GE::TimeLimitMeasure::Balance ? found->second.Balance : found->second.Income;
+		};
+		double total{};
+		size_t count{};
+		for(auto& [resource, target] : run.Options.Targets) {
+			auto own = amount(run, resource);
+			double best{};
+			for(auto& other : runs)
+				if(!played(other)) best = std::max(best, amount(other, resource).value_or(0));
+			if(!own || best <= 0) return std::nullopt;
+			total += *own / best;
+			++count;
+		}
+		if(!count) return std::nullopt;
+		return 100 * total / count;
+	}
+
 	bool SameScenarioSettings(const SimulationInputs& left, const SimulationInputs& right) {
-		return left.Goal == right.Goal && left.TimeLimitSeconds == right.TimeLimitSeconds &&
+		return left.Goal == right.Goal && left.Maximize == right.Maximize && left.TimeLimitSeconds == right.TimeLimitSeconds &&
 			left.MaxActions == right.MaxActions && left.MaxEvents == right.MaxEvents &&
 			left.Balances == right.Balances && left.Generators == right.Generators && left.Targets == right.Targets;
 	}
@@ -71,6 +99,7 @@ namespace EconomyTool::Ui {
 		for(const auto& [resource, value] : inputs.Balances) start.Resources.AddBalance(resource, value);
 		GE::SimulationOptions options{.Goal = inputs.Goal, .TimeLimit = *time,
 			.MaxActions = static_cast<size_t>(inputs.MaxActions), .MaxEvents = static_cast<size_t>(inputs.MaxEvents), .Targets = inputs.Targets};
+		options.Maximize = inputs.Maximize;
 		if(economy.Click) options.Clicking = GE::ClickMode::ThreePerSecond;
 		if(economy.Prestige) {
 			options.PrestigeResetBalances = inputs.Balances;

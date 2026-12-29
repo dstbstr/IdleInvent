@@ -33,6 +33,22 @@ namespace {
 		EXPECT_EQ(ObjectivePlotLabel(run, 2, 0, "Wood"), "Run 2: Random: Wood");
 	}
 
+	TEST(SimulationRunTest, ScoresHumanPlayAgainstBestAiRun) {
+		SimulationRun ai;
+		ai.Options.Targets = {{"food", 100}};
+		ai.Options.Maximize = GE::TimeLimitMeasure::Balance;
+		ai.Result.Samples.push_back({.Resources = {{"food", {.Balance = 200}}}});
+		auto human = ai;
+		human.Human = HumanRun{.Score = {{"food", 50}}};
+		std::vector<SimulationRun> runs{ai, human};
+		EXPECT_EQ(PercentOfBest(human, runs), 25);
+		human.Human->Score.clear(); // Older saves only have the replay.
+		EXPECT_EQ(PercentOfBest(human, runs), 100);
+		EXPECT_FALSE(PercentOfBest(human, std::vector{human}));
+		human.Options.Goal = GE::SimulationGoal::ResourceBalance;
+		EXPECT_FALSE(PercentOfBest(human, runs));
+	}
+
 	TEST(SimulationRunTest, ReplaysHumanOrderWithoutClickTiming) {
 		SimulationInputs inputs{.TimeLimitSeconds = 10, .MaxActions = 3,
 			.Balances = {{"food", 3}}, .Generators = {{.Count = 1}}, .Targets = {{"food", 100}}};
@@ -103,6 +119,7 @@ namespace {
 		};
 		changed = original; changed.Goal = GE::SimulationGoal::ResourceIncome; verify(changed);
 		changed = original; changed.TimeLimitSeconds = 6; verify(changed);
+		changed = original; changed.Maximize = GE::TimeLimitMeasure::Balance; verify(changed);
 		changed = original; changed.MaxActions++; verify(changed);
 		changed = original; changed.MaxEvents++; verify(changed);
 		changed = original; changed.Balances["food"] = 3; verify(changed);

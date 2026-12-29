@@ -40,6 +40,8 @@ namespace EconomyTool {
 		std::optional<double> TargetMatch;
 		bool IntelligentFinalists{false};
 		bool DeferredOptimization{true};
+		// Time limit only: rescales all money so optimized runs end at the target amount. Requires deferred optimization.
+		bool CalibrateTarget{false};
 		// Minimum playthrough distance between selected candidates; zero removes only identical playthroughs.
 		double MinimumDiversity{0.1};
 		bool RequireClickPayback{false};

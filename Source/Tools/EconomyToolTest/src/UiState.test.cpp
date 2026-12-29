@@ -30,6 +30,13 @@ TEST_F(UiStateTest, RestoresAllSelectionsAndTabsAcrossInstances) {
 		store.Save(state);
 		EXPECT_EQ(UiStateFile(path).Load(), state);
 	}
+	for(auto mode : {BuyMode::One, BuyMode::Next, BuyMode::Max}) {
+		state.Play = {mode, mode != BuyMode::Max};
+		store.Save(state);
+		EXPECT_EQ(store.Load(), state);
+	}
+	std::ofstream(path, std::ios::trunc) << R"({"version":1,"economy_id":null,"variation_id":null,"scenario_id":null,"tab":"run"})";
+	EXPECT_EQ(store.Load().Play, PlaySettings{});
 	state.Variation.reset();
 	state.Scenario.reset();
 	store.Save(state);

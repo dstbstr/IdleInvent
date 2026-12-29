@@ -20,6 +20,13 @@ namespace GE {
 	enum class SimulationGoal { TimeLimit, ResourceBalance, ResourceIncome };
 	enum class SimulationStop { ObjectiveReached, TimeLimit, ActionLimit, EventLimit, Cancelled };
 
+	// What a time-limit goal maximizes across its targets.
+	enum class TimeLimitMeasure { Income, Balance };
+
+	inline bool MeasuresBalance(SimulationGoal goal, TimeLimitMeasure measure) {
+		return goal == SimulationGoal::ResourceBalance || (goal == SimulationGoal::TimeLimit && measure == TimeLimitMeasure::Balance);
+	}
+
 	enum class ClickMode { Unsupported, Manual, ThreePerSecond };
 
 	struct SimulationOptions {
@@ -36,6 +43,7 @@ namespace GE {
 		std::map<std::string, f64> PrestigeResetBalances;
 		std::vector<size_t> PrestigeResetCounts;
 		ClickMode Clicking{ClickMode::Unsupported};
+		TimeLimitMeasure Maximize{TimeLimitMeasure::Income};
 	};
 
 	struct SimulationAction {
