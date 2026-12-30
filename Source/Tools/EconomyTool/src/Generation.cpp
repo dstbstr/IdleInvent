@@ -1068,7 +1068,8 @@ namespace EconomyTool {
 			if(!settings.DeferredOptimization) output.Diagnostics.FinalizationQueued += finalists.size();
 			phaseStarted = Clock::now();
 			RunBatch(finalists.size(), output.Workers, [&](size_t i) {
-				if(deadline.Token().stop_requested()) return;
+				// Deferred candidates are only collected here, so keep them even when the search time is up.
+				if(settings.DeferredOptimization ? token.stop_requested() : deadline.Token().stop_requested()) return;
 				auto& proposal = finalists[i];
 				if(settings.DeferredOptimization) {
 					auto fitness = EvaluateFitness(*proposal.Screened.Run, screeningTargets);

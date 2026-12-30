@@ -12,10 +12,33 @@ namespace {
 		return BaseTime{static_cast<BaseTime::rep>(value)};
 	}
 
-	BaseTime Faster(BaseTime interval, const GE::Threshold& threshold, const Math::VarMap& vars) {
+	// Checks milestones against one set of counts, so all-generator ones don't rescan every count.
+	class Milestones {
+	public:
+		explicit Milestones(const Math::VarMap& vars) : m_Vars(vars) {}
+		bool Reached(const GE::Threshold& threshold) {
+			if(!threshold.AllGenerators) return threshold.Reached(m_Vars);
+			if(threshold.Index <= m_Reached) return true;
+			if(threshold.Index >= m_Missed) return false;
+			auto minimum = std::numeric_limits<double>::infinity();
+			for(auto& [name, count] : m_Vars) {
+				if(!name.ends_with("_Count")) continue;
+				if(count < threshold.Index) { m_Missed = threshold.Index; return false; }
+				minimum = std::min(minimum, count);
+			}
+			if(!std::isfinite(minimum)) return threshold.Reached(m_Vars);
+			m_Reached = minimum;
+			return true;
+		}
+	private:
+		const Math::VarMap& m_Vars;
+		double m_Reached{-std::numeric_limits<double>::infinity()}, m_Missed{std::numeric_limits<double>::infinity()};
+	};
+
+	BaseTime Faster(BaseTime interval, const GE::Threshold& threshold, Milestones& milestones) {
 		if(!std::isfinite(threshold.SpeedMultiplier) || threshold.SpeedMultiplier <= 0)
 			throw std::invalid_argument("Speed multiplier must be finite and positive.");
-		if(threshold.SpeedMultiplier == 1 || !threshold.Reached(vars)) return interval;
+		if(threshold.SpeedMultiplier == 1 || !milestones.Reached(threshold)) return interval;
 		return CheckedInterval(static_cast<double>(interval.count()) / threshold.SpeedMultiplier);
 	}
 }
@@ -33,7 +56,8 @@ namespace GE {
 				if(!added && threshold.SpeedMultiplier > found->second->SpeedMultiplier) found->second = &threshold;
 			}
 		auto interval = *IncomeTick;
-		for(auto& [index, threshold] : milestones) interval = Faster(interval, *threshold, vars);
+		Milestones reached(vars);
+		for(auto& [index, threshold] : milestones) interval = Faster(interval, *threshold, reached);
 		return interval;
 	}
 
@@ -98,8 +122,9 @@ namespace GE {
 
 	f64 Generator::GetIncomePerPayout(const Math::VarMap& vars) const {
 		auto rate = Income.Evaluate(vars);
+		Milestones milestones(vars);
 		for (const auto& threshold : Thresholds) {
-			if (threshold.Reached(vars)) {
+			if (milestones.Reached(threshold)) {
 				rate *= threshold.IncomeMultiplier;
 			}
 		}
@@ -112,8 +137,9 @@ namespace GE {
 		auto production = vars;
 		production["x"] = owned;
 		auto rate = Income.Evaluate(production, purchased);
+		Milestones milestones(vars);
 		for(const auto& threshold : Thresholds)
-			if(threshold.Reached(vars)) rate *= threshold.IncomeMultiplier;
+			if(milestones.Reached(threshold)) rate *= threshold.IncomeMultiplier;
 		return rate;
 	}
 
@@ -123,8 +149,9 @@ namespace GE {
 			throw std::invalid_argument("Payout interval multiplier must be finite and positive.");
 		auto rate = multiplier == 1 && TimePerIncome > ZeroTime
 			? TimePerIncome : CheckedInterval(static_cast<double>(TimePerIncome.count()) * multiplier);
+		Milestones milestones(vars);
 		for (const auto& threshold : Thresholds)
-			rate = Faster(rate, threshold, vars);
+			rate = Faster(rate, threshold, milestones);
 		return rate;
 	}
 

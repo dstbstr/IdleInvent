@@ -252,7 +252,8 @@ namespace EconomyTool::Ui::Screens::DesignEconomy {
 			else ImGui::InputDouble("##Goal", &settings.Goal, 0, 0, "%.0f");
 			if(ImGui::IsItemHovered()) ImGui::SetTooltip("%s", timed ? "Roughly what the best play ends with." : "The amount that finishes the game.");
 			SearchRow("Play Time Minutes");
-			ImGui::InputInt("##Duration", &settings.PlayTimeMinutes);
+			auto minutes = settings.PlayTimeMinutes;
+			if(ImGui::InputInt("##Duration", &minutes)) settings.SetPlayTime(minutes);
 			if(ImGui::IsItemHovered()) ImGui::SetTooltip("%s", timed ? "The exact time limit." : "The intended time to reach the target.");
 			ImGui::EndTable();
 		}

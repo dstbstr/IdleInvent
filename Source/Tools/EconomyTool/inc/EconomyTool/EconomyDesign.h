@@ -25,6 +25,10 @@ namespace EconomyTool {
 		// Minimum playthrough distance between candidates.
 		double Diversity{0.1};
 		int Workers{0};
+		// Zero keeps the template's generators; otherwise it is stretched to this many tiers.
+		int Generators{0};
+		// A purchase pace still at its default follows the new play time.
+		void SetPlayTime(int minutes);
 		bool operator==(const EconomyDesign&) const = default;
 	};
 
@@ -34,6 +38,8 @@ namespace EconomyTool {
 		GenerationSettings Search;
 	};
 
+	// Purchases per minute; longer games expect a slower pace.
+	std::pair<double, double> DefaultPurchasePace(int playMinutes);
 	std::string_view DesignObjectiveName(DesignObjective objective);
 	DesignObjective ParseDesignObjective(std::string_view name);
 	std::expected<EconomyDesignSetup, std::string> PrepareEconomyDesign(const EconomyDesign& design,

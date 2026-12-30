@@ -15,6 +15,12 @@ namespace {
 		return distance == 0 ? 0 : 1 / (1 + target.PenaltyDistance / distance);
 	}
 
+	// Falling short of the pace grows to a full penalty when nothing is bought.
+	double PacePenalty(double rate, const EconomyTool::FitnessTarget& target) {
+		auto shortfall = rate < target.Minimum ? 1 - rate / target.Minimum : 0;
+		return std::max(shortfall, Penalty(rate, target));
+	}
+
 	struct WaitReplay : GE::SimulationStrategy {
 		const GE::EventSimulationResult& Trace;
 		BaseTime Forced{}, LongestForced{}, LongestStrategic{};
@@ -277,10 +283,10 @@ namespace EconomyTool {
 			for(auto count : decisions) {
 				auto rate = count * Slices * targets.PurchaseRateSeconds / spending;
 				*metric.Value += rate / Slices;
-				*metric.Penalty += Penalty(rate, targets.PurchaseRate) / Slices;
+				*metric.Penalty += PacePenalty(rate, targets.PurchaseRate) / Slices;
 				recordRange(metric, rate);
 			}
-		} else if(elapsed > 0) measures[10] = {0.0, Penalty(0, targets.PurchaseRate), 0.0, 0.0};
+		} else if(elapsed > 0) measures[10] = {0.0, PacePenalty(0, targets.PurchaseRate), 0.0, 0.0};
 		if(targets.OpeningClickShare.Weight || targets.LaterClickShare.Weight || targets.LateClickShare.Weight ||
 			(run.Economy.Click && !run.Result.Samples.empty())) {
 			if(run.Economy.Click && run.Options.Clicking != GE::ClickMode::ThreePerSecond)
@@ -431,7 +437,11 @@ namespace EconomyTool {
 		auto finalWait = std::chrono::duration<double>(run.Result.Elapsed - previousTime).count();
 		// Saving up at the end of a most-balance time box is deliberate; FinalWait judges it instead.
 		auto saving = run.Options.Goal == GE::SimulationGoal::TimeLimit && run.Options.Maximize == GE::TimeLimitMeasure::Balance;
-		auto maximumWait = saving ? profile.LongestWait : std::max(profile.LongestWait, finalWait);
+		// Only as much saving as FinalWait asks for is exempt, so runs that stop buying can't hide the stall.
+		auto exempt = 0.0;
+		if(saving) exempt = !targets.FinalWait.Weight ? finalWait : targets.FinalWaitUnits == FinalWaitUnit::CompletionPercent
+			? elapsed * targets.FinalWait.Maximum / 100 : targets.FinalWait.Maximum;
+		auto maximumWait = std::max(profile.LongestWait, finalWait - exempt);
 		measures[6] = {maximumWait, Penalty(maximumWait, targets.MaximumWait), maximumWait, maximumWait};
 		if(targets.FinalWaitUnits == FinalWaitUnit::CompletionPercent) finalWait = elapsed == 0 ? 0 : 100 * (finalWait / elapsed);
 		measures[4] = {finalWait, Penalty(finalWait, targets.FinalWait), finalWait, finalWait};

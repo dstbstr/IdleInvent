@@ -32,7 +32,10 @@ namespace GE {
 		}
 
         const std::string& GetExpression() const { return m_Expression; }
-        f64 Evaluate(const Math::VarMap& vars) const { return Evaluate(vars, vars.contains("x") ? vars.at("x") : 0); }
+        f64 Evaluate(const Math::VarMap& vars) const {
+            auto x = vars.find("x");
+            return Evaluate(vars, x != vars.end() ? x->second : 0);
+        }
         // Thresholds are reached by thresholdCount, which can differ from the curve's x.
         f64 Evaluate(const Math::VarMap& vars, f64 thresholdCount) const {
             auto value = Math::Eval(m_Postfix, vars, m_Literals);

@@ -45,7 +45,28 @@ namespace {
 			return std::unexpected("Target match must be within (0, 1].");
 		if(!(design.Diversity >= 0 && design.Diversity <= 1))
 			return std::unexpected("Diversity must be within [0, 1].");
+		if(design.Generators < 0 || design.Generators > 10000)
+			return std::unexpected("Generator count must be within [0, 10000].");
 		if(design.Workers < 0) return std::unexpected("Workers must be nonnegative; zero selects automatically.");
+		return {};
+	}
+
+	// Tiers span from the template's first cost to a fraction of the goal, and pay back more slowly than earlier ones.
+	std::expected<void, std::string> SetGeneratorCount(GE::Economy& economy, int count, double goal) {
+		auto first = economy.Generators.front();
+		if(!first.Produces.empty()) return std::unexpected("Generator counts are only supported for single-resource templates.");
+		auto resource = first.OutputResource;
+		auto top = std::max(goal / 2500, 10 * std::pow(1.1, count - 1));
+		economy.Generators.clear();
+		for(int i = 0; i < count; ++i) {
+			auto position = count > 1 ? static_cast<double>(i) / (count - 1) : 0.0;
+			auto cost = 10 * std::pow(top / 10, position);
+			auto generator = first;
+			generator.Name = "Tier " + std::to_string(i + 1);
+			generator.Income.SetExpression(std::format("{:.6f} * x", cost / (10 * std::pow(4.0, position))));
+			generator.Costs.at(resource).SetExpression(std::format("{:.6f} * 1.15 ^ x", cost));
+			economy.Generators.push_back(std::move(generator));
+		}
 		return {};
 	}
 }
@@ -61,12 +82,29 @@ namespace EconomyTool {
 		return static_cast<DesignObjective>(found - ObjectiveNames.begin());
 	}
 
+	std::pair<double, double> DefaultPurchasePace(int playMinutes) {
+		// Eases from 10-60 per minute at ten minutes to 1-10 at ten hours.
+		auto length = std::clamp(std::log(std::max(1, playMinutes) / 10.0) / std::log(60.0), 0.0, 1.0);
+		return {std::round(10 * std::pow(0.1, length)), std::round(60 * std::pow(1.0 / 6, length))};
+	}
+
+	void EconomyDesign::SetPlayTime(int minutes) {
+		if(PaceSeconds == 60 && std::pair{PaceMinimum, PaceMaximum} == DefaultPurchasePace(PlayTimeMinutes))
+			std::tie(PaceMinimum, PaceMaximum) = DefaultPurchasePace(minutes);
+		PlayTimeMinutes = minutes;
+	}
+
 	std::expected<EconomyDesignSetup, std::string> PrepareEconomyDesign(const EconomyDesign& design, const GE::Economy* startingPoint) {
 		if(auto valid = Validate(design); !valid) return std::unexpected(valid.error());
 		auto seed = startingPoint ? std::expected<GE::Economy, std::string>{*startingPoint}
 			: std::ranges::find(BuiltInEconomyTemplates(), design.Template, &EconomyTemplate::Id)->CreateEconomy(design.Name);
 		if(!seed) return std::unexpected(seed.error());
 		if(seed->Generators.empty()) return std::unexpected("The starting economy needs generators.");
+		if(design.Generators > 0 && !startingPoint) {
+			auto income = design.Objective == DesignObjective::ReachIncome || design.Objective == DesignObjective::MostIncome;
+			if(auto expanded = SetGeneratorCount(*seed, design.Generators, income ? design.IncomeGoal : design.Goal); !expanded)
+				return std::unexpected(expanded.error());
+		}
 		auto resource = seed->Generators.front().OutputResource;
 		for(auto& generator : seed->Generators)
 			if((generator.Produces.empty() && generator.OutputResource != resource) || generator.Costs.size() != 1 || !generator.Costs.contains(resource))
@@ -154,8 +192,10 @@ namespace EconomyTool {
 		auto& targets = setup.Targets;
 		targets.PurchaseWait.Weight = targets.StreakLength.Weight = 0;
 		targets.CompletionTime = {seconds * 0.95, seconds * 1.05, 5, seconds * 0.25};
-		targets.ForcedWait = {waiting * 80, waiting * 80 + 10, 2, 20};
-		targets.MaximumWait = {0, 30, 3, 30};
+		// Longer games tolerate longer waits, so shortening a stall still improves the score.
+		auto longWait = std::max(30.0, seconds / 200);
+		targets.ForcedWait = {waiting * 80, waiting * 80 + 10, 2, std::max(20.0, seconds / 50)};
+		targets.MaximumWait = {0, longWait, 3, std::max(30.0, seconds / 50)};
 		targets.PurchaseRate = {design.PaceMinimum, design.PaceMaximum, 3, design.PaceMaximum / 2};
 		targets.PurchaseRateSeconds = design.PaceSeconds;
 		if(timed) targets.CompletionTime.Weight = targets.OptimizationGain.Weight = 0;

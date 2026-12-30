@@ -1,3 +1,4 @@
+#include <unordered_map>
 #include <GE/Simulation/EventSimulation.h>
 #include <GE/Simulation/ExperimentalStrategies.h>
 
@@ -179,6 +180,14 @@ namespace {
 			Math::VarMap vars;
 			for(size_t i = 0; i < context.EconomyData.Generators.size(); ++i)
 				vars[context.EconomyData.Generators[i].Name + "_Count"] = static_cast<double>(context.State.Generators[i].Count);
+			// Buying one generator leaves the others' rates unchanged, unless it completes an all-generator milestone.
+			std::vector<double> rates, prefix;
+			auto reusable = [&](size_t i, size_t target) {
+				if(rates.empty()) return false;
+				auto owned = context.State.Generators[i].Count;
+				return std::ranges::none_of(m_Milestone, [&](size_t milestone) { return owned < milestone && milestone <= target; });
+			};
+			if(!m_Analyzed) Analyze(context.EconomyData);
 			auto income = [&](std::optional<size_t> purchase, std::optional<size_t> targetCount = {},
 				const std::vector<size_t>* counts = nullptr) -> std::expected<double, std::string> {
 				double total = 0;
@@ -189,17 +198,39 @@ namespace {
 					if(!click) return std::unexpected(click.error());
 					total += 3 * click->Income;
 				}
-				for(size_t i = 0; i < context.EconomyData.Generators.size(); ++i) {
+				auto count = context.EconomyData.Generators.size();
+				auto single = !counts && purchase && *purchase < count && reusable(*purchase, targetCount.value_or(context.State.Generators[*purchase].Count + 1));
+				auto record = !counts && !purchase && m_Reusable;
+				auto rateOf = [&](size_t i) -> std::expected<double, std::string> {
 					auto count = counts ? (*counts)[i] : purchase == i
 						? targetCount.value_or(context.State.Generators[i].Count + 1) : context.State.Generators[i].Count;
 					auto& generator = context.EconomyData.Generators[i];
 					auto owned = static_cast<double>(count) + context.State.Generators[i].Produced;
-					if(owned <= 0 || !generator.Produces.empty()) continue;
+					if(owned <= 0 || !generator.Produces.empty()) return 0.0;
 					SetCount(vars, generator, count);
 					auto rate = generator.GetIncomePerPayout(vars, owned) / static_cast<double>(context.EconomyData.TimePerPayout(generator, vars).count())
 						* static_cast<double>(OneSecond.count()) * context.EconomyData.PrestigeMultiplier(context.State.PrestigeLevel);
-					if(!std::isfinite(rate) || rate < 0 || !std::isfinite(total + rate)) return std::unexpected("Opportunist requires finite nonnegative income rates.");
+					if(!std::isfinite(rate) || rate < 0) return std::unexpected("Opportunist requires finite nonnegative income rates.");
+					return rate;
+				};
+				auto add = [&](double rate) {
 					total += rate;
+					return std::isfinite(total);
+				};
+				if(single) {
+					auto rate = rateOf(*purchase);
+					if(!rate) return rate;
+					total = prefix[*purchase];
+					if(!add(*rate)) return std::unexpected("Opportunist requires finite nonnegative income rates.");
+					for(auto i = *purchase + 1; i < count; ++i) total += rates[i];
+					if(!std::isfinite(total)) return std::unexpected("Opportunist requires finite nonnegative income rates.");
+					return total;
+				}
+				for(size_t i = 0; i < count; ++i) {
+					auto rate = rateOf(i);
+					if(!rate) return rate;
+					if(record) { prefix.push_back(total); rates.push_back(*rate); }
+					if(!add(*rate)) return std::unexpected("Opportunist requires finite nonnegative income rates.");
 				}
 				return total;
 			};
@@ -425,6 +456,20 @@ namespace {
 		}
 	private:
 		struct Plan { std::vector<std::pair<size_t, size_t>> Purchases; size_t Prestige; };
+		void Analyze(const Economy& economy) {
+			m_Analyzed = true;
+			m_Reusable = true;
+			auto refersToCounts = [](const Curve& curve) { return curve.GetExpression().find("_Count") != std::string::npos; };
+			for(auto& generator : economy.Generators) {
+				if(refersToCounts(generator.Income) || refersToCounts(generator.PayoutIntervalMultiplier)) m_Reusable = false;
+				for(auto& threshold : generator.Thresholds)
+					if(threshold.AllGenerators && threshold.Index > 0) m_Milestone.push_back(static_cast<size_t>(threshold.Index));
+			}
+			std::ranges::sort(m_Milestone);
+			m_Milestone.erase(std::ranges::unique(m_Milestone).begin(), m_Milestone.end());
+		}
+		std::vector<size_t> m_Milestone;
+		bool m_Analyzed{}, m_Reusable{};
 		std::string m_Resource;
 		double m_Target;
 		bool m_Milestones;
@@ -933,24 +978,58 @@ namespace GE {
 					}
 					costsDirty = false;
 				}
+				// What can be afforded after a wait is shared by every candidate costing the same resource.
+				struct Producer { BaseTime::rep Interval, UntilPayout; f64 Payout; };
+				struct Supply {
+					std::string_view Resource;
+					f64 Balance{};
+					bool Clicks{};
+					std::vector<Producer> Producers;
+					std::unordered_map<BaseTime::rep, long double> Available;
+				};
+				std::vector<Supply> supplies;
+				auto supplyOf = [&](const std::string& resource) -> Supply& {
+					for(auto& supply : supplies) if(supply.Resource == resource) return supply;
+					auto& supply = supplies.emplace_back();
+					supply.Resource = resource;
+					supply.Balance = current.Resources.GetBalance(resource);
+					supply.Clicks = economy.Click && options.Clicking == ClickMode::ThreePerSecond && economy.Click->OutputResource == resource;
+					for(size_t i = 0; i < production.size(); ++i) {
+						if(current.Generators[i].Owned() <= 0 || economy.Generators[i].OutputResource != resource) continue;
+						auto interval = production[i].Interval.count();
+						supply.Producers.push_back({interval, interval - current.Generators[i].PayoutElapsed.count(), production[i].Payout});
+					}
+					return supply;
+				};
 				auto affordable = [&](size_t index, BaseTime wait) {
 					for(const auto& [resource, cost] : costs[index]) {
-						long double available = current.Resources.GetBalance(resource);
-						if(economy.Click && options.Clicking == ClickMode::ThreePerSecond && economy.Click->OutputResource == resource)
-							available += std::floor((static_cast<long double>(current.ClickPhase) + 3 * static_cast<long double>(wait.count())) / 1000) * clickIncome;
-						for(size_t i = 0; i < production.size(); ++i) {
-							if(economy.Generators[i].OutputResource != resource || current.Generators[i].Owned() <= 0) continue;
-							auto interval = production[i].Interval.count();
-							auto ticks = wait.count() / interval;
-							if(wait.count() % interval >= interval - current.Generators[i].PayoutElapsed.count()) ++ticks;
-							available += static_cast<long double>(ticks) * production[i].Payout;
+						auto& supply = supplyOf(resource);
+						auto [found, added] = supply.Available.try_emplace(wait.count());
+						if(added) {
+							long double available = supply.Balance;
+							if(supply.Clicks)
+								available += std::floor((static_cast<long double>(current.ClickPhase) + 3 * static_cast<long double>(wait.count())) / 1000) * clickIncome;
+							for(auto& producer : supply.Producers) {
+								auto ticks = wait.count() / producer.Interval;
+								if(wait.count() % producer.Interval >= producer.UntilPayout) ++ticks;
+								available += static_cast<long double>(ticks) * producer.Payout;
+							}
+							found->second = available;
 						}
-						if(available < cost) return false;
+						if(found->second < cost) return false;
 					}
 					return true;
 				};
 				if(needChoice) {
 					std::vector<PurchaseCandidate> candidates;
+					std::vector<std::string_view> supplied;
+					for(size_t j = 0; j < production.size(); ++j) {
+						if(production[j].Payout <= 0) continue;
+						auto source = j;
+						while(auto target = produced[source]) source = *target;
+						std::string_view name = economy.Generators[source].OutputResource;
+						if(std::ranges::find(supplied, name) == supplied.end()) supplied.push_back(name);
+					}
 					auto remaining = options.TimeLimit - elapsed;
 					for(size_t i = 0; i < costs.size(); ++i) {
 						if(i == economy.Generators.size() && !economy.Prestige) continue;
@@ -959,12 +1038,7 @@ namespace GE {
 						for(const auto& [resource, cost] : costs[i]) {
 							if(current.Resources.GetBalance(resource) >= cost) continue;
 							bool available = economy.Click && options.Clicking == ClickMode::ThreePerSecond && economy.Click->OutputResource == resource && clickIncome > 0;
-							for(size_t j = 0; j < production.size(); ++j) {
-								if(production[j].Payout <= 0) continue;
-								auto source = j;
-								while(auto target = economy.ProducedIndex(source)) source = *target;
-								if(economy.Generators[source].OutputResource == resource) available = true;
-							}
+							if(std::ranges::find(supplied, std::string_view{resource}) != supplied.end()) available = true;
 							if(!available) { reachable = false; break; }
 						}
 						if(!reachable) continue;

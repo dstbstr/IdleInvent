@@ -97,6 +97,24 @@ namespace {
 		EXPECT_EQ(result->Diagnostics.Optimization.Started, 1u);
 	}
 
+	TEST(GenerationTest, DeferredSearchKeepsCandidatesWhenTimeExpiresDuringTheFirstPass) {
+		auto settings = Settings();
+		settings.DeferredOptimization = true;
+		settings.Keep = 1;
+		settings.SearchSeconds = 0.5;
+		bool delayed = false;
+		auto result = GenerateEconomies(Example(), Targets(), settings, {}, [&](const auto& progress) {
+			if(progress.Evaluated > 1 && !delayed) {
+				delayed = true;
+				std::this_thread::sleep_for(std::chrono::milliseconds(600));
+			}
+		});
+		ASSERT_TRUE(result) << result.error();
+		EXPECT_EQ(result->Stop, "Time budget");
+		ASSERT_FALSE(result->Candidates.empty());
+		EXPECT_TRUE(result->Candidates.front().Optimized);
+	}
+
 	FitnessTargets Targets() {
 		return {.PurchaseWait = {1, 5, 2, 5}, .StreakLength = {1, 3, 1, 3}, .CompletionTime = {10, 20, 8, 20},
 			.OptimizationGain = {0, 100, 1, 100}};

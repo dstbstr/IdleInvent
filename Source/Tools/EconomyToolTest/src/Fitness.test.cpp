@@ -418,6 +418,37 @@ TEST(FitnessTest, TierChangesResetAccelerationAndMaximumWaitIncludesOpeningAndTa
 	EXPECT_FALSE(ValidateFitnessTargets(targets));
 }
 
+TEST(FitnessTest, SavingBeyondTheFinalWaitTargetCountsTowardsMaximumWait) {
+	auto targets = Targets();
+	targets.PurchaseWait.Weight = targets.StreakLength.Weight = targets.CompletionTime.Weight = 0;
+	targets.FinalWait = {10, 25, 1, 15};
+	targets.FinalWaitUnits = FinalWaitUnit::CompletionPercent;
+	targets.MaximumWait = {0, 30, 1, 30};
+	auto run = Example();
+	run.Options.Goal = GE::SimulationGoal::TimeLimit;
+	run.Options.Maximize = GE::TimeLimitMeasure::Balance;
+	run.Result.Actions = {{0, 10 * OneSecond}, {0, 75 * OneSecond}};
+	run.Result.Elapsed = 100 * OneSecond;
+	auto result = EvaluateFitness(run, targets);
+	ASSERT_TRUE(result) << result.error();
+	EXPECT_DOUBLE_EQ(*result->Measurements[6].Value, 65);
+	run.Result.Actions.clear();
+	result = EvaluateFitness(run, targets);
+	ASSERT_TRUE(result) << result.error();
+	EXPECT_DOUBLE_EQ(*result->Measurements[6].Value, 75);
+}
+
+TEST(FitnessTest, BuyingNothingGetsTheFullPurchasePacePenalty) {
+	auto targets = Targets();
+	targets.PurchaseWait.Weight = targets.StreakLength.Weight = targets.CompletionTime.Weight = 0;
+	targets.PurchaseRate = {10, 60, 1, 30};
+	auto run = Example();
+	run.Result.Actions.clear();
+	auto result = EvaluateFitness(run, targets);
+	ASSERT_TRUE(result) << result.error();
+	EXPECT_DOUBLE_EQ(*result->Measurements[10].Penalty, 1);
+}
+
 TEST(FitnessTest, FinalWaitIsSeparateFromPurchaseWaitsAndSupportsBothUnits) {
 	auto targets = Targets();
 	targets.FinalWait = {30, 30, 2, 30};

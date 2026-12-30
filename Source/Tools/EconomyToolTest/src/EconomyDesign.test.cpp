@@ -185,6 +185,20 @@ namespace {
 	};
 }
 
+TEST(EconomyDesignTest, DefaultPurchasePaceFollowsPlayTimeUntilEdited) {
+	EconomyDesign design;
+	design.SetPlayTime(600);
+	EXPECT_EQ(design.PaceMinimum, 1);
+	EXPECT_EQ(design.PaceMaximum, 10);
+	design.SetPlayTime(5);
+	EXPECT_EQ(design.PaceMinimum, 10);
+	EXPECT_EQ(design.PaceMaximum, 60);
+	design.PaceMinimum = 3;
+	design.SetPlayTime(600);
+	EXPECT_EQ(design.PaceMinimum, 3);
+	EXPECT_EQ(design.PaceMaximum, 60);
+}
+
 TEST_F(DesignFilesTest, SettingsRoundTripAndFailedSavePreservesPreviousSettings) {
 	EconomyDesign design;
 	design.TargetMatch.reset();

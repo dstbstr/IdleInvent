@@ -517,7 +517,7 @@ namespace {
 			auto& value = Object(params, "design");
 			constexpr std::array keys{"name", "template", "objective", "goal", "income_goal", "play_minutes", "search_seconds", "candidates", "prestige", "milestones",
 				"clicking", "waiting", "progression_consistency", "shared_income_tick", "payout_seconds", "workers", "target_match",
-				"pace_minimum", "pace_maximum", "pace_seconds", "diversity"};
+				"pace_minimum", "pace_maximum", "pace_seconds", "diversity", "generators", "max_actions"};
 			for(auto& [key, item] : value.items())
 				if(std::ranges::find(keys, key) == keys.end()) throw std::invalid_argument("Unknown design setting: " + key);
 			if(value.contains("name")) design.Name = Text(value, "name");
@@ -525,7 +525,7 @@ namespace {
 			if(value.contains("objective")) design.Objective = ParseDesignObjective(Text(value, "objective"));
 			design.Goal = Number(value, "goal", design.Goal);
 			design.IncomeGoal = Number(value, "income_goal", design.IncomeGoal);
-			design.PlayTimeMinutes = Integer(value, "play_minutes", design.PlayTimeMinutes);
+			design.SetPlayTime(Integer(value, "play_minutes", design.PlayTimeMinutes));
 			design.SearchTimeSeconds = Integer(value, "search_seconds", design.SearchTimeSeconds);
 			design.Candidates = Integer(value, "candidates", design.Candidates);
 			design.Prestige = Number(value, "prestige", design.Prestige);
@@ -539,6 +539,7 @@ namespace {
 			design.PaceMaximum = Number(value, "pace_maximum", design.PaceMaximum);
 			design.PaceSeconds = Number(value, "pace_seconds", design.PaceSeconds);
 			design.Workers = Integer(value, "workers", design.Workers);
+			design.Generators = Integer(value, "generators", design.Generators);
 			design.Diversity = Number(value, "diversity", design.Diversity);
 			if(value.contains("target_match")) design.TargetMatch = value.at("target_match").is_null()
 				? std::nullopt : std::optional{Number(value, "target_match", 0)};
@@ -552,6 +553,8 @@ namespace {
 		}
 		auto setup = PrepareEconomyDesign(design, startingPoint ? &*startingPoint : nullptr);
 		if(!setup) throw std::invalid_argument(setup.error());
+		if(params.contains("design") && params.at("design").contains("max_actions"))
+			setup->Scenario.Inputs.MaxActions = Integer(params.at("design"), "max_actions", setup->Scenario.Inputs.MaxActions);
 		if(params.contains("settings")) ApplySettings(Object(params, "settings"), setup->Search);
 		if(auto valid = ValidateGenerationSettings(setup->Search); !valid) throw std::invalid_argument(valid.error());
 		bool save = !root.empty();
