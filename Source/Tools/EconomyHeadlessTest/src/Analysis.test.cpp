@@ -73,7 +73,7 @@ TEST_F(AnalysisRpcTest, ListsClickAcademyTemplateWithoutChangingTheSession) {
 	auto response = Call("economy.templates.list");
 	ASSERT_TRUE(response.contains("result")) << response.dump();
 	auto& templates = response["result"]["templates"];
-	ASSERT_EQ(templates.size(), 1u);
+	ASSERT_EQ(templates.size(), 2u);
 	EXPECT_EQ(templates[0]["id"], "click_academy");
 	EXPECT_EQ(templates[0]["name"], "Click Academy");
 	auto& generators = templates[0]["generators"];

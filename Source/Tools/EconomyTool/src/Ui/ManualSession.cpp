@@ -287,7 +287,34 @@ namespace EconomyTool::Ui {
 			rate -= before->at(resource);
 			if(!std::isfinite(rate)) return std::unexpected("Income change must be finite.");
 		}
+		auto& generator = m_Economy.Generators[generatorIndex];
+		if(!generator.Produces.empty()) {
+			auto was = Production(generatorIndex, 0, perPayout);
+			auto will = Production(generatorIndex, quantity, perPayout);
+			if(!was) return std::unexpected(was.error());
+			if(!will) return std::unexpected(will.error());
+			(*after)[generator.Produces] = *will - *was;
+		}
 		return after;
+	}
+
+	std::expected<double, std::string> ManualSession::Production(size_t generatorIndex, size_t additional, bool perPayout) const {
+		try {
+			Math::VarMap vars;
+			for(size_t i = 0; i < m_Economy.Generators.size(); ++i)
+				vars[m_Economy.Generators[i].Name + "_Count"] = static_cast<f64>(m_State.Generators[i].Count + (i == generatorIndex ? additional : 0));
+			auto& generator = m_Economy.Generators[generatorIndex];
+			auto purchased = m_State.Generators[generatorIndex].Count + additional;
+			auto owned = m_State.Generators[generatorIndex].Owned() + static_cast<double>(additional);
+			if(owned <= 0) return 0.0;
+			GE::SetCount(vars, generator, purchased);
+			auto amount = generator.GetIncomePerPayout(vars, owned);
+			auto interval = m_Economy.TimePerPayout(generator, vars);
+			if(!std::isfinite(amount) || amount < 0 || interval <= ZeroTime) return std::unexpected("Invalid generator production.");
+			return perPayout ? amount : amount * static_cast<f64>(OneSecond.count()) / interval.count();
+		} catch(const std::logic_error& error) {
+			return std::unexpected(std::string("Cannot evaluate economy: ") + error.what());
+		}
 	}
 
 	std::expected<std::map<std::string, double>, std::string> ManualSession::IncomeRates(std::optional<size_t> purchase, bool perPayout, size_t quantity) const {
@@ -311,10 +338,12 @@ namespace EconomyTool::Ui {
 			}
 			for(size_t i = 0; i < m_Economy.Generators.size(); ++i) {
 				auto& generator = m_Economy.Generators[i];
+				if(!generator.Produces.empty()) continue;
 				auto& rate = rates[generator.OutputResource];
-				if(!count(i)) continue;
+				auto owned = static_cast<f64>(count(i)) + m_State.Generators[i].Produced;
+				if(owned <= 0) continue;
 				GE::SetCount(vars, generator, count(i));
-				auto payout = generator.GetIncomePerPayout(vars) * m_Economy.PrestigeMultiplier(m_State.PrestigeLevel);
+				auto payout = generator.GetIncomePerPayout(vars, owned) * m_Economy.PrestigeMultiplier(m_State.PrestigeLevel);
 				auto interval = m_Economy.TimePerPayout(generator, vars);
 				if(!std::isfinite(payout) || payout < 0 || interval <= ZeroTime) return std::unexpected("Invalid generator production.");
 				rate += perPayout ? payout : payout * static_cast<f64>(OneSecond.count()) / interval.count();

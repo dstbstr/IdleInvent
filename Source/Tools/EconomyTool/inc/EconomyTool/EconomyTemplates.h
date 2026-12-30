@@ -12,6 +12,8 @@ namespace EconomyTool {
 		GrowthCurve Income{.Family = GrowthFamily::Linear};
 		std::map<std::string, GrowthCurve> Costs;
 		BaseTime PayoutInterval{OneSecond};
+		std::string Produces;
+		std::vector<GE::Threshold> Thresholds;
 	};
 
 	struct EconomyTemplate {
@@ -19,6 +21,7 @@ namespace EconomyTool {
 		std::string Name;
 		std::string Description;
 		std::vector<TemplateGenerator> Generators;
+		std::optional<GE::ClickRule> Click;
 
 		std::expected<GE::Economy, std::string> CreateEconomy(std::string name) const;
 	};

@@ -9,6 +9,8 @@ namespace EconomyTool {
 
 	struct EconomyDesign {
 		std::string Name{"My Click Academy"};
+		// Built-in template used when there is no starting economy.
+		std::string Template{"click_academy"};
 		DesignObjective Objective{DesignObjective::ReachBalance};
 		double Goal{1000000000}, IncomeGoal{10000000};
 		int PlayTimeMinutes{5}, SearchTimeSeconds{60}, Candidates{3};

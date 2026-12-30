@@ -425,6 +425,7 @@ namespace {
 					if(!std::ranges::equal(prices[earlier], prices[later], std::less{}))
 						return "Tier order: " + economy.Generators[later].Name + " must cost more than "
 							+ economy.Generators[earlier].Name + " at " + std::to_string(count) + " owned.";
+					if(!economy.Generators[earlier].Produces.empty() || !economy.Generators[later].Produces.empty()) continue;
 					if(std::isfinite(gains[earlier]) && std::isfinite(gains[later]) && gains[later] > gains[earlier]) continue;
 					return "Tier order: buying " + economy.Generators[later].Name + " must add more income/sec than buying "
 						+ economy.Generators[earlier].Name + " at " + std::to_string(count) + " owned.";
@@ -600,7 +601,8 @@ namespace {
 			return "(" + expression + suffix;
 		};
 		for(auto& generator : economy.Generators) {
-			generator.Income.SetExpression(scaled(generator.Income.GetExpression()));
+			// Producer output is generators, not money.
+			if(generator.Produces.empty()) generator.Income.SetExpression(scaled(generator.Income.GetExpression()));
 			for(auto& [resource, cost] : generator.Costs) cost.SetExpression(scaled(cost.GetExpression()));
 		}
 		if(economy.Click) {
@@ -610,19 +612,27 @@ namespace {
 		if(economy.Prestige) economy.Prestige->Requirement = scaled(economy.Prestige->Requirement);
 	}
 
+	// How far the run's final amount is from its single target.
+	double TargetRatio(const Ui::SimulationRun& run) {
+		auto& [resource, target] = *run.Inputs.Targets.begin();
+		auto& amounts = run.Result.Samples.back().Resources.at(resource);
+		return (run.Inputs.Maximize == GE::TimeLimitMeasure::Balance ? amounts.Balance : amounts.Income) / target;
+	}
+
 	std::expected<GenerationCandidate, std::string> Calibrate(const GenerationCandidate& candidate, const FitnessTargets& targets,
-		const GenerationSettings& settings, size_t workers, std::stop_token token, GenerationDiagnostics& diagnostics) {
+		const GenerationSettings& settings, size_t workers, std::stop_token token, GenerationDiagnostics& diagnostics,
+		const GE::Economy& base, double& scale) {
 		auto& optimized = *candidate.Optimized;
-		auto& [resource, target] = *optimized.Inputs.Targets.begin();
-		auto& amounts = optimized.Result.Samples.back().Resources.at(resource);
-		auto amount = optimized.Inputs.Maximize == GE::TimeLimitMeasure::Balance ? amounts.Balance : amounts.Income;
-		auto factor = target / amount;
-		if(!(amount > 0 && std::isfinite(factor) && factor > 0))
+		auto& resource = optimized.Inputs.Targets.begin()->first;
+		auto factor = 1 / TargetRatio(optimized);
+		if(!(std::isfinite(factor) && factor > 0))
 			return std::unexpected("Cannot rescale a run that ends with no " + resource + " to the target.");
 		// Four significant digits keep expressions readable and still land on the target.
+		factor *= scale;
 		auto digit = std::pow(10.0, std::floor(std::log10(factor)) - 3);
-		auto economy = candidate.Source.Economy;
-		ScaleMoney(economy, std::round(factor / digit) * digit);
+		scale = std::round(factor / digit) * digit;
+		auto economy = base;
+		ScaleMoney(economy, scale);
 		auto source = Ui::RunSimulation(economy, candidate.Source.Inputs, token, &diagnostics.Solver);
 		if(!source) return std::unexpected(source.error());
 		std::vector<size_t> start;
@@ -1041,8 +1051,17 @@ namespace EconomyTool {
 				auto finalStarted = Clock::now();
 				auto result = Finalize(candidate.Source, candidate.Magnitudes, candidate.Shapes,
 					candidate.PayoutIntervals, targets, finalSettings, output.Workers, token, timing);
-				if(settings.CalibrateTarget && result && !token.stop_requested())
-					result = Calibrate(*result, targets, finalSettings, output.Workers, token, timing);
+				// Re-optimizing the rescaled economy can find a better path (especially for chains), so rescale until it settles.
+				double scale = 1;
+				auto passes = candidate.Source.Economy.ProducesGenerators() ? 3 : 1;
+				for(int pass = 0; settings.CalibrateTarget && pass < passes && result && !token.stop_requested(); ++pass) {
+					if(pass && std::abs(TargetRatio(*result->Optimized) - 1) <= 0.02) break;
+					GenerationDiagnostics rescale;
+					result = Calibrate(*result, targets, finalSettings, output.Workers, token, rescale, candidate.Source.Economy, scale);
+					// Rescaling is part of the same finalist, so only its time and optimizations are added.
+					timing.Finalization.WorkerSeconds += rescale.Finalization.WorkerSeconds;
+					timing.Optimization.Add(rescale.Optimization);
+				}
 				output.Diagnostics.FinalizationWallSeconds += std::chrono::duration<double>(Clock::now() - finalStarted).count();
 				output.Diagnostics.Finalization.Add(timing.Finalization);
 				output.Diagnostics.Optimization.Add(timing.Optimization);

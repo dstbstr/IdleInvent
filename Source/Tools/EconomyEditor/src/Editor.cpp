@@ -64,6 +64,8 @@ namespace EconomyEditor {
 	}
 	Result Editor::RemoveGenerator(size_t index) {
 		if(index >= m_Economy.Generators.size()) return std::unexpected("Generator index is out of range.");
+		auto name = m_Economy.Generators[index].Name;
+		for(auto& generator : m_Economy.Generators) if(generator.Produces == name) generator.Produces.clear();
 		m_Economy.Generators.erase(m_Economy.Generators.begin() + index);
 		m_Dirty = true;
 		return {};
@@ -73,13 +75,28 @@ namespace EconomyEditor {
 		for(size_t i = 0; i < m_Economy.Generators.size(); ++i)
 			if(name.empty() || (i != index && m_Economy.Generators[i].Name == name)) return std::unexpected("Generator names must be nonempty and unique.");
 		auto& gen = m_Economy.Generators[index];
-		if(gen.Name != name) { gen.Name = std::move(name); m_Dirty = true; }
+		if(gen.Name != name) {
+			for(auto& generator : m_Economy.Generators) if(generator.Produces == gen.Name) generator.Produces = name;
+			gen.Name = std::move(name); m_Dirty = true;
+		}
 		return {};
 	}
 	Result Editor::SetOutput(size_t index, std::string resource) {
 		if(index >= m_Economy.Generators.size()) return std::unexpected("Generator index is out of range.");
 		auto& output = m_Economy.Generators[index].OutputResource;
 		if(output != resource) { output = std::move(resource); m_Dirty = true; }
+		return {};
+	}
+	Result Editor::SetProduces(size_t index, std::string generator) {
+		if(index >= m_Economy.Generators.size()) return std::unexpected("Generator index is out of range.");
+		auto& target = m_Economy.Generators[index];
+		if(!generator.empty() && std::none_of(m_Economy.Generators.begin(), m_Economy.Generators.begin() + index, [&](auto& earlier) { return earlier.Name == generator; }))
+			return std::unexpected("Generators can only produce earlier generators.");
+		if(target.Produces != generator) {
+			target.Produces = std::move(generator);
+			if(!target.Produces.empty()) target.OutputResource.clear();
+			m_Dirty = true;
+		}
 		return {};
 	}
 	Result Editor::ValidateCurve(size_t index, const std::string& expression) const {

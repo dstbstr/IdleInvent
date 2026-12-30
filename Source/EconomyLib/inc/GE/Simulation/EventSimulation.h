@@ -14,6 +14,9 @@ namespace GE {
 	struct GeneratorState {
 		size_t Count{};
 		BaseTime PayoutElapsed{};
+		// Units added by other generators. Costs and milestones count only purchases.
+		double Produced{};
+		double Owned() const { return static_cast<double>(Count) + Produced; }
 	};
 
 	struct SimulationState {

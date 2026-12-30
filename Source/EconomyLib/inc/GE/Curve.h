@@ -32,12 +32,14 @@ namespace GE {
 		}
 
         const std::string& GetExpression() const { return m_Expression; }
-        f64 Evaluate(const Math::VarMap& vars) const {
+        f64 Evaluate(const Math::VarMap& vars) const { return Evaluate(vars, vars.contains("x") ? vars.at("x") : 0); }
+        // Thresholds are reached by thresholdCount, which can differ from the curve's x.
+        f64 Evaluate(const Math::VarMap& vars, f64 thresholdCount) const {
             auto value = Math::Eval(m_Postfix, vars, m_Literals);
             for(const auto& threshold : Thresholds) {
                 if(threshold.Index < 0 || !std::isfinite(threshold.Multiplier) || threshold.Multiplier <= 0)
                     throw std::invalid_argument("Curve thresholds require nonnegative counts and positive finite multipliers.");
-                if(vars.at("x") >= threshold.Index) value *= threshold.Multiplier;
+                if(thresholdCount >= threshold.Index) value *= threshold.Multiplier;
             }
             return value;
         }

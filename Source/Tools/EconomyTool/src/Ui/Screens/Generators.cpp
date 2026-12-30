@@ -4,6 +4,7 @@
 #include <EconomyTool/Ui/ThresholdPlot.h>
 #include <EconomyTool/Ui/ResourcePicker.h>
 #include <EconomyEditor/Editor.h>
+#include <EconomyTool/EconomyTemplates.h>
 #include <GE/Economy/GeneratorMarshaller.h>
 #include <GE/Simulation/EventSimulation.h>
 
@@ -258,7 +259,7 @@ namespace {
 				ImGui::TextWrapped("Cannot plot: %s", e.what());
 				return;
 			}
-			ImPlot::PlotLine((plotted.OutputResource + "/s").c_str(), x.data(), income.data(), static_cast<int>(PlotSize));
+			ImPlot::PlotLine(((plotted.Produces.empty() ? plotted.OutputResource : plotted.Produces) + "/s").c_str(), x.data(), income.data(), static_cast<int>(PlotSize));
 			for(const auto& [name, data] : costs) {
 				ImPlot::PlotLine((name + " cost").c_str(), x.data(), data.data(), static_cast<int>(PlotSize));
 			}
@@ -437,6 +438,14 @@ namespace {
 			ImGui::TextWrapped("This economy uses a shared %lld ms tick; the per-generator payout interval below is ignored.", static_cast<long long>(tick->count()));
 		auto duration = static_cast<int>(gen.TimePerIncome.count());
 		if(ImGui::InputInt("Payout interval (ms)", &duration)) Apply(state, state.Editor.SetPayoutInterval(index, BaseTime(duration)));
+		if(index > 0 && ImGui::BeginCombo("Produces", gen.Produces.empty() ? "Resource" : gen.Produces.c_str())) {
+			if(ImGui::Selectable("Resource", gen.Produces.empty())) Apply(state, state.Editor.SetProduces(index, ""));
+			for(size_t i = 0; i < index; ++i) {
+				auto& name = state.Editor.GetEconomy().Generators[i].Name;
+				if(ImGui::Selectable(name.c_str(), gen.Produces == name)) Apply(state, state.Editor.SetProduces(index, name));
+			}
+			ImGui::EndCombo();
+		}
 		EditCurve("Interval multiplier", edit.Interval, [&](const std::string& value) { return state.Editor.SetIntervalCurve(index, value); });
 
 		ImGui::SeparatorText("Resources");
@@ -454,7 +463,8 @@ namespace {
 			ImGui::TableNextColumn();
 			auto output = gen.OutputResource;
 			ImGui::SetNextItemWidth(-1);
-			if(ResourcePicker("##Resource", output, resources, true)) Apply(state, state.Editor.SetOutput(index, std::move(output)));
+			if(!gen.Produces.empty()) ImGui::Text("%s (generator)", gen.Produces.c_str());
+			else if(ResourcePicker("##Resource", output, resources, true)) Apply(state, state.Editor.SetOutput(index, std::move(output)));
 			ImGui::TableNextColumn();
 			ImGui::SetNextItemWidth(-1);
 			EditCurve("##Income", edit.Income, [&](const std::string& value) { return state.Editor.SetIncomeCurve(index, value); });
@@ -590,6 +600,24 @@ namespace {
 			if(HasChanges(state)) ImGui::OpenPopup("Discard changes?");
 			else { state.Editor.Reset(Economy{.Name = "Untitled"}); state.CurrentId.reset(); state.CurrentVariation.reset(); ResetEdits(state); state.PendingNew = false; }
 		}
+		ImGui::SameLine();
+		ImGui::BeginDisabled(HasChanges(state));
+		ImGui::SetNextItemWidth(ImGui::CalcTextSize("New from template    ").x);
+		if(ImGui::BeginCombo("##Template", "New from template")) {
+			for(auto& item : EconomyTool::BuiltInEconomyTemplates()) {
+				if(ImGui::Selectable(item.Name.c_str())) {
+					if(auto economy = item.CreateEconomy(item.Name)) {
+						economy->Name.clear();
+						state.Editor.Reset(std::move(*economy));
+						Apply(state, state.Editor.SetEconomyName(item.Name));
+						state.CurrentId.reset(); state.CurrentVariation.reset(); ResetEdits(state);
+					} else state.Error = economy.error();
+				}
+				if(ImGui::IsItemHovered()) ImGui::SetTooltip("%s", item.Description.c_str());
+			}
+			ImGui::EndCombo();
+		}
+		ImGui::EndDisabled();
 		ImGui::SameLine();
 		ImGui::BeginDisabled(!prestige || !clickValid || HasInvalidCurves(state) || HasPendingNames(state));
 		if(ImGui::Button("Save")) RequestSave(state);

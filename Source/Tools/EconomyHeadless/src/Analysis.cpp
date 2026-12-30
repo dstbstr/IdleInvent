@@ -515,12 +515,13 @@ namespace {
 		design.SearchTimeSeconds = 30;
 		if(params.contains("design")) {
 			auto& value = Object(params, "design");
-			constexpr std::array keys{"name", "objective", "goal", "income_goal", "play_minutes", "search_seconds", "candidates", "prestige", "milestones",
+			constexpr std::array keys{"name", "template", "objective", "goal", "income_goal", "play_minutes", "search_seconds", "candidates", "prestige", "milestones",
 				"clicking", "waiting", "progression_consistency", "shared_income_tick", "payout_seconds", "workers", "target_match",
 				"pace_minimum", "pace_maximum", "pace_seconds"};
 			for(auto& [key, item] : value.items())
 				if(std::ranges::find(keys, key) == keys.end()) throw std::invalid_argument("Unknown design setting: " + key);
 			if(value.contains("name")) design.Name = Text(value, "name");
+			if(value.contains("template")) design.Template = Text(value, "template");
 			if(value.contains("objective")) design.Objective = ParseDesignObjective(Text(value, "objective"));
 			design.Goal = Number(value, "goal", design.Goal);
 			design.IncomeGoal = Number(value, "income_goal", design.IncomeGoal);
@@ -819,7 +820,7 @@ namespace {
 				for(auto& generator : item.Generators) {
 					Json costs = Json::object();
 					for(auto& [resource, curve] : generator.Costs) costs[resource] = Describe(curve);
-					generators.push_back({{"name", generator.Name}, {"output_resource", generator.OutputResource},
+					generators.push_back({{"name", generator.Name}, {"output_resource", generator.OutputResource}, {"produces", generator.Produces},
 						{"income", Describe(generator.Income)}, {"costs", std::move(costs)}, {"payout_interval_ms", generator.PayoutInterval.count()}});
 				}
 				templates.push_back({{"id", item.Id}, {"name", item.Name}, {"description", item.Description}, {"generators", std::move(generators)}});

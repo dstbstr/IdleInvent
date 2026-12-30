@@ -106,6 +106,17 @@ namespace GE {
 		return rate;
 	}
 
+	f64 Generator::GetIncomePerPayout(const Math::VarMap& vars, f64 owned) const {
+		auto purchased = vars.at("x");
+		if(owned == purchased) return GetIncomePerPayout(vars);
+		auto production = vars;
+		production["x"] = owned;
+		auto rate = Income.Evaluate(production, purchased);
+		for(const auto& threshold : Thresholds)
+			if(threshold.Reached(vars)) rate *= threshold.IncomeMultiplier;
+		return rate;
+	}
+
 	BaseTime Generator::GetTimePerPayout(const Math::VarMap& vars) const {
 		auto multiplier = PayoutIntervalMultiplier.Evaluate(vars);
 		if(!std::isfinite(multiplier) || multiplier <= 0)

@@ -192,10 +192,12 @@ namespace {
 				for(size_t i = 0; i < context.EconomyData.Generators.size(); ++i) {
 					auto count = counts ? (*counts)[i] : purchase == i
 						? targetCount.value_or(context.State.Generators[i].Count + 1) : context.State.Generators[i].Count;
-					if(!count) continue;
 					auto& generator = context.EconomyData.Generators[i];
+					auto owned = static_cast<double>(count) + context.State.Generators[i].Produced;
+					if(owned <= 0 || !generator.Produces.empty()) continue;
 					SetCount(vars, generator, count);
-					auto rate = context.EconomyData.IncomePerSecond(generator, vars) * context.EconomyData.PrestigeMultiplier(context.State.PrestigeLevel);
+					auto rate = generator.GetIncomePerPayout(vars, owned) / static_cast<double>(context.EconomyData.TimePerPayout(generator, vars).count())
+						* static_cast<double>(OneSecond.count()) * context.EconomyData.PrestigeMultiplier(context.State.PrestigeLevel);
 					if(!std::isfinite(rate) || rate < 0 || !std::isfinite(total + rate)) return std::unexpected("Opportunist requires finite nonnegative income rates.");
 					total += rate;
 				}
@@ -203,6 +205,29 @@ namespace {
 			};
 			auto current = income(std::nullopt);
 			if(!current) return std::unexpected(current.error());
+			auto production = [&](size_t i, size_t count, double owned) {
+				if(owned <= 0) return 0.0;
+				auto& generator = context.EconomyData.Generators[i];
+				auto previous = vars[generator.Name + "_Count"];
+				SetCount(vars, generator, count);
+				auto rate = generator.GetIncomePerPayout(vars, owned) / static_cast<double>(context.EconomyData.TimePerPayout(generator, vars).count())
+					* static_cast<double>(OneSecond.count());
+				vars[generator.Name + "_Count"] = previous;
+				return rate;
+			};
+			// Buying up to a count of a producer raises the resource rate by coefficient * t^(order-1) / (order-1)!.
+			struct Growth { double Coefficient{}; int Order{1}; };
+			auto growth = [&](size_t i, size_t target) {
+				auto& item = context.State.Generators[i];
+				Growth result{production(i, target, item.Owned() + static_cast<double>(target - item.Count)) - production(i, item.Count, item.Owned())};
+				for(auto next = context.EconomyData.ProducedIndex(i); next; next = context.EconomyData.ProducedIndex(*next)) {
+					auto& lower = context.State.Generators[*next];
+					result.Coefficient *= production(*next, lower.Count, lower.Owned() + 1) - production(*next, lower.Count, lower.Owned());
+					++result.Order;
+				}
+				result.Coefficient *= context.EconomyData.PrestigeMultiplier(context.State.PrestigeLevel);
+				return result;
+			};
 			auto goal = context.Options.Goal;
 			auto timeLeft = std::chrono::duration<double>(context.Options.TimeLimit - context.Elapsed).count();
 			auto timedIncome = goal == SimulationGoal::TimeLimit && context.Options.Maximize == TimeLimitMeasure::Income;
@@ -215,6 +240,16 @@ namespace {
 				if(timedIncome && wait >= timeLeft) return std::numeric_limits<double>::infinity();
 				if(goal == SimulationGoal::ResourceIncome && *current + gain >= m_Target) return wait;
 				return wait + cost / gain;
+			};
+			// Producers pay nothing at first, so find when the accumulated extra resources cover the cost.
+			auto chainPayback = [&](double wait, double cost, Growth value) {
+				auto never = std::numeric_limits<double>::infinity();
+				if(!(value.Coefficient > 0) || !std::isfinite(value.Coefficient)) return never;
+				if(timedIncome) {
+					if(wait >= timeLeft) return never;
+					return paybackTime(wait, cost, value.Coefficient * std::pow(timeLeft - wait, value.Order - 1) / std::tgamma(value.Order));
+				}
+				return wait + std::pow(cost * std::tgamma(value.Order + 1) / value.Coefficient, 1.0 / value.Order);
 			};
 			std::optional<size_t> choice;
 			std::vector<std::pair<size_t, size_t>> bundlePlan;
@@ -299,8 +334,10 @@ namespace {
 						gain += std::max(0.0, bonus) * progress;
 					}
 				}
-				if(gain > 0) {
-					auto payback = paybackTime(std::chrono::duration<double>(*candidate.Wait).count(), cost, gain);
+				auto producer = !generator.Produces.empty();
+				if(producer || gain > 0) {
+					auto wait = std::chrono::duration<double>(*candidate.Wait).count();
+					auto payback = producer ? chainPayback(wait, cost, growth(candidate.GeneratorIndex, count + 1)) : paybackTime(wait, cost, gain);
 					if(payback < best) { best = payback; choice = candidate.GeneratorIndex; bundlePlan.clear(); }
 				}
 				if(m_Bundles && *current > 0) {
@@ -327,9 +364,10 @@ namespace {
 						vars[generator.Name + "_Count"] = static_cast<double>(count);
 						if(!afterBundle) return std::unexpected(afterBundle.error());
 						auto bundleGain = *afterBundle - *current;
-						if(bundleGain > 0) {
+						if(producer || bundleGain > 0) {
 							auto wait = std::max(0.0, totalCost - context.State.Resources.GetBalance(m_Resource)) / *current;
-							auto payback = paybackTime(wait, totalCost, bundleGain);
+							auto payback = producer ? chainPayback(wait, totalCost, growth(candidate.GeneratorIndex, *next))
+								: paybackTime(wait, totalCost, bundleGain);
 							if(payback < best) { best = payback; choice = candidate.GeneratorIndex; bundlePlan = {{candidate.GeneratorIndex, *next}}; }
 						}
 					}
@@ -761,8 +799,12 @@ namespace GE {
 		for(size_t i = 0; i < economy.Generators.size(); ++i) {
 			auto& gen = economy.Generators[i];
 			auto& current = state.Generators[i];
-			if(gen.Name.empty() || !names.insert(gen.Name).second || gen.OutputResource.empty() || gen.TimePerIncome <= ZeroTime) return std::unexpected("Generators require unique names, output resources, and positive intervals.");
-			if(current.PayoutElapsed < ZeroTime || (!economy.IncomeTick && !current.Count && current.PayoutElapsed != ZeroTime)
+			auto produces = !gen.Produces.empty();
+			if(produces && (!gen.OutputResource.empty() || !economy.ProducedIndex(i)))
+				return std::unexpected("A generator that produces another must name an earlier generator and no output resource.");
+			if(gen.Name.empty() || !names.insert(gen.Name).second || (!produces && gen.OutputResource.empty()) || gen.TimePerIncome <= ZeroTime) return std::unexpected("Generators require unique names, output resources, and positive intervals.");
+			if(!std::isfinite(current.Produced) || current.Produced < 0) return std::unexpected("Invalid produced generator amount.");
+			if(current.PayoutElapsed < ZeroTime || (!economy.IncomeTick && !current.Owned() && current.PayoutElapsed != ZeroTime)
 				|| (economy.IncomeTick && current.PayoutElapsed != state.Generators.front().PayoutElapsed)) return std::unexpected("Invalid starting payout progress.");
 			for(const auto& threshold : gen.Thresholds)
 				if(threshold.Index < 0 || !std::isfinite(threshold.IncomeMultiplier) || threshold.IncomeMultiplier <= 0 || !std::isfinite(threshold.SpeedMultiplier) || threshold.SpeedMultiplier <= 0) return std::unexpected("Invalid threshold.");
@@ -781,12 +823,29 @@ namespace GE {
 		double clickIncome = 0;
 		bool productionDirty = true, costsDirty = true;
 		// A shared tick keeps running for unowned generators so that all timers stay together.
-		auto runs = [&](size_t index) { return economy.IncomeTick || current.Generators[index].Count; };
+		auto runs = [&](size_t index) { return economy.IncomeTick || current.Generators[index].Owned() > 0; };
+		std::vector<std::optional<size_t>> produced(economy.Generators.size());
+		for(size_t i = 0; i < produced.size(); ++i) produced[i] = economy.ProducedIndex(i);
+		auto pay = [&](size_t index) -> std::expected<void, std::string> {
+			auto payout = production[index].Payout;
+			if(auto target = produced[index]) {
+				auto& amount = current.Generators[*target].Produced;
+				if(!std::isfinite(amount + payout)) return std::unexpected("Produced generators became non-finite.");
+				amount += payout;
+				if(payout > 0) productionDirty = true;
+				return {};
+			}
+			auto& resource = economy.Generators[index].OutputResource;
+			if(!std::isfinite(current.Resources.GetBalance(resource) + payout)) return std::unexpected("Resource balance became non-finite.");
+			current.Resources.AddBalance(resource, payout);
+			return {};
+		};
 		try {
 			while(true) {
 				if(stopToken.stop_requested()) return EventSimulationResult{.Stop = SimulationStop::Cancelled};
-				// Curve variables are generator counts; payouts do not change them.
+				// Curve variables are purchased counts; only generator production changes owned amounts.
 				if(productionDirty) {
+					if(!pending) needChoice |= economy.ProducesGenerators();
 					if(economy.Click) {
 						auto click = SimulationClick(economy, current.ClickUpgrades, current.PrestigeLevel);
 						if(!click) return std::unexpected(click.error());
@@ -799,7 +858,9 @@ namespace GE {
 						SetCount(vars, gen, item.Count);
 						auto interval = economy.TimePerPayout(gen, vars);
 						if(interval <= ZeroTime) return std::unexpected("Effective payout interval must be positive.");
-						auto payout = item.Count ? gen.GetIncomePerPayout(vars) * economy.PrestigeMultiplier(current.PrestigeLevel) : 0.0;
+						// Prestige multiplies resources only, so it does not compound through production chains.
+						auto multiplier = produced[i] ? 1.0 : economy.PrestigeMultiplier(current.PrestigeLevel);
+						auto payout = item.Owned() > 0 ? gen.GetIncomePerPayout(vars, item.Owned()) * multiplier : 0.0;
 						if(!std::isfinite(payout) || payout < 0) return std::unexpected("Payout must be finite and nonnegative.");
 						if(item.PayoutElapsed > interval) return std::unexpected("Payout progress cannot exceed the effective interval.");
 						production[i] = {interval, payout};
@@ -834,10 +895,8 @@ namespace GE {
 				for(size_t i = 0; i < production.size(); ++i) {
 					if(!runs(i) || current.Generators[i].PayoutElapsed != production[i].Interval) continue;
 					current.Generators[i].PayoutElapsed = ZeroTime;
-					auto& resource = economy.Generators[i].OutputResource;
-					if(!std::isfinite(current.Resources.GetBalance(resource) + production[i].Payout)) return std::unexpected("Resource balance became non-finite.");
-					current.Resources.AddBalance(resource, production[i].Payout);
-					if(current.Generators[i].Count) due = true;
+					if(auto paid = pay(i); !paid) return std::unexpected(paid.error());
+					if(current.Generators[i].Owned() > 0) due = true;
 				}
 				if(due) { ++events; continue; }
 
@@ -874,7 +933,7 @@ namespace GE {
 						if(economy.Click && options.Clicking == ClickMode::ThreePerSecond && economy.Click->OutputResource == resource)
 							available += std::floor((static_cast<long double>(current.ClickPhase) + 3 * static_cast<long double>(wait.count())) / 1000) * clickIncome;
 						for(size_t i = 0; i < production.size(); ++i) {
-							if(economy.Generators[i].OutputResource != resource || !current.Generators[i].Count) continue;
+							if(economy.Generators[i].OutputResource != resource || current.Generators[i].Owned() <= 0) continue;
 							auto interval = production[i].Interval.count();
 							auto ticks = wait.count() / interval;
 							if(wait.count() % interval >= interval - current.Generators[i].PayoutElapsed.count()) ++ticks;
@@ -893,9 +952,14 @@ namespace GE {
 						bool reachable = true;
 						for(const auto& [resource, cost] : costs[i]) {
 							if(current.Resources.GetBalance(resource) >= cost) continue;
-							bool produced = economy.Click && options.Clicking == ClickMode::ThreePerSecond && economy.Click->OutputResource == resource && clickIncome > 0;
-							for(size_t j = 0; j < production.size(); ++j) if(economy.Generators[j].OutputResource == resource && production[j].Payout > 0) produced = true;
-							if(!produced) { reachable = false; break; }
+							bool available = economy.Click && options.Clicking == ClickMode::ThreePerSecond && economy.Click->OutputResource == resource && clickIncome > 0;
+							for(size_t j = 0; j < production.size(); ++j) {
+								if(production[j].Payout <= 0) continue;
+								auto source = j;
+								while(auto target = economy.ProducedIndex(source)) source = *target;
+								if(economy.Generators[source].OutputResource == resource) available = true;
+							}
+							if(!available) { reachable = false; break; }
 						}
 						if(!reachable) continue;
 						std::optional<BaseTime> wait;
@@ -906,7 +970,8 @@ namespace GE {
 						}
 						candidates.push_back({i, wait});
 					}
-					if(checkpoints) checkpoints->push_back({current, elapsed, previousActions + result.Actions.size(), events, result.Samples.size() - 1});
+					// One checkpoint per purchase position, even when production makes the strategy choose again.
+					if(checkpoints && checkpoints->size() <= result.Actions.size()) checkpoints->push_back({current, elapsed, previousActions + result.Actions.size(), events, result.Samples.size() - 1});
 					auto choice = strategy.Choose({economy, current, options, elapsed, previousActions + result.Actions.size(), events, stopToken}, candidates);
 					if(stopToken.stop_requested()) return EventSimulationResult{.Stop = SimulationStop::Cancelled};
 					if(!choice) return std::unexpected("Strategy failed: " + choice.error());
@@ -980,10 +1045,8 @@ namespace GE {
 					progress += advance;
 					if(progress == production[i].Interval) {
 						progress = ZeroTime;
-						auto& resource = economy.Generators[i].OutputResource;
-						if(!std::isfinite(current.Resources.GetBalance(resource) + production[i].Payout)) return std::unexpected("Resource balance became non-finite.");
-						current.Resources.AddBalance(resource, production[i].Payout);
-						if(current.Generators[i].Count) paid = true;
+						if(auto result = pay(i); !result) return std::unexpected(result.error());
+						if(current.Generators[i].Owned() > 0) paid = true;
 					}
 				}
 				if(paid) ++events;
@@ -1394,7 +1457,7 @@ namespace GE {
 		if(economy.Click && (economy.Click->OutputResource != resource || economy.Click->CostResource != resource))
 			return std::unexpected("Opportunist requires click income and costs to use the objective resource.");
 		for(auto& generator : economy.Generators) {
-			if(generator.OutputResource != resource || (!generator.Costs.empty() && (generator.Costs.size() != 1 || !generator.Costs.contains(resource))))
+			if((generator.Produces.empty() && generator.OutputResource != resource) || (!generator.Costs.empty() && (generator.Costs.size() != 1 || !generator.Costs.contains(resource))))
 				return std::unexpected("Opportunist requires all generators and costs to use the objective resource.");
 		}
 		return {};
@@ -1485,6 +1548,9 @@ namespace GE {
 
 	std::expected<EventSimulationResult, std::string> RunEventSimulation(const Economy& economy, SimulationState state, const SimulationOptions& options, StrategyKind kind, std::uint64_t seed, size_t lookaheadDepth, std::stop_token stopToken) {
 		ClickScope clickScope(economy);
+		if(economy.ProducesGenerators() && kind != StrategyKind::Greedy && kind != StrategyKind::Random
+			&& kind != StrategyKind::Opportunist && kind != StrategyKind::ExtendedOpportunist)
+			return std::unexpected("Generators that produce generators require Greedy, Random, Opportunist or Extended Opportunist.");
 		if(kind == StrategyKind::PrestigeCycles) return RunPrestigeCycles(economy, std::move(state), options, seed, lookaheadDepth, stopToken);
 		if(kind == StrategyKind::AStar) return RunAStar(economy, std::move(state), options, {}, stopToken);
 		if(kind == StrategyKind::ExtendedOpportunist)

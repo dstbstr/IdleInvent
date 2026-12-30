@@ -169,6 +169,7 @@ namespace GE {
 	std::expected<EventSimulationResult, std::string> RunAStar(const Economy& economy, SimulationState start,
 		const SimulationOptions& options, AStarExecution execution, std::stop_token stopToken) {
 		if(economy.Click) return std::unexpected("A* does not support click mechanics.");
+		if(economy.ProducesGenerators()) return std::unexpected("A* does not support generators that produce generators.");
 		if(economy.Prestige || start.PrestigeLevel) return std::unexpected("A* does not support prestige; use Milestone Hybrid.");
 		if(!std::isfinite(execution.Seconds) || execution.Seconds <= 0 || execution.Seconds > 86400 || !execution.MaxNodes)
 			return std::unexpected("A* requires a positive node limit and a time budget in (0, 86400] seconds.");

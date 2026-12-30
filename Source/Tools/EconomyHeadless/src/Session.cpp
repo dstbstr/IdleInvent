@@ -76,7 +76,7 @@ namespace {
 			for(const auto& [name, curve] : gen.Costs) { costs[name] = curve.GetExpression(); costCurves[name] = DescribeCurve(curve); }
 			Json thresholds = Json::array();
 			for(const auto& item : gen.Thresholds) thresholds.push_back({{"count", item.Index}, {"income_multiplier", item.IncomeMultiplier}, {"speed_multiplier", item.SpeedMultiplier}, {"all_generators", item.AllGenerators}});
-			generators.push_back({{"name", gen.Name}, {"output_resource", gen.OutputResource}, {"income", gen.Income.GetExpression()},
+			generators.push_back({{"name", gen.Name}, {"output_resource", gen.OutputResource}, {"produces", gen.Produces}, {"income", gen.Income.GetExpression()},
 				{"payout_interval_ms", gen.TimePerIncome.count()}, {"costs", std::move(costs)}, {"thresholds", std::move(thresholds)},
 				{"income_curve", DescribeCurve(gen.Income)}, {"interval_curve", DescribeCurve(gen.PayoutIntervalMultiplier)}, {"cost_curves", std::move(costCurves)}});
 		}

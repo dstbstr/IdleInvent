@@ -147,6 +147,31 @@ TEST(EconomyDesignTest, DefaultExperienceProducesCompletedCandidatesWithinSearch
 	}
 }
 
+TEST(EconomyDesignTest, ChainTemplateProducesCalibratedCandidates) {
+	EconomyDesign design;
+	design.Template = "revolution_chain";
+	design.Objective = DesignObjective::MostBalance;
+	design.Goal = 1000000;
+	design.Candidates = 1;
+	design.TargetMatch.reset();
+	auto setup = PrepareEconomyDesign(design);
+	ASSERT_TRUE(setup) << setup.error();
+	EXPECT_EQ(setup->Scenario.Economy.Generators[1].Produces, "Miners");
+	setup->Search.MaxPasses = 2;
+	setup->Search.Starts = 2;
+	setup->Search.Variations = 3;
+	setup->Search.OptimizerSeconds = 5;
+	setup->Search.Workers = 1;
+	auto result = GenerateEconomies(setup->Scenario, setup->Targets, setup->Search);
+	ASSERT_TRUE(result) << result.error();
+	ASSERT_FALSE(result->Candidates.empty()) << result->LastRejection;
+	auto& run = *result->Candidates.front().Optimized;
+	// The tiny search budget leaves the optimizer room to improve after the last rescale.
+	EXPECT_NEAR(run.Result.Samples.back().Resources.at("points").Balance, design.Goal, design.Goal * 0.1);
+	design.Template = "missing";
+	EXPECT_FALSE(PrepareEconomyDesign(design));
+}
+
 namespace {
 	class DesignFilesTest : public ::testing::Test {
 	protected:
@@ -166,6 +191,7 @@ TEST_F(DesignFilesTest, SettingsRoundTripAndFailedSavePreservesPreviousSettings)
 	design.PlayTimeMinutes = 525600;
 	design.ProgressionConsistency = 87;
 	design.Objective = DesignObjective::MostBalance;
+	design.Template = "revolution_chain";
 	design.IncomeGoal = 1234;
 	design.PaceMinimum = 2;
 	design.PaceSeconds = 3600;

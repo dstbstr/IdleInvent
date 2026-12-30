@@ -1077,8 +1077,12 @@ namespace {
 				resourceWidth = std::max(resourceWidth, ImGui::CalcTextSize(generator.OutputResource.c_str()).x);
 				for(auto& [resource, curve] : generator.Costs)
 					resourceWidth = std::max(resourceWidth, ImGui::CalcTextSize(resource.c_str()).x);
+				resourceWidth = std::max(resourceWidth, ImGui::CalcTextSize(generator.Produces.c_str()).x);
 			}
-			for(auto label : {"Buy", "Owned"}) ImGui::TableSetupColumn(label);
+			auto chain = state.Economy->ProducesGenerators();
+			ImGui::TableSetupColumn("Buy");
+			if(chain) ImGui::TableSetupColumn("Owned (bought)", ImGuiTableColumnFlags_WidthFixed, ImGui::CalcTextSize("888.88M (8888) ").x);
+			else ImGui::TableSetupColumn("Owned");
 			ImGui::TableSetupColumn("Cost", ImGuiTableColumnFlags_WidthFixed, resourceWidth + ImGui::CalcTextSize("x8888  888.88M ").x);
 			ImGui::TableSetupColumn("Income change", ImGuiTableColumnFlags_WidthFixed,
 				resourceWidth + ImGui::CalcTextSize(state.Economy->Click && perSecond ? "+888.88M /click" : "+888.88M /payout").x);
@@ -1107,7 +1111,12 @@ namespace {
 				}
 				ImGui::EndDisabled();
 				ImGui::TableNextColumn();
-				ImGui::Text("%zu", manual.State().Generators[i].Count);
+				auto& item = manual.State().Generators[i];
+				if(chain) {
+					ImGui::Text("%s (%zu)", FormatAmount(item.Owned()).c_str(), item.Count);
+					if(ImGui::IsItemHovered()) ImGui::SetTooltip("Owned %.15g: %zu bought and %.15g produced. Production uses owned; costs and milestones use bought.",
+						item.Owned(), item.Count, item.Produced);
+				} else ImGui::Text("%zu", item.Count);
 				ImGui::TableNextColumn();
 				RenderCosts(*plan);
 				ImGui::TableNextColumn();
@@ -1118,7 +1127,8 @@ namespace {
 					if(rate == 0 && resource != state.Economy->Generators[i].OutputResource) continue;
 					ImGui::Text("%s%s %s/%s", rate >= 0 ? "+" : "", FormatAmount(rate).c_str(), resource.c_str(), perSecond ? "s" : "payout");
 					if(ImGui::IsItemHovered()) {
-						if(perSecond) ImGui::SetTooltip("Change in total average income: %+.15g/s, including payout intervals, thresholds, and effects on other generators; not time until the next payout.", rate);
+						if(resource == state.Economy->Generators[i].Produces) ImGui::SetTooltip("Change in %s produced %s: %+.15g.", resource.c_str(), perSecond ? "per second" : "per payout", rate);
+						else if(perSecond) ImGui::SetTooltip("Change in total average income: %+.15g/s, including payout intervals, thresholds, and effects on other generators; not time until the next payout.", rate);
 						else ImGui::SetTooltip("Change in the amount paid each payout: %+.15g. Faster payouts are not counted.", rate);
 					}
 				}
@@ -1135,7 +1145,7 @@ namespace {
 				auto barHeight = separateTimers ? (ImGui::GetFrameHeight() - 1) / 2 : 0.0f;
 				ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2{ImGui::GetStyle().ItemSpacing.x, 1});
 				if(separateTimers) {
-					if(owned > 0) RenderPayoutBar(manual, i, ImVec2{120, barHeight});
+					if(manual.State().Generators[i].Owned() > 0) RenderPayoutBar(manual, i, ImVec2{120, barHeight});
 					else ImGui::Dummy(ImVec2{120, barHeight});
 				}
 				bool shown = false;
@@ -1160,7 +1170,11 @@ namespace {
 		if(!RenderLiveStats(state, opponent.Session(), true)) return;
 		ImGui::SeparatorText("Generators");
 		for(size_t i = 0; i < state.Economy->Generators.size(); ++i)
-			ImGui::Text("%s: %zu", state.Economy->Generators[i].Name.c_str(), opponent.Session().State().Generators[i].Count);
+		{
+			auto& item = opponent.Session().State().Generators[i];
+			if(state.Economy->ProducesGenerators()) ImGui::Text("%s: %s (%zu bought)", state.Economy->Generators[i].Name.c_str(), FormatAmount(item.Owned()).c_str(), item.Count);
+			else ImGui::Text("%s: %zu", state.Economy->Generators[i].Name.c_str(), item.Count);
+		}
 		ImGui::SeparatorText("Actions");
 		if(ImGui::BeginChild("Opponent purchases", ImVec2{0, 180}, ImGuiChildFlags_Borders)) {
 			auto follow = ImGui::GetScrollY() >= ImGui::GetScrollMaxY();

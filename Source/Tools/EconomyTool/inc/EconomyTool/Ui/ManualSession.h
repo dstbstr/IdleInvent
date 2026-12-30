@@ -48,6 +48,8 @@ namespace EconomyTool::Ui {
 		std::expected<bool, std::string> PerformAction(size_t actionIndex);
 		std::expected<std::map<std::string, double>, std::string> IncomeRates(std::optional<size_t> purchase, bool perPayout = false, size_t quantity = 1) const;
 		std::expected<std::map<std::string, double>, std::string> PurchaseGain(size_t generatorIndex, bool perPayout, size_t quantity) const;
+		// Output of one generator alone, with additional purchases.
+		std::expected<double, std::string> Production(size_t generatorIndex, size_t additional, bool perPayout) const;
 		ManualSession(GE::Economy economy, GE::SimulationState start, GE::SimulationOptions options);
 		GE::Economy m_Economy;
 		GE::SimulationState m_State;

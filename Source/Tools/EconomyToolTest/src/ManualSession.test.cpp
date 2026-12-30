@@ -619,3 +619,18 @@ namespace {
 		EXPECT_EQ(session->Stop(), GE::SimulationStop::EventLimit);
 	}
 }
+
+TEST(ManualSessionChainTest, ProducedUnitsRaiseIncomeAndPreviewShowsProducedGenerators) {
+	GE::Economy economy{.Name = "Chain", .Generators = {
+		{.Name = "Miners", .OutputResource = "points", .Income = GE::Curve{"x"}, .Costs = {{"points", GE::Curve{"10 + x"}}}},
+		{.Name = "Drills", .Income = GE::Curve{"2 * x"}, .Costs = {{"points", GE::Curve{"1000"}}}, .Produces = "Miners"}}};
+	GE::SimulationState start{.Generators = {{1, ZeroTime}, {1, ZeroTime}}};
+	auto session = EconomyTool::Ui::ManualSession::Create(economy, start, {.Goal = GE::SimulationGoal::TimeLimit,
+		.TimeLimit = OneSecond * 10, .Targets = {{"points", 100}}});
+	ASSERT_TRUE(session) << session.error();
+	ASSERT_TRUE(session->Advance(OneSecond * 2));
+	EXPECT_DOUBLE_EQ(session->State().Generators[0].Owned(), 5);
+	EXPECT_DOUBLE_EQ(session->IncomeRates()->at("points"), 5);
+	EXPECT_DOUBLE_EQ(session->Costs(0)->at("points"), 11);
+	EXPECT_DOUBLE_EQ(session->PurchaseIncomeGain(1, 1)->at("Miners"), 2);
+}

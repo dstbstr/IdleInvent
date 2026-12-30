@@ -5,7 +5,7 @@ using namespace EconomyTool;
 
 TEST(EconomyTemplatesTest, ClickAcademyCreatesIndependentNamedSeedsWithoutMechanics) {
 	auto templates = BuiltInEconomyTemplates();
-	ASSERT_EQ(templates.size(), 1u);
+	ASSERT_EQ(templates.size(), 2u);
 	auto& academy = templates.front();
 	EXPECT_EQ(academy.Id, "click_academy");
 	auto economy = academy.CreateEconomy("My Academy");
@@ -34,4 +34,13 @@ TEST(EconomyTemplatesTest, ClickAcademyCreatesIndependentNamedSeedsWithoutMechan
 	EXPECT_EQ(second->Generators.front().Name, "Students");
 	EXPECT_EQ(second->Name, "Another Academy");
 	EXPECT_FALSE(academy.CreateEconomy(" \t"));
+}
+
+TEST(EconomyTemplatesTest, RevolutionChainBuildsEarlierGeneratorsAndCanStartByClicking) {
+	auto economy = BuiltInEconomyTemplates()[1].CreateEconomy("Chain");
+	ASSERT_TRUE(economy) << economy.error();
+	ASSERT_EQ(economy->Generators.size(), 4u);
+	EXPECT_EQ(economy->Generators[1].Produces, "Miners");
+	EXPECT_EQ(economy->Generators[3].Produces, "Factories");
+	EXPECT_TRUE(economy->Click);
 }

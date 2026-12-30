@@ -684,3 +684,23 @@ namespace {
 		EXPECT_TRUE(scenarios.ListScenarios(4).empty());
 	}
 }
+
+namespace {
+	TEST_F(ScenarioFilesTest, GeneratorChainsRoundTripAndReplayProducedAmounts) {
+		ScenarioFiles files(Root);
+		auto scenario = MakeScenario();
+		scenario.Economy.Generators.push_back({.Name = "Barn", .Income = GE::Curve{"x"},
+			.Costs = {{"food", GE::Curve{"100"}}}, .Produces = "Farm"});
+		scenario.Inputs.Generators.push_back({.Count = 1});
+		auto id = files.CreateScenario(1, scenario);
+		auto run = MakeRun(scenario);
+		ASSERT_GT(run.Result.FinalState.Generators[0].Produced, 0);
+		auto loaded = files.ListRuns(1, id);
+		EXPECT_TRUE(loaded.empty());
+		auto runId = files.SaveRun(1, id, run);
+		auto saved = files.ListRuns(1, id).at(runId);
+		ASSERT_TRUE(saved.Value) << saved.Error;
+		EXPECT_EQ(saved.Value->Economy.Generators[1].Produces, "Farm");
+		EXPECT_DOUBLE_EQ(saved.Value->Result.FinalState.Generators[0].Produced, run.Result.FinalState.Generators[0].Produced);
+	}
+}

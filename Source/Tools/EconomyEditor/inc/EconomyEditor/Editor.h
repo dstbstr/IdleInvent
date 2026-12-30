@@ -34,6 +34,7 @@ namespace EconomyEditor {
 		Result RemoveGenerator(size_t index);
 		Result RenameGenerator(size_t index, std::string name);
 		Result SetOutput(size_t index, std::string resource);
+		Result SetProduces(size_t index, std::string generator);
 		// Curves are evaluated with other counts at zero and this generator at 0 and 1000.
 		Result SetIncomeCurve(size_t index, std::string expression);
 		Result SetIntervalCurve(size_t index, std::string expression);

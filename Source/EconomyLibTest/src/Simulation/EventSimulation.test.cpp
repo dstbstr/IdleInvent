@@ -1,3 +1,5 @@
+#include <GE/Economy/GeneratorMarshaller.h>
+#include <sstream>
 #include <GE/Simulation/EventSimulation.h>
 #include <GE/Simulation/ExperimentalStrategies.h>
 #include <GE/Simulation/IStrategy.h>
@@ -1408,5 +1410,79 @@ namespace {
 		EXPECT_DOUBLE_EQ(result->Samples.back().Resources.at("crystal").Income, 0);
 		options.Targets["wood"] = -1;
 		EXPECT_FALSE(RunEventSimulation(economy, state, options, StrategyKind::Greedy, 0));
+	}
+}
+
+namespace GE {
+	namespace {
+		Economy Chain() {
+			return {.Name = "Chain", .Generators = {
+				{.Name = "Miners", .OutputResource = "points", .Income = Curve{"x"}, .Costs = {{"points", Curve{"10"}}},
+					.Thresholds = {{.Index = 3, .IncomeMultiplier = 2}}},
+				{.Name = "Drills", .Income = Curve{"x"}, .Costs = {{"points", Curve{"1000"}}}, .Produces = "Miners"}}};
+		}
+	}
+
+	TEST(GeneratorChainTest, ProducedUnitsAddIncomeButNotCostsOrMilestones) {
+		auto economy = Chain();
+		SimulationState state{.Generators = {{1, ZeroTime}, {2, ZeroTime}}};
+		SimulationOptions options{.Goal = SimulationGoal::TimeLimit, .TimeLimit = OneSecond * 3, .Targets = {{"points", 1000000}}};
+		auto result = RunEventSimulation(economy, state, options, StrategyKind::Greedy, 0);
+		ASSERT_TRUE(result) << result.error();
+		auto& miners = result->FinalState.Generators[0];
+		// Payouts happen together using the amounts owned before them: 1, 3, then 5 miners.
+		// Miners buy 1 more at t=3 once 9 points become 10.
+		EXPECT_DOUBLE_EQ(miners.Produced, 6);
+		EXPECT_EQ(result->FinalState.Generators[1].Count, 2u);
+		EXPECT_DOUBLE_EQ(result->FinalState.Generators[1].Produced, 0);
+	}
+
+	TEST(GeneratorChainTest, RejectsInvalidChainsAndUnsupportedStrategies) {
+		auto economy = Chain();
+		SimulationState state{.Generators = {{1, ZeroTime}, {0, ZeroTime}}};
+		SimulationOptions options{.Goal = SimulationGoal::TimeLimit, .TimeLimit = OneSecond, .Targets = {{"points", 100}}};
+		EXPECT_FALSE(RunEventSimulation(economy, state, options, StrategyKind::MilestoneHybrid, 0));
+		economy.Generators[1].Produces = "Drills";
+		EXPECT_FALSE(RunEventSimulation(economy, state, options, StrategyKind::Greedy, 0));
+	}
+
+	TEST(GeneratorChainTest, OpportunistBuysProducersOnlyWhenTheyPayBackInTime) {
+		auto economy = Chain();
+		SimulationState state{.Resources = {}, .Generators = {{1, ZeroTime}, {0, ZeroTime}}};
+		state.Resources.AddBalance("points", 1000);
+		economy.Generators[0].Costs.at("points") = Curve{"1000000"};
+		SimulationOptions options{.Goal = SimulationGoal::TimeLimit, .TimeLimit = OneSecond * 10,
+			.Maximize = TimeLimitMeasure::Balance, .Targets = {{"points", 1000000}}};
+		// One drill returns about t^2 / 2 points, so 1000 points take about 45 seconds.
+		auto result = RunEventSimulation(economy, state, options, StrategyKind::ExtendedOpportunist, 0);
+		ASSERT_TRUE(result) << result.error();
+		EXPECT_EQ(result->FinalState.Generators[1].Count, 0u);
+		options.TimeLimit = OneSecond * 100;
+		result = RunEventSimulation(economy, state, options, StrategyKind::ExtendedOpportunist, 0);
+		ASSERT_TRUE(result) << result.error();
+		EXPECT_GT(result->FinalState.Generators[1].Count, 0u);
+	}
+
+	TEST(GeneratorChainTest, HillClimbReplaysAndImprovesChainPurchases) {
+		auto economy = Chain();
+		economy.Generators[0].Costs.at("points") = Curve{"10 * 1.5 ^ x"};
+		SimulationState state{.Generators = {{1, ZeroTime}, {0, ZeroTime}}};
+		SimulationOptions options{.Goal = SimulationGoal::TimeLimit, .TimeLimit = OneSecond * 120,
+			.Maximize = TimeLimitMeasure::Balance, .Targets = {{"points", 1000000}}};
+		auto source = RunEventSimulation(economy, state, options, StrategyKind::Greedy, 0);
+		ASSERT_TRUE(source) << source.error();
+		std::vector<size_t> sequence;
+		for(auto& action : source->Actions) sequence.push_back(action.GeneratorIndex);
+		auto result = RunHillClimb(economy, state, options, sequence);
+		ASSERT_TRUE(result && *result) << result.error();
+		EXPECT_GE((*result)->Best.Samples.back().Resources.at("points").Balance, source->Samples.back().Resources.at("points").Balance);
+	}
+
+	TEST(GeneratorChainTest, TextFormatRoundTripsProducedGenerator) {
+		std::stringstream stream;
+		SerializeGenerators(Chain(), stream);
+		auto loaded = DeserializeGenerators(stream);
+		EXPECT_EQ(loaded.Generators[1].Produces, "Miners");
+		EXPECT_TRUE(loaded.Generators[1].OutputResource.empty());
 	}
 }

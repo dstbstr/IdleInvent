@@ -164,10 +164,12 @@ namespace EconomyTool::Ui::Screens::DesignEconomy {
 		auto& state = GetWorkspace();
 		if(auto completed = state.Worker.Poll()) Receive(state, std::move(*completed));
 		auto& settings = state.Settings;
-		auto& academy = BuiltInEconomyTemplates().front();
+		auto templates = BuiltInEconomyTemplates();
+		auto found = std::ranges::find(templates, settings.Template, &EconomyTemplate::Id);
+		auto& chosen = found == templates.end() ? templates.front() : *found;
 		auto running = Running();
 		auto blocked = running || Unsaved(state);
-		auto resource = state.StartingPoint ? state.StartingPoint->Generators.front().OutputResource : academy.Generators.front().OutputResource;
+		auto resource = state.StartingPoint ? state.StartingPoint->Generators.front().OutputResource : chosen.Generators.front().OutputResource;
 		auto balanceLabel = "Target Wealth (" + resource + ")";
 		auto incomeLabel = "Target Income/s (" + resource + ")";
 		float labelWidth{};
@@ -184,8 +186,16 @@ namespace EconomyTool::Ui::Screens::DesignEconomy {
 			ImGui::TableNextColumn();
 			ImGui::TextUnformatted("Template");
 			ImGui::SetNextItemWidth(-1);
-			if(ImGui::BeginCombo("##Template", state.StartingPoint ? state.StartingPoint->Name.c_str() : academy.Name.c_str())) {
-				if(ImGui::Selectable(academy.Name.c_str(), !state.StartingPoint)) state.StartingPoint.reset();
+			if(ImGui::BeginCombo("##Template", state.StartingPoint ? state.StartingPoint->Name.c_str() : chosen.Name.c_str())) {
+				for(auto& option : templates) {
+					if(ImGui::Selectable(option.Name.c_str(), !state.StartingPoint && option.Id == chosen.Id)) {
+						// Follow the template's name until the player has typed their own.
+						if(settings.Name == "My " + chosen.Name) settings.Name = "My " + option.Name;
+						settings.Template = option.Id;
+						state.StartingPoint.reset();
+					}
+					if(ImGui::IsItemHovered()) ImGui::SetTooltip("%s", option.Description.c_str());
+				}
 				ImGui::BeginDisabled(!Simulation::SelectedEconomy() || !Simulation::CanRefresh());
 				if(ImGui::Selectable("Use selected economy")) {
 					try {
@@ -213,7 +223,7 @@ namespace EconomyTool::Ui::Screens::DesignEconomy {
 				ImGui::EndDisabled();
 				ImGui::EndCombo();
 			}
-			if(!state.StartingPoint && ImGui::IsItemHovered()) ImGui::SetTooltip("%s", academy.Description.c_str());
+			if(!state.StartingPoint && ImGui::IsItemHovered()) ImGui::SetTooltip("%s", chosen.Description.c_str());
 			ImGui::TableNextColumn();
 			ImGui::TextUnformatted("Name");
 			ImGui::SetNextItemWidth(-1);

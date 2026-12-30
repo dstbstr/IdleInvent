@@ -27,6 +27,8 @@ namespace {
 			return std::unexpected("Target balance must be positive and finite.");
 		if(!std::isfinite(design.IncomeGoal) || design.IncomeGoal <= 0)
 			return std::unexpected("Target income must be positive and finite.");
+		if(std::ranges::find(BuiltInEconomyTemplates(), design.Template, &EconomyTemplate::Id) == BuiltInEconomyTemplates().end())
+			return std::unexpected("Unknown economy template: " + design.Template);
 		if(static_cast<size_t>(design.Objective) >= ObjectiveNames.size())
 			return std::unexpected("Unknown objective.");
 		if(design.PlayTimeMinutes < 1 || design.SearchTimeSeconds < 1 || design.Candidates < 1 || design.Candidates > 5)
@@ -60,12 +62,12 @@ namespace EconomyTool {
 	std::expected<EconomyDesignSetup, std::string> PrepareEconomyDesign(const EconomyDesign& design, const GE::Economy* startingPoint) {
 		if(auto valid = Validate(design); !valid) return std::unexpected(valid.error());
 		auto seed = startingPoint ? std::expected<GE::Economy, std::string>{*startingPoint}
-			: BuiltInEconomyTemplates().front().CreateEconomy(design.Name);
+			: std::ranges::find(BuiltInEconomyTemplates(), design.Template, &EconomyTemplate::Id)->CreateEconomy(design.Name);
 		if(!seed) return std::unexpected(seed.error());
 		if(seed->Generators.empty()) return std::unexpected("The starting economy needs generators.");
 		auto resource = seed->Generators.front().OutputResource;
 		for(auto& generator : seed->Generators)
-			if(generator.OutputResource != resource || generator.Costs.size() != 1 || !generator.Costs.contains(resource))
+			if((generator.Produces.empty() && generator.OutputResource != resource) || generator.Costs.size() != 1 || !generator.Costs.contains(resource))
 				return std::unexpected("Design currently supports single-resource economies only.");
 		seed->Name = design.Name;
 		auto prestige = design.Prestige / 100;
@@ -211,7 +213,7 @@ namespace EconomyTool {
 		if(auto valid = Validate(design); !valid) throw std::invalid_argument(valid.error());
 		auto path = directory / "design.json";
 		auto temporary = directory / "design.json.tmp";
-		auto text = Json{{"version", 1}, {"name", design.Name}, {"objective", DesignObjectiveName(design.Objective)},
+		auto text = Json{{"version", 1}, {"name", design.Name}, {"template", design.Template}, {"objective", DesignObjectiveName(design.Objective)},
 			{"goal", design.Goal}, {"income_goal", design.IncomeGoal}, {"play_minutes", design.PlayTimeMinutes},
 			{"search_seconds", design.SearchTimeSeconds}, {"candidates", design.Candidates}, {"prestige", design.Prestige},
 			{"milestones", design.Milestones}, {"clicking", design.Clicking}, {"waiting", design.Waiting},
@@ -254,6 +256,7 @@ namespace EconomyTool {
 		};
 		EconomyDesign design;
 		design.Name = value.at("name").get<std::string>();
+		design.Template = value.value("template", design.Template);
 		design.Objective = ParseDesignObjective(value.value("objective", std::string(DesignObjectiveName(design.Objective))));
 		design.Goal = value.at("goal").get<double>();
 		design.IncomeGoal = value.value("income_goal", design.IncomeGoal);

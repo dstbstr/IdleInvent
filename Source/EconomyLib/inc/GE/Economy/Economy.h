@@ -43,6 +43,17 @@ namespace GE {
 		std::optional<BaseTime> IncomeTick{};
 		BaseTime TimePerPayout(const Generator& generator, const Math::VarMap& vars) const;
 		double IncomePerSecond(const Generator& generator, const Math::VarMap& vars) const;
+		bool ProducesGenerators() const {
+			for(auto& generator : Generators) if(!generator.Produces.empty()) return true;
+			return false;
+		}
+		// The earlier generator that this one produces, if any.
+		std::optional<size_t> ProducedIndex(size_t index) const {
+			auto& target = Generators[index].Produces;
+			if(!target.empty())
+				for(size_t i = 0; i < index; ++i) if(Generators[i].Name == target) return i;
+			return std::nullopt;
+		}
 		double PrestigeMultiplier(size_t level) const { return Prestige ? Prestige->Multiplier(level) : 1; }
 		bool ValidAction(size_t index) const {
 			return index < Generators.size() || (index == Generators.size() && Prestige) || (index == Generators.size() + 1 && Click);

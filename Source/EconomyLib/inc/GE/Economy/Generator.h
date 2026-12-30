@@ -22,8 +22,12 @@ namespace GE {
 		BaseTime TimePerIncome{OneSecond};
 		Curve PayoutIntervalMultiplier{};
 		std::vector<Threshold> Thresholds{};
+		// When set, each payout adds units of this earlier generator instead of a resource.
+		std::string Produces{};
 
 		f64 GetIncomePerPayout(const Math::VarMap& vars) const;
+		// Income uses the owned amount as x; milestones still use the purchased counts in vars.
+		f64 GetIncomePerPayout(const Math::VarMap& vars, f64 owned) const;
 		BaseTime GetTimePerPayout(const Math::VarMap& vars) const;
 		f64 GetIncomePerSecond(const Math::VarMap& vars) const;
 		PurchaseCost GetCosts(const Math::VarMap& vars) const;

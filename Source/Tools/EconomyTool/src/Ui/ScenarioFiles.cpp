@@ -66,6 +66,7 @@ namespace EconomyTool::Ui {
 					{"timePerIncome", generator.TimePerIncome.count()},
 					{"payoutIntervalMultiplier", SerializeCurve(generator.PayoutIntervalMultiplier)},
 					{"thresholds", std::move(thresholds)}});
+				if(!generator.Produces.empty()) generators.back()["produces"] = generator.Produces;
 			}
 			json result{{"name", economy.Name}, {"generators", std::move(generators)}};
 			if(economy.IncomeTick) result["incomeTick"] = economy.IncomeTick->count();
@@ -123,6 +124,7 @@ namespace EconomyTool::Ui {
 					.Income = DeserializeCurve(item.at("income")),
 					.TimePerIncome = BaseTime{item.at("timePerIncome").get<BaseTime::rep>()},
 					.PayoutIntervalMultiplier = DeserializeCurve(item.at("payoutIntervalMultiplier"))};
+				generator.Produces = item.value("produces", "");
 				for(auto it = item.at("costs").begin(); it != item.at("costs").end(); ++it)
 					generator.Costs.emplace(it.key(), DeserializeCurve(it.value()));
 				for(const auto& threshold : item.at("thresholds")) {
@@ -339,8 +341,10 @@ namespace EconomyTool::Ui {
 
 		json SerializeRun(const SimulationRun& run) {
 			json generatorStates = json::array();
-			for(const auto& generator : run.Result.FinalState.Generators)
+			for(const auto& generator : run.Result.FinalState.Generators) {
 				generatorStates.push_back({{"count", generator.Count}, {"payoutElapsedMilliseconds", generator.PayoutElapsed.count()}});
+				if(generator.Produced > 0) generatorStates.back()["produced"] = generator.Produced;
+			}
 			json actions = json::array();
 			for(const auto& action : run.Result.Actions)
 				actions.push_back({{"generatorIndex", action.GeneratorIndex}, {"elapsedMilliseconds", action.Elapsed.count()}});
@@ -392,7 +396,8 @@ namespace EconomyTool::Ui {
 			finalState.ClickUpgrades = result.value("clickUpgrades", size_t{0});
 			finalState.ClickPhase = result.value("clickPhase", 0u);
 			for(const auto& generator : result.at("finalGenerators"))
-				finalState.Generators.push_back({generator.at("count").get<size_t>(), BaseTime{generator.at("payoutElapsedMilliseconds").get<BaseTime::rep>()}});
+				finalState.Generators.push_back({generator.at("count").get<size_t>(), BaseTime{generator.at("payoutElapsedMilliseconds").get<BaseTime::rep>()},
+					generator.value("produced", 0.0)});
 			GE::EventSimulationResult decodedResult{
 				.Stop = ParseStop(result.at("stop").get<std::string>()),
 				.FinalState = std::move(finalState),
