@@ -18,6 +18,7 @@ These are research notes, not claims of globally optimal play or verified measur
 | [Candidate diversity](candidate-diversity.md) | Playthrough distance between saved variations |
 | [Late click share](late-click-share.md) | Keeping clicking relevant late in designed economies |
 | [Finalist batch widths](finalist-throughput.md) | Generation throughput and fitness at 4, 8, 16 and 32 finalists |
+| [Search scaling and long-run pacing](scaling.md) | What makes evaluations slow, and opening long designs with small numbers |
 | [Curve evaluation](curve-evaluation.md) | Click caching, literal caching and scalar evaluation |
 | [Search strategies](search-strategies.md) | Hybrid, optimizers, A*, milestones and prestige |
 | [Pacing and playtests](pacing-playtests.md) | Fitness calibration and generated economy variants |

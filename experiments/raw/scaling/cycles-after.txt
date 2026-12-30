@@ -1,0 +1,139 @@
+### ({}, 11)
+score 0.66 first 1e8.4 bonus 1.69e+05 (233.22629484772946 * 1721005.323772613 ^ p) * 562 pen {'forced_wa_wait': 0.34, 'later_clishare': 0.26, 'maximum_w_wait': 0.79, 'opening_c_cost': 0.64, 'purchase__rate': 0.53}
+  len    2083s buys [6, 0, 0, 0, 0] clicks 5 gap    656s at +543 end 1e10.1
+  len    1181s buys [26, 0, 0, 0, 0] clicks 19 gap    569s at +612 end 1e16.4
+  len    6315s buys [48, 1, 0, 0, 0] clicks 33 gap   2216s at +4099 end 1e22.6
+  len    4506s buys [63, 21, 0, 0, 0] clicks 50 gap   2408s at +2098 end 1e28.8
+  len    9572s buys [80, 39, 3, 0, 0] clicks 60 gap   2918s at +3897 end 1e35.1
+  len    2593s buys [100, 56, 24, 0, 0] clicks 71 gap    879s at +1713 end 1e41.3
+  len    2416s buys [116, 75, 41, 0, 0] clicks 85 gap   2144s at +272 end 1e47.5
+  len    2340s buys [133, 92, 60, 16, 0] clicks 100 gap   1868s at +472 end 1e53.8
+  len    4994s buys [150, 110, 77, 34, 0] clicks 111 gap   4857s at +137 end 1e60.0
+### ({}, 12)
+score 0.69 first 1e-2.3 bonus 9.58e+04 (235.66674906353813 * 862928.7935370723 ^ p) * 0.0 pen {'final_wai_wait': 0.27, 'forced_wa_wait': 0.42, 'later_clishare': 0.21, 'maximum_w_wait': 0.83, 'opening_c_cost': 0.44, 'purchase__rate': 0.25}
+  len    2045s buys [4, 0, 0, 0, 0] clicks 4 gap    630s at +1415 end 1e-1.1
+  len     575s buys [25, 0, 0, 0, 0] clicks 18 gap    204s at +237 end 1e4.9
+  len    1659s buys [45, 1, 0, 0, 0] clicks 33 gap    432s at +1227 end 1e10.8
+  len    2876s buys [62, 20, 0, 0, 0] clicks 49 gap   1018s at +1858 end 1e16.7
+  len    4773s buys [79, 39, 0, 0, 0] clicks 59 gap   3808s at +965 end 1e22.7
+  len    2261s buys [100, 56, 19, 0, 0] clicks 71 gap    730s at +1531 end 1e28.6
+  len    2107s buys [114, 73, 37, 0, 0] clicks 83 gap   1408s at +699 end 1e34.5
+  len    3194s buys [130, 89, 55, 14, 0] clicks 100 gap   1191s at +2003 end 1e40.5
+  len    3155s buys [147, 107, 72, 31, 0] clicks 109 gap   2614s at +541 end 1e46.4
+  len    1751s buys [164, 124, 89, 50, 11] clicks 120 gap    391s at +879 end 1e52.4
+  len   11603s buys [183, 143, 109, 69, 32] clicks 133 gap  11005s at +597 end 1e60.0
+### ({}, 13)
+score 0.63 first 1e-4.5 bonus 1.38e+05 (5580.161219191163 * 1336028.300230814 ^ p) * 0.00 pen {'later_clishare': 0.52, 'maximum_w_wait': 0.95, 'opening_c_cost': 0.6, 'prestige_cycle': 0.38, 'progressiphase': 0.41, 'purchase__rate': 0.5}
+  len    1156s buys [0, 0, 0, 0, 0] clicks 5 gap    505s at +0 end 1e-1.6
+  len      14s buys [17, 0, 0, 0, 0] clicks 19 gap     10s at +4 end 1e4.5
+  len      15s buys [35, 0, 0, 0, 0] clicks 36 gap      6s at +9 end 1e10.6
+  len      22s buys [55, 12, 0, 0, 0] clicks 51 gap      8s at +14 end 1e16.8
+  len      99s buys [75, 34, 0, 0, 0] clicks 67 gap     37s at +27 end 1e22.9
+  len     423s buys [100, 55, 19, 0, 0] clicks 82 gap    188s at +236 end 1e29.0
+  len    2011s buys [114, 74, 39, 0, 0] clicks 97 gap   1079s at +932 end 1e35.1
+  len    3436s buys [132, 91, 58, 18, 0] clicks 111 gap   2583s at +853 end 1e41.3
+  len   15919s buys [150, 110, 75, 37, 0] clicks 124 gap  15181s at +738 end 1e47.4
+  len    4721s buys [168, 128, 93, 56, 17] clicks 136 gap   3375s at +1345 end 1e53.5
+  len    8184s buys [185, 146, 112, 74, 36] clicks 149 gap   7784s at +400 end 1e60.0
+### ({}, 14)
+score 0.70 first 1e-3.7 bonus 1.19e+05 (317.7460304450892 * 1074690.7381728303 ^ p) * 0.0 pen {'forced_wa_wait': 0.33, 'later_clishare': 0.21, 'maximum_w_wait': 0.83, 'opening_c_cost': 0.55, 'purchase__rate': 0.26}
+  len    2351s buys [5, 0, 0, 0, 0] clicks 2 gap    566s at +1257 end 1e-2.2
+  len     699s buys [26, 0, 0, 0, 0] clicks 19 gap    134s at +564 end 1e3.8
+  len    1484s buys [46, 0, 0, 0, 0] clicks 33 gap    481s at +1003 end 1e9.9
+  len    3116s buys [63, 18, 0, 0, 0] clicks 49 gap   1216s at +1900 end 1e15.9
+  len    4646s buys [81, 38, 0, 0, 0] clicks 60 gap   3729s at +916 end 1e21.9
+  len    2754s buys [100, 56, 17, 0, 0] clicks 72 gap   1290s at +1464 end 1e28.0
+  len    3406s buys [116, 73, 36, 0, 0] clicks 85 gap   2396s at +1010 end 1e34.0
+  len    3391s buys [132, 90, 54, 15, 0] clicks 100 gap   1431s at +1960 end 1e40.0
+  len    3595s buys [149, 108, 71, 33, 0] clicks 111 gap   2866s at +729 end 1e46.1
+  len     733s buys [166, 125, 88, 51, 13] clicks 122 gap    169s at +565 end 1e52.1
+  len    9825s buys [186, 144, 108, 71, 34] clicks 136 gap   9480s at +345 end 1e60.0
+### ({'generators': 20}, 11)
+score 0.60 first 1e-2.7 bonus 2.64e+04 (820.3301143098649 * 139458.49815225505 ^ p) * 0.0 pen {'final_wai_wait': 0.25, 'later_clishare': 0.28, 'maximum_w_wait': 0.95, 'opening_c_cost': 0.48, 'prestige_count': 0.33, 'prestige_cycle': 0.41, 'progressiphase': 0.46, 'purchase__rate': 0.86}
+  len    4824s buys [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] clicks 1 gap   4645s at +179 end 1e-0.3
+  len   13290s buys [5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] clicks 4 gap  13289s at +0 end 1e4.8
+  len    3284s buys [28, 19, 12, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] clicks 17 gap   3283s at +1 end 1e9.9
+  len    2208s buys [50, 39, 31, 25, 15, 6, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] clicks 28 gap   2207s at +1 end 1e15.1
+  len    1054s buys [63, 56, 50, 39, 32, 25, 17, 10, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] clicks 38 gap   1053s at +1 end 1e20.2
+  len     288s buys [78, 70, 63, 55, 50, 39, 33, 27, 19, 12, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0] clicks 50 gap    286s at +1 end 1e25.4
+  len     126s buys [100, 85, 78, 70, 63, 56, 50, 41, 35, 29, 24, 12, 0, 0, 0, 0, 0, 0, 0, 0] clicks 57 gap    124s at +1 end 1e30.5
+  len      49s buys [115, 107, 100, 90, 83, 76, 70, 63, 57, 51, 42, 34, 25, 15, 6, 0, 0, 0, 0, 0] clicks 69 gap     47s at +1 end 1e35.7
+  len      40s buys [130, 122, 115, 107, 100, 91, 85, 78, 72, 66, 58, 50, 40, 32, 25, 15, 9, 0, 0, 0] clicks 79 gap     39s at +1 end 1e40.8
+  len      32s buys [145, 138, 130, 123, 115, 108, 102, 100, 88, 81, 74, 66, 58, 50, 40, 32, 25, 16, 10, 3] clicks 88 gap     31s at +1 end 1e46.0
+  len      11s buys [162, 155, 147, 140, 132, 125, 119, 113, 106, 100, 91, 83, 75, 67, 58, 51, 42, 35, 27, 23] clicks 100 gap     10s at +1 end 1e51.1
+  len   10794s buys [197, 189, 182, 174, 167, 160, 153, 147, 141, 135, 127, 119, 111, 103, 100, 85, 78, 71, 63, 56] clicks 118 gap  10791s at +2 end 1e60.1
+### ({'generators': 20}, 12)
+score 0.81 first 1e3.3 bonus 2.58e+04 (139.89724380077715 * 375125.99161257874 ^ p) * 10 pen {'forced_wa_wait': 0.23, 'later_clishare': 0.27, 'maximum_w_wait': 0.69, 'progressiphase': 0.31}
+  len    2193s buys [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] clicks 2 gap   1772s at +422 end 1e4.2
+  len    1672s buys [25, 15, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] clicks 16 gap    383s at +1289 end 1e9.8
+  len    2377s buys [43, 35, 28, 19, 12, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] clicks 29 gap    472s at +1905 end 1e15.3
+  len    3146s buys [63, 56, 50, 40, 32, 25, 17, 10, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] clicks 41 gap    449s at +1619 end 1e20.9
+  len    2613s buys [79, 72, 64, 57, 50, 41, 35, 28, 24, 13, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0] clicks 51 gap    571s at +2043 end 1e26.5
+  len    2900s buys [100, 91, 84, 77, 70, 63, 56, 50, 41, 35, 27, 18, 10, 0, 0, 0, 0, 0, 0, 0] clicks 64 gap    589s at +2311 end 1e32.0
+  len    6391s buys [118, 110, 103, 100, 87, 80, 73, 67, 60, 54, 50, 37, 29, 24, 12, 5, 0, 0, 0, 0] clicks 74 gap    972s at +5420 end 1e37.6
+  len    4261s buys [135, 128, 120, 113, 106, 100, 91, 84, 77, 71, 64, 56, 50, 39, 31, 25, 15, 10, 0, 0] clicks 85 gap   1593s at +2668 end 1e43.2
+  len    2277s buys [154, 147, 140, 133, 126, 118, 112, 105, 100, 90, 83, 75, 68, 60, 52, 43, 36, 30, 25, 14] clicks 100 gap    765s at +1512 end 1e48.8
+  len    2048s buys [173, 166, 159, 152, 144, 137, 131, 124, 117, 111, 104, 100, 86, 79, 71, 64, 57, 50, 41, 34] clicks 107 gap   1751s at +297 end 1e54.3
+  len    6120s buys [192, 185, 177, 170, 163, 156, 149, 143, 136, 129, 122, 114, 107, 100, 89, 82, 75, 68, 61, 55] clicks 118 gap   5942s at +178 end 1e60.0
+### ({'generators': 20}, 13)
+score 0.76 first 1e2.9 bonus 2.68e+04 (7186.211223064329 * 147483.3807963062 ^ p) * 127. pen {'forced_wa_wait': 0.59, 'maximum_w_wait': 0.85, 'prestige_cycle': 0.23, 'progressiphase': 0.36, 'purchase__rate': 0.43}
+  len   12972s buys [10, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] clicks 6 gap   4358s at +8614 end 1e6.0
+  len    4336s buys [29, 20, 11, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] clicks 18 gap   2231s at +2105 end 1e11.1
+  len    4886s buys [50, 38, 30, 25, 12, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] clicks 29 gap   1459s at +3427 end 1e16.3
+  len    3286s buys [66, 58, 50, 39, 31, 25, 14, 6, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] clicks 40 gap   1546s at +1740 end 1e21.5
+  len    2336s buys [83, 75, 67, 58, 50, 41, 33, 26, 18, 11, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0] clicks 52 gap   1283s at +1052 end 1e26.6
+  len    2273s buys [102, 100, 84, 76, 67, 59, 52, 50, 37, 30, 25, 14, 5, 0, 0, 0, 0, 0, 0, 0] clicks 62 gap    538s at +1735 end 1e31.8
+  len     908s buys [120, 111, 103, 100, 85, 77, 70, 63, 56, 50, 40, 33, 26, 18, 10, 0, 0, 0, 0, 0] clicks 73 gap    168s at +422 end 1e37.0
+  len     522s buys [137, 128, 120, 112, 104, 100, 87, 80, 73, 66, 59, 52, 43, 36, 29, 22, 12, 1, 0, 0] clicks 84 gap    104s at +419 end 1e42.1
+  len     305s buys [153, 144, 136, 128, 120, 112, 104, 100, 89, 82, 75, 68, 61, 54, 50, 38, 30, 25, 12, 7] clicks 93 gap     43s at +262 end 1e47.3
+  len     107s buys [175, 166, 158, 150, 142, 134, 126, 119, 112, 105, 100, 90, 83, 76, 69, 61, 53, 46, 35, 27] clicks 106 gap     18s at +89 end 1e52.5
+  len    4068s buys [195, 187, 179, 171, 162, 154, 147, 140, 133, 126, 119, 112, 105, 100, 90, 82, 74, 66, 58, 50] clicks 118 gap   3853s at +215 end 1e60.0
+### ({'generators': 20}, 14)
+score 0.66 first 1e9.4 bonus 7.05e+03 (1977.6329228427887 * 43509.037216297715 ^ p) * 87 pen {'forced_wa_wait': 0.54, 'later_clishare': 0.24, 'maximum_w_wait': 0.69, 'opening_c_cost': 0.68, 'progressiphase': 0.27, 'purchase__rate': 0.21}
+  len    7664s buys [6, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] clicks 6 gap   1754s at +5911 end 1e11.2
+  len    2038s buys [25, 15, 9, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] clicks 16 gap    395s at +1643 end 1e15.9
+  len    2657s buys [42, 35, 27, 17, 10, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] clicks 28 gap    415s at +2241 end 1e20.5
+  len    2931s buys [59, 51, 42, 34, 26, 17, 11, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] clicks 37 gap    546s at +2385 end 1e25.2
+  len    2678s buys [74, 66, 58, 50, 41, 33, 27, 23, 14, 6, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] clicks 50 gap    359s at +2320 end 1e29.8
+  len    1371s buys [89, 81, 73, 65, 57, 50, 42, 36, 30, 25, 16, 7, 0, 0, 0, 0, 0, 0, 0, 0] clicks 56 gap    220s at +441 end 1e34.4
+  len    1531s buys [107, 100, 89, 81, 73, 66, 60, 54, 50, 41, 34, 25, 16, 8, 0, 0, 0, 0, 0, 0] clicks 66 gap    191s at +1340 end 1e39.1
+  len    1246s buys [122, 115, 107, 100, 89, 82, 76, 70, 64, 58, 51, 41, 33, 25, 15, 6, 0, 0, 0, 0] clicks 76 gap    289s at +956 end 1e43.7
+  len    1894s buys [137, 130, 122, 114, 106, 100, 91, 85, 79, 73, 66, 58, 50, 40, 32, 25, 15, 8, 0, 0] clicks 85 gap    407s at +1487 end 1e48.3
+  len     919s buys [151, 143, 135, 127, 119, 112, 106, 100, 100, 87, 79, 71, 63, 55, 50, 37, 30, 25, 14, 8] clicks 93 gap    189s at +729 end 1e53.0
+  len   11071s buys [172, 164, 156, 148, 140, 133, 127, 121, 115, 109, 102, 100, 84, 76, 68, 60, 53, 50, 36, 29] clicks 105 gap   9600s at +1471 end 1e60.0
+### ({'minutes': 60}, 11)
+score 0.78 first 1e1.7 bonus 5.24e+07 (233.22629484772946 * 2480750730.8638787 ^ p) * 9. pen {'final_wai_wait': 0.3, 'later_clishare': 0.23, 'maximum_w_wait': 0.93, 'prestige_cycle': 0.26, 'purchase__rate': 0.38}
+  len     156s buys [5, 0, 0, 0, 0] clicks 5 gap     44s at +39 end 1e3.4
+  len     158s buys [35, 0, 0, 0, 0] clicks 27 gap    103s at +55 end 1e12.8
+  len     649s buys [63, 20, 0, 0, 0] clicks 50 gap    485s at +165 end 1e22.1
+  len     477s buys [89, 50, 14, 0, 0] clicks 66 gap    132s at +345 end 1e31.6
+  len     952s buys [116, 75, 41, 0, 0] clicks 85 gap    875s at +77 end 1e40.9
+  len    1069s buys [141, 101, 67, 26, 0] clicks 105 gap    973s at +96 end 1e50.3
+  len     137s buys [164, 124, 91, 51, 16] clicks 120 gap    127s at +10 end 1e60.1
+### ({'minutes': 60}, 12)
+score 0.80 first 1e2.7 bonus 5.15e+07 (207.2379182530227 * 2315417000.930323 ^ p) * 26.5 pen {'later_clishare': 0.28, 'maximum_w_wait': 0.94, 'prestige_cycle': 0.25, 'purchase__rate': 0.43}
+  len     116s buys [4, 0, 0, 0, 0] clicks 5 gap     36s at +43 end 1e3.7
+  len      63s buys [35, 0, 0, 0, 0] clicks 28 gap     17s at +46 end 1e13.1
+  len     310s buys [64, 23, 0, 0, 0] clicks 50 gap    146s at +164 end 1e22.5
+  len     416s buys [89, 51, 14, 0, 0] clicks 68 gap    133s at +283 end 1e31.8
+  len     924s buys [116, 76, 41, 0, 0] clicks 88 gap    858s at +67 end 1e41.2
+  len    1191s buys [142, 103, 68, 27, 0] clicks 107 gap   1113s at +78 end 1e50.6
+  len     580s buys [168, 129, 100, 55, 15] clicks 125 gap    541s at +39 end 1e60.0
+### ({'minutes': 60}, 13)
+score 0.75 first 1e2.5 bonus 4.19e+07 (60512.6151927913 * 959601607.880148 ^ p) * 23.839 pen {'later_clishare': 0.5, 'maximum_w_wait': 0.95, 'prestige_cycle': 0.41, 'progressiphase': 0.25, 'purchase__rate': 0.6}
+  len     231s buys [1, 0, 0, 0, 0] clicks 7 gap     71s at +0 end 1e6.2
+  len       7s buys [28, 0, 0, 0, 0] clicks 30 gap      3s at +5 end 1e15.1
+  len      11s buys [56, 14, 0, 0, 0] clicks 52 gap      5s at +6 end 1e24.1
+  len      62s buys [86, 50, 10, 0, 0] clicks 74 gap     39s at +23 end 1e33.1
+  len     532s buys [114, 73, 37, 0, 0] clicks 96 gap    410s at +122 end 1e42.1
+  len    1629s buys [139, 100, 64, 27, 0] clicks 116 gap   1524s at +105 end 1e51.1
+  len    1127s buys [165, 126, 90, 54, 15] clicks 135 gap    992s at +135 end 1e60.0
+### ({'minutes': 60}, 14)
+score 0.74 first 1e3.5 bonus 2.57e+07 (140.79610159597888 * 1641849848.5140564 ^ p) * 53 pen {'later_clishare': 0.24, 'maximum_w_wait': 0.95, 'prestige_cycle': 0.39, 'progressiphase': 0.37, 'purchase__rate': 0.57}
+  len      46s buys [0, 0, 0, 0, 0] clicks 5 gap     13s at +27 end 1e4.9
+  len       7s buys [29, 0, 0, 0, 0] clicks 28 gap      2s at +5 end 1e14.1
+  len      42s buys [58, 21, 0, 0, 0] clicks 50 gap     15s at +27 end 1e23.3
+  len     257s buys [85, 50, 12, 0, 0] clicks 71 gap     92s at +165 end 1e32.5
+  len    1116s buys [112, 76, 39, 0, 0] clicks 91 gap   1028s at +88 end 1e41.7
+  len    1627s buys [136, 101, 65, 25, 0] clicks 110 gap   1294s at +333 end 1e51.0
+  len     504s buys [161, 126, 90, 51, 13] clicks 127 gap    421s at +83 end 1e60.0
