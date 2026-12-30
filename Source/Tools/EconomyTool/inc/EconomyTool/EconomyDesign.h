@@ -22,6 +22,8 @@ namespace EconomyTool {
 		// Typical time between payouts; the search varies around it.
 		double PayoutSeconds{2};
 		std::optional<double> TargetMatch{0.85};
+		// Minimum playthrough distance between candidates.
+		double Diversity{0.1};
 		int Workers{0};
 		bool operator==(const EconomyDesign&) const = default;
 	};

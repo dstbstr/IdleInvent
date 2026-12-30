@@ -148,6 +148,9 @@ namespace GE {
 	void SetCount(Math::VarMap& vars, const Generator& gen, size_t count) {
 		auto value = static_cast<f64>(count);
 		vars["x"] = value;
-		vars[std::format("{}_Count", gen.Name)] = value;
+		// Reuses one buffer because simulations call this for every candidate.
+		thread_local std::string name;
+		name.assign(gen.Name).append("_Count");
+		vars[name] = value;
 	}
 }

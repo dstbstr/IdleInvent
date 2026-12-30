@@ -242,6 +242,21 @@ TEST(GenerationTest, EarlyMatchRequiresEnoughCandidatesAndAllTheirFinalScoresMee
 	EXPECT_TRUE(ValidateGenerationSettings(settings));
 }
 
+TEST(GenerationTest, DeferredEarlyMatchOptimizesCandidatesBeforeStopping) {
+	auto settings = Settings();
+	settings.DeferredOptimization = true;
+	settings.TargetMatch = 0.0001;
+	settings.Keep = 2;
+	auto result = GenerateEconomies(Example(), Targets(), settings);
+	ASSERT_TRUE(result) << result.error();
+	EXPECT_EQ(result->Stop, "Target match");
+	ASSERT_EQ(result->Candidates.size(), 2u);
+	for(auto& candidate : result->Candidates) {
+		EXPECT_TRUE(candidate.Optimized);
+		EXPECT_GE(candidate.Fitness.Score, *settings.TargetMatch);
+	}
+}
+
 TEST(GenerationTest, IntelligentFinalistsUseMilestoneBenchmarkWithAndWithoutThresholdsAndPrestigeBenchmarkWithPrestige) {
 	for(auto mode : {0, 1, 2}) {
 		auto scenario = Example();

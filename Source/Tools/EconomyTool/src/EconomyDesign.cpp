@@ -43,6 +43,8 @@ namespace {
 			return std::unexpected("Payout speed must be within [0.5, 10] seconds.");
 		if(design.TargetMatch && (!std::isfinite(*design.TargetMatch) || *design.TargetMatch <= 0 || *design.TargetMatch > 1))
 			return std::unexpected("Target match must be within (0, 1].");
+		if(!(design.Diversity >= 0 && design.Diversity <= 1))
+			return std::unexpected("Diversity must be within [0, 1].");
 		if(design.Workers < 0) return std::unexpected("Workers must be nonnegative; zero selects automatically.");
 		return {};
 	}
@@ -195,11 +197,14 @@ namespace EconomyTool {
 		search.DeferredOptimization = true;
 		search.CalibrateTarget = timed;
 		search.Keep = design.Candidates;
+		search.MinimumDiversity = design.Diversity;
 		search.Finalists = std::max(search.Finalists, design.Candidates);
 		search.SearchSeconds = design.SearchTimeSeconds;
 		search.Workers = design.Workers;
 		search.TargetMatch = design.TargetMatch;
 		search.MutationPercent = 75;
+		// Larger passes keep more workers busy between barriers.
+		search.Variations = 16;
 		search.MaxPasses = search.StalledPasses = std::numeric_limits<int>::max();
 		search.OptimizerPasses = 1;
 		search.OptimizerRestarts = 0;
@@ -222,6 +227,7 @@ namespace EconomyTool {
 			{"payout_seconds", design.PayoutSeconds},
 			{"pace_minimum", design.PaceMinimum}, {"pace_maximum", design.PaceMaximum}, {"pace_seconds", design.PaceSeconds},
 			{"workers", design.Workers},
+			{"diversity", design.Diversity},
 			{"target_match", design.TargetMatch ? Json(*design.TargetMatch) : Json(nullptr)}}.dump(2) + "\n";
 		std::filesystem::create_directories(directory);
 		if(std::filesystem::exists(temporary)) throw std::runtime_error("Design temporary file already exists.");
@@ -268,6 +274,7 @@ namespace EconomyTool {
 		design.Clicking = value.at("clicking").get<double>();
 		design.Waiting = value.at("waiting").get<double>();
 		design.ProgressionConsistency = value.value("progression_consistency", design.ProgressionConsistency);
+		design.Diversity = value.value("diversity", design.Diversity);
 		design.SharedIncomeTick = value.value("shared_income_tick", design.SharedIncomeTick);
 		design.PayoutSeconds = value.value("payout_seconds", design.PayoutSeconds);
 		design.PaceMinimum = value.value("pace_minimum", design.PaceMinimum);

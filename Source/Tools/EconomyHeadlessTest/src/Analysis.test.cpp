@@ -129,7 +129,7 @@ TEST_F(AnalysisRpcTest, ClickShareProfilesScoreNormalizedRunsAndGeneration) {
 	params["settings"]["target_match"] = 0.5;
 	generated = Call("generation.run", params);
 	ASSERT_TRUE(generated.contains("result")) << generated.dump();
-	EXPECT_EQ(generated["result"]["stop"], "Screening target match");
+	EXPECT_EQ(generated["result"]["stop"], "Target match");
 	ASSERT_FALSE(generated["result"]["candidates"].empty());
 	EXPECT_EQ(generated["result"]["candidates"][0]["magnitudes"].size(), 1u);
 	params["settings"]["target_match"] = 101;

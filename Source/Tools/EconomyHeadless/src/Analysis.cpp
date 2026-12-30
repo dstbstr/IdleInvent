@@ -517,7 +517,7 @@ namespace {
 			auto& value = Object(params, "design");
 			constexpr std::array keys{"name", "template", "objective", "goal", "income_goal", "play_minutes", "search_seconds", "candidates", "prestige", "milestones",
 				"clicking", "waiting", "progression_consistency", "shared_income_tick", "payout_seconds", "workers", "target_match",
-				"pace_minimum", "pace_maximum", "pace_seconds"};
+				"pace_minimum", "pace_maximum", "pace_seconds", "diversity"};
 			for(auto& [key, item] : value.items())
 				if(std::ranges::find(keys, key) == keys.end()) throw std::invalid_argument("Unknown design setting: " + key);
 			if(value.contains("name")) design.Name = Text(value, "name");
@@ -539,6 +539,7 @@ namespace {
 			design.PaceMaximum = Number(value, "pace_maximum", design.PaceMaximum);
 			design.PaceSeconds = Number(value, "pace_seconds", design.PaceSeconds);
 			design.Workers = Integer(value, "workers", design.Workers);
+			design.Diversity = Number(value, "diversity", design.Diversity);
 			if(value.contains("target_match")) design.TargetMatch = value.at("target_match").is_null()
 				? std::nullopt : std::optional{Number(value, "target_match", 0)};
 		}

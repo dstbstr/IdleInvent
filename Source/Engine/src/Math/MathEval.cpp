@@ -2,8 +2,9 @@
 #include "Math/MathTokenizer.h"
 #include "Math/MathParser.h"
 
-#include <map>
+#include <array>
 #include <clocale>
+#include <map>
 
 namespace {
 }
@@ -25,14 +26,16 @@ namespace Math {
 	template<typename TVariable>
 	static f64 Evaluate(std::span<const ExpressionToken> postfix, TVariable variable,
 		std::span<const std::optional<f64>> literals) {
-		std::vector<f64> stack;
-		stack.reserve(postfix.size());
+		// Evaluation is hot, so typical expressions avoid a heap allocation.
+		std::array<f64, 64> local;
+		std::vector<f64> large(postfix.size() > local.size() ? postfix.size() : 0);
+		auto stack = large.empty() ? local.data() : large.data();
+		size_t depth = 0;
 
+		auto push = [&](f64 value) { stack[depth++] = value; };
 		auto pop = [&] {
-			if (stack.empty()) throw std::invalid_argument("Stack underflow");
-			auto val = stack.back();
-			stack.pop_back();
-			return val;
+			if (depth == 0) throw std::invalid_argument("Stack underflow");
+			return stack[--depth];
 			};
 
 		for (size_t i = 0; i < postfix.size(); ++i) {
@@ -40,33 +43,35 @@ namespace Math {
 			switch (token.Type) {
 				using enum ExpressionTokenType;
 			case Number:
-				stack.push_back(!literals.empty() && literals[i] ? *literals[i] : std::stod(token.Text));
+				push(!literals.empty() && literals[i] ? *literals[i] : std::stod(token.Text));
 				break;
 			case Variable:
-				stack.push_back(variable(token.Text));
+				push(variable(token.Text));
 				break;
 
 			case UnaryOperator: {
 				auto val = pop();
 				if (token.Text == "-") val = -val;
 				else if (token.Text != "+") throw std::invalid_argument("Unknown unary operator: " + std::string(token.Text));
-				stack.push_back(val);
+				push(val);
 				break;
 			}
 			case BinaryOperator: {
 				auto right = pop();
 				auto left = pop();
 				f64 value = 0.0;
-				if (token.Text == "+") value = left + right;
-				else if (token.Text == "-") value = left - right;
-				else if (token.Text == "*") value = left * right;
-				else if (token.Text == "/") {
+				switch (token.Text.size() == 1 ? token.Text.front() : '\0') {
+				case '+': value = left + right; break;
+				case '-': value = left - right; break;
+				case '*': value = left * right; break;
+				case '/':
 					if (right == 0.0) throw std::invalid_argument("Division by zero");
 					value = left / right;
+					break;
+				case '^': value = std::pow(left, right); break;
+				default: throw std::invalid_argument("Unknown binary operator: " + std::string(token.Text));
 				}
-				else if (token.Text == "^") value = std::pow(left, right);
-				else throw std::invalid_argument("Unknown binary operator: " + std::string(token.Text));
-				stack.push_back(value);
+				push(value);
 				break;
 			}
 			case Function: {
@@ -80,17 +85,17 @@ namespace Math {
 				}
 				else if (token.Text == "sqrt") val = std::sqrt(val);
 				else throw std::invalid_argument("Unknown function: " + std::string(token.Text));
-				stack.push_back(val);
+				push(val);
 				break;
 			}
 			default: throw std::invalid_argument("Unexpected token type in postfix expression");
 			}
 
-			if (!std::isfinite(stack.back())) throw std::invalid_argument("Non-finite result during evaluation");
+			if (!std::isfinite(stack[depth - 1])) throw std::invalid_argument("Non-finite result during evaluation");
 		}
 
-		if (stack.size() != 1) throw std::invalid_argument("Invalid expression: stack size not equal to 1 after evaluation");
-		return stack.back();
+		if (depth != 1) throw std::invalid_argument("Invalid expression: stack size not equal to 1 after evaluation");
+		return stack[0];
 	}
 
 	f64 Eval(std::span<const ExpressionToken> postfix, const VarMap& variables) {

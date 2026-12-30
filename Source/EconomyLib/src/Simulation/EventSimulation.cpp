@@ -743,7 +743,13 @@ namespace {
 namespace GE {
 	std::expected<double, std::string> PrestigeRequirement(const PrestigeRule& rule, size_t level) {
 		try {
-			auto value = Curve{rule.Requirement}.Evaluate({{"p", static_cast<double>(level)}});
+			// Simulations ask after every event, so the last parsed requirement is reused.
+			thread_local std::pair<std::string, Curve> parsed;
+			if(parsed.first != rule.Requirement) {
+				parsed.second = Curve{rule.Requirement};
+				parsed.first = rule.Requirement;
+			}
+			auto value = parsed.second.Evaluate({{"p", static_cast<double>(level)}});
 			if(!std::isfinite(value) || value <= 0) return std::unexpected("Prestige requirement must be finite and positive.");
 			return value;
 		} catch(const std::logic_error& error) { return std::unexpected(std::string("Invalid prestige curve (use p for level): ") + error.what()); }

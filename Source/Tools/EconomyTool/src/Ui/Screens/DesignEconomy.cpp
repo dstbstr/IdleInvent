@@ -313,6 +313,11 @@ namespace EconomyTool::Ui::Screens::DesignEconomy {
 			ImGui::EndDisabled();
 			SearchRow("Candidates to Keep");
 			ImGui::SliderInt("##Candidates", &settings.Candidates, 1, 5);
+			SearchRow("Diversity");
+			auto diversity = static_cast<float>(settings.Diversity);
+			if(ImGui::SliderFloat("##Diversity", &diversity, 0, 1, "%.2f", ImGuiSliderFlags_AlwaysClamp))
+				settings.Diversity = diversity;
+			if(ImGui::IsItemHovered()) ImGui::SetTooltip("How different candidates must play from each other (0 = off). High values may lead to longer searches and fewer results.");
 			SearchRow("Workers");
 			ImGui::InputInt("##Workers", &settings.Workers);
 			if(ImGui::IsItemHovered()) ImGui::SetTooltip("0 = Auto (logical processors minus one). Explicit budgets are capped at logical processors.");
@@ -342,8 +347,12 @@ namespace EconomyTool::Ui::Screens::DesignEconomy {
 		if(running) {
 			if(ImGui::Button("Cancel (keep completed candidates)")) state.Worker.Cancel();
 			ImGui::SameLine();
-			ImGui::Text("Generating: %.0f s", std::chrono::duration<double>(std::chrono::steady_clock::now() - state.Started).count());
-			if(auto progress = state.Worker.Progress()) {
+			auto progress = state.Worker.Progress();
+			// The search pauses while promising candidates are optimized.
+			auto optimizing = progress && progress->Diagnostics.FinalizationQueued > progress->Diagnostics.Finalization.Started;
+			ImGui::Text("%s: %.0f s", optimizing ? "Optimizing best candidates" : "Searching",
+				std::chrono::duration<double>(std::chrono::steady_clock::now() - state.Started).count());
+			if(progress) {
 				ImGui::Text("Evaluated: %zu | Rejected: %zu | Kept: %zu", progress->Evaluated, progress->Rejected, progress->Kept);
 				if(progress->BestScore) ImGui::Text("Best match: %.1f%%", *progress->BestScore * 100);
 				if(!progress->LastRejection.empty()) ImGui::TextWrapped("Last rejection: %s", progress->LastRejection.c_str());
@@ -355,7 +364,7 @@ namespace EconomyTool::Ui::Screens::DesignEconomy {
 		if(!state.Result) return;
 		ImGui::Text("%s | %zu candidates", state.Result->Stop.c_str(), state.Result->Candidates.size());
 		if(state.Result->DeferredOptimization && state.Result->Stop == "Cancelled" && !state.Result->Candidates.empty())
-			ImGui::TextDisabled("Cancelled: candidates show screening matches and unoptimized runs.");
+			ImGui::TextDisabled("Cancelled: unoptimized candidates show screening matches.");
 		RenderGenerationDiagnostics(state.Result->Diagnostics, state.Result->Workers);
 		if(state.Result->Candidates.empty()) {
 			ImGui::TextWrapped("No completed candidates. %s", state.Result->LastRejection.c_str());

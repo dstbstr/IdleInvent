@@ -9,6 +9,7 @@
 #include <limits>
 #include <map>
 #include <random>
+#include <set>
 #include <ranges>
 #include <span>
 #include <stdexcept>
@@ -476,11 +477,16 @@ namespace {
 		size_t Duplicates{}, TooSimilar{}, Filtered{};
 	};
 
+	template<typename T>
+	bool Similar(const T& left, const T& right, double minimumDistance) {
+		return SamePlaythrough(RunOf(left).Result, RunOf(right).Result) || PlaythroughDistance(ProfileOf(left), ProfileOf(right)) < minimumDistance;
+	}
+
 	// Keeps the best-scoring entries whose playthroughs are neither identical nor closer than the minimum distance.
 	template<typename T>
 	Selection Retain(std::vector<T>& kept, T candidate, size_t limit, double minimumDistance) {
 		auto same = [&](const T& existing) { return SamePlaythrough(RunOf(existing).Result, RunOf(candidate).Result); };
-		auto close = [&](const T& existing) { return same(existing) || PlaythroughDistance(ProfileOf(existing), ProfileOf(candidate)) < minimumDistance; };
+		auto close = [&](const T& existing) { return Similar(existing, candidate, minimumDistance); };
 		Selection selection;
 		auto better = std::find_if(kept.begin(), kept.end(), [&](const T& existing) { return ScoreOf(existing) >= ScoreOf(candidate) && close(existing); });
 		if(better != kept.end()) {
@@ -813,10 +819,27 @@ namespace EconomyTool {
 				output.OptimizerCompletedPasses += candidate.Optimized->HillClimb->CompletedPasses;
 			}
 		};
+		// Deferred candidates that have already been optimized, and the playthroughs they came from.
+		std::vector<GenerationCandidate> finalized;
+		std::set<std::pair<std::vector<size_t>, BaseTime>> tried;
+		// Screened versions of candidates that met the target, so near-copies don't compete for the remaining places.
+		std::vector<GenerationCandidate> winners;
+		// A perfect set cannot improve, so it also ends searches without a target.
+		auto enough = std::min(settings.TargetMatch.value_or(1.0), 1.0 - 1e-9);
+		auto won = [&](const GenerationCandidate& candidate) {
+			return std::ranges::any_of(winners, [&](auto& winner) { return Similar(winner, candidate, settings.MinimumDiversity); });
+		};
+		auto playthrough = [](const Ui::SimulationRun& run) {
+			std::vector<size_t> purchases;
+			for(auto& action : run.Result.Actions) purchases.push_back(action.GeneratorIndex);
+			return std::pair{std::move(purchases), run.Result.Elapsed};
+		};
 		auto report = [&] {
 			output.Diagnostics.WallSeconds = std::chrono::duration<double>(Clock::now() - started).count();
-			if(progress) progress({output.Passes, output.Evaluated, output.Rejected, output.Candidates.size(),
-				output.Candidates.empty() ? std::nullopt : std::optional{output.Candidates.front().Fitness.Score}, output.LastRejection,
+			auto& best = finalized.empty() ? output.Candidates : finalized;
+			if(progress) progress({output.Passes, output.Evaluated, output.Rejected,
+				std::min(finalized.size() + output.Candidates.size(), static_cast<size_t>(settings.Keep)),
+				best.empty() ? std::nullopt : std::optional{best.front().Fitness.Score}, output.LastRejection,
 				output.Diagnostics, output.Workers});
 		};
 		auto screen = [&](const std::vector<double>& magnitudes, const std::vector<std::optional<GenerationShape>>& shapes,
@@ -870,6 +893,55 @@ namespace EconomyTool {
 			output.Diagnostics.Screening.Add(screened.Timing);
 			if(!screened.Error.empty()) reject(screened.Error);
 		};
+		auto finalSettings = settings;
+		finalSettings.IntelligentFinalists = false;
+		// Candidates are optimized side by side, sharing the workers, to keep the wait short.
+		auto finalize = [&](std::vector<GenerationCandidate>& pending) {
+			output.Diagnostics.FinalizationQueued += pending.size();
+			report();
+			auto concurrent = std::max(size_t{1}, std::min(output.Workers, pending.size()));
+			std::vector<std::optional<std::expected<GenerationCandidate, std::string>>> results(pending.size());
+			std::mutex progressMutex;
+			auto finalStarted = Clock::now();
+			RunBatch(pending.size(), concurrent, [&](size_t i) {
+				if(token.stop_requested()) return;
+				auto& candidate = pending[i];
+				GenerationDiagnostics timing;
+				auto workers = std::max(size_t{1}, output.Workers / concurrent);
+				auto result = Finalize(candidate.Source, candidate.Magnitudes, candidate.Shapes,
+					candidate.PayoutIntervals, targets, finalSettings, workers, token, timing);
+				// Re-optimizing the rescaled economy can find a better path (especially for chains), so rescale until it settles.
+				double scale = 1;
+				auto passes = candidate.Source.Economy.ProducesGenerators() ? 3 : 1;
+				for(int pass = 0; settings.CalibrateTarget && pass < passes && result && !token.stop_requested(); ++pass) {
+					if(pass && std::abs(TargetRatio(*result->Optimized) - 1) <= 0.02) break;
+					GenerationDiagnostics rescale;
+					result = Calibrate(*result, targets, finalSettings, workers, token, rescale, candidate.Source.Economy, scale);
+					// Rescaling is part of the same finalist, so only its time and optimizations are added.
+					timing.Finalization.WorkerSeconds += rescale.Finalization.WorkerSeconds;
+					timing.Optimization.Add(rescale.Optimization);
+				}
+				std::lock_guard lock(progressMutex);
+				results[i] = std::move(result);
+				output.Diagnostics.Finalization.Add(timing.Finalization);
+				output.Diagnostics.Optimization.Add(timing.Optimization);
+				report();
+			});
+			output.Diagnostics.FinalizationWallSeconds += std::chrono::duration<double>(Clock::now() - finalStarted).count();
+			for(size_t i = 0; i < results.size(); ++i) {
+				if(!results[i] || token.stop_requested()) continue;
+				auto& result = *results[i];
+				if(!result) { reject(result.error()); continue; }
+				auto& candidate = pending[i];
+				result->ThresholdMultipliers = candidate.ThresholdMultipliers;
+				result->TickSpeeds = candidate.TickSpeeds;
+				recordOptimization(*result);
+				if(result->Fitness.Score >= enough) winners.push_back(candidate);
+				Retain(finalized, std::move(*result), static_cast<size_t>(settings.Keep), settings.MinimumDiversity);
+				report();
+			}
+		};
+		bool targetMet = false;
 		std::vector<double> original(dimensions, 1);
 		std::vector<std::optional<GenerationShape>> originalShapes(shapeGroups.size());
 		std::vector<BaseTime> originalIntervals;
@@ -983,7 +1055,8 @@ namespace EconomyTool {
 					}
 					batch.push_back({std::move(magnitudes), std::move(shapes), std::move(intervals), std::move(thresholds), std::move(speeds),
 						std::move(prestige)});
-					if(batch.size() == output.Workers) evaluate();
+					// Several runs per worker avoid idle threads at each barrier, while progress still updates in large passes.
+					if(batch.size() == output.Workers * 4) evaluate();
 				}
 			}
 			evaluate();
@@ -1023,64 +1096,58 @@ namespace EconomyTool {
 				recordOptimization(*candidate);
 				output.Evaluations.push_back({candidate->Fitness.Score, candidate->Timing});
 				improved |= Retain(parents, *candidate, static_cast<size_t>(settings.Starts), minimumDistance).Added;
-				Retain(output.Candidates, std::move(*candidate), static_cast<size_t>(settings.Keep), minimumDistance);
+				if(!settings.DeferredOptimization || (!tried.contains(playthrough(candidate->Source)) && !won(*candidate)))
+					Retain(output.Candidates, std::move(*candidate), static_cast<size_t>(settings.Keep), minimumDistance);
 			}
 			++output.Passes;
 			stalled = improved ? 0 : stalled + 1;
 			report();
-			// A perfect set cannot improve, so it also ends searches without a target.
-			auto enough = std::min(settings.TargetMatch.value_or(1.0), 1.0 - 1e-9);
-			if(output.Candidates.size() >= static_cast<size_t>(settings.Keep) && output.Candidates.back().Fitness.Score >= enough) {
-				output.Stop = settings.DeferredOptimization ? "Screening target match" : "Target match"; break;
+			auto keep = static_cast<size_t>(settings.Keep);
+			auto matching = [&](const std::vector<GenerationCandidate>& candidates) {
+				return static_cast<size_t>(std::ranges::count_if(candidates, [&](auto& candidate) { return candidate.Fitness.Score >= enough; }));
+			};
+			if(!settings.DeferredOptimization) targetMet = output.Candidates.size() >= keep && matching(output.Candidates) >= keep;
+			else if(!token.stop_requested()) {
+				// Screening only predicts the final score, so optimize promising candidates now and keep searching if they fall short.
+				std::vector<GenerationCandidate> pending;
+				auto needed = keep - std::min(keep, matching(finalized));
+				for(auto& candidate : output.Candidates)
+					if(pending.size() < needed && candidate.Fitness.Score >= enough) pending.push_back(candidate);
+				if(!pending.empty()) {
+					finalize(pending);
+					if(!token.stop_requested()) for(auto& candidate : pending) {
+						auto key = playthrough(candidate.Source);
+						std::erase_if(output.Candidates, [&](auto& other) { return playthrough(other.Source) == key; });
+						tried.insert(std::move(key));
+					}
+					std::erase_if(output.Candidates, won);
+				}
+				targetMet = matching(finalized) >= keep;
 			}
+			if(targetMet) { output.Stop = "Target match"; break; }
 			if(stalled >= static_cast<size_t>(settings.StalledPasses)) { output.Stop = "No improvement"; break; }
 		}
 		if(token.stop_requested()) output.Stop = "Cancelled";
 		else if(deadline.Token().stop_requested()) output.Stop = "Time budget";
 		else if(output.Stop.empty()) output.Stop = "Pass limit";
-		if(settings.DeferredOptimization && !token.stop_requested()) {
-			auto finalSettings = settings;
-			finalSettings.IntelligentFinalists = false;
-			std::vector<GenerationCandidate> finalized;
-			auto hadCandidates = !output.Candidates.empty();
-			output.Diagnostics.FinalizationQueued = output.Candidates.size();
-			report();
-			for(auto& candidate : output.Candidates) {
-				if(token.stop_requested()) break;
-				GenerationDiagnostics timing;
-				auto finalStarted = Clock::now();
-				auto result = Finalize(candidate.Source, candidate.Magnitudes, candidate.Shapes,
-					candidate.PayoutIntervals, targets, finalSettings, output.Workers, token, timing);
-				// Re-optimizing the rescaled economy can find a better path (especially for chains), so rescale until it settles.
-				double scale = 1;
-				auto passes = candidate.Source.Economy.ProducesGenerators() ? 3 : 1;
-				for(int pass = 0; settings.CalibrateTarget && pass < passes && result && !token.stop_requested(); ++pass) {
-					if(pass && std::abs(TargetRatio(*result->Optimized) - 1) <= 0.02) break;
-					GenerationDiagnostics rescale;
-					result = Calibrate(*result, targets, finalSettings, output.Workers, token, rescale, candidate.Source.Economy, scale);
-					// Rescaling is part of the same finalist, so only its time and optimizations are added.
-					timing.Finalization.WorkerSeconds += rescale.Finalization.WorkerSeconds;
-					timing.Optimization.Add(rescale.Optimization);
-				}
-				output.Diagnostics.FinalizationWallSeconds += std::chrono::duration<double>(Clock::now() - finalStarted).count();
-				output.Diagnostics.Finalization.Add(timing.Finalization);
-				output.Diagnostics.Optimization.Add(timing.Optimization);
-				if(!result || token.stop_requested()) {
-					if(!token.stop_requested()) reject(result.error());
-					report();
-					continue;
-				}
-				result->ThresholdMultipliers = candidate.ThresholdMultipliers;
-				result->TickSpeeds = candidate.TickSpeeds;
-				recordOptimization(*result);
-				Retain(finalized, std::move(*result), static_cast<size_t>(settings.Keep), settings.MinimumDiversity);
-				report();
-			}
-			if(token.stop_requested()) output.Stop = "Cancelled";
-			else {
+		if(settings.DeferredOptimization) {
+			if(token.stop_requested()) {
+				// Keep what was already optimized, filling any space with screened candidates.
+				for(auto& candidate : output.Candidates)
+					if(finalized.size() < static_cast<size_t>(settings.Keep)) finalized.push_back(std::move(candidate));
+				std::stable_sort(finalized.begin(), finalized.end(), [](auto& a, auto& b) { return a.Fitness.Score > b.Fitness.Score; });
 				output.Candidates = std::move(finalized);
-				if(hadCandidates && output.Candidates.empty())
-					return std::unexpected("No candidates could be optimized. " + output.LastRejection);
+			} else {
+				if(!targetMet && !output.Candidates.empty()) finalize(output.Candidates);
+				if(token.stop_requested()) {
+					output.Stop = "Cancelled";
+					if(!finalized.empty()) output.Candidates = std::move(finalized);
+				} else {
+					auto attempted = !output.Candidates.empty() || !tried.empty();
+					output.Candidates = std::move(finalized);
+					if(attempted && output.Candidates.empty())
+						return std::unexpected("No candidates could be optimized. " + output.LastRejection);
+				}
 			}
 		}
 		output.Diagnostics.WallSeconds = std::chrono::duration<double>(Clock::now() - started).count();
