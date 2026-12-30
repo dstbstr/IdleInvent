@@ -449,6 +449,30 @@ TEST(FitnessTest, BuyingNothingGetsTheFullPurchasePacePenalty) {
 	EXPECT_DOUBLE_EQ(*result->Measurements[10].Penalty, 1);
 }
 
+TEST(FitnessTest, OpeningCostScoresPowersOfTenAsRescaledToTheTimedTarget) {
+	auto targets = Targets();
+	targets.PurchaseWait.Weight = targets.StreakLength.Weight = targets.CompletionTime.Weight = 0;
+	targets.OpeningCost = {0, 3, 1, 4};
+	auto run = Example();
+	run.Economy.Generators[0].Costs.at("food").SetExpression("100000 * 2 ^ x");
+	run.Economy.Generators[1].Costs.at("food").SetExpression("1000000 * 2 ^ x");
+	auto fixed = EvaluateFitness(run, targets);
+	ASSERT_TRUE(fixed) << fixed.error();
+	EXPECT_NEAR(*fixed->Measurements[16].Value, 5, 1e-9);
+	EXPECT_NEAR(*fixed->Measurements[16].Penalty, 2.0 / 6, 1e-9);
+	run.Inputs.Goal = run.Options.Goal = GE::SimulationGoal::TimeLimit;
+	run.Options.Maximize = GE::TimeLimitMeasure::Balance;
+	run.Result.Samples = {{.Elapsed = run.Result.Elapsed, .Resources = {{"food", {.Balance = 100000}}}}};
+	auto timed = EvaluateFitness(run, targets);
+	ASSERT_TRUE(timed) << timed.error();
+	EXPECT_NEAR(*timed->Measurements[16].Value, 2, 1e-9);
+	EXPECT_NEAR(*timed->Measurements[16].Penalty, 0, 1e-9);
+	run.Result.Samples.back().Resources.at("food").Balance = 0;
+	EXPECT_FALSE(EvaluateFitness(run, targets));
+	targets.OpeningCost.Curve = "x";
+	EXPECT_FALSE(EvaluateFitness(run, targets));
+}
+
 TEST(FitnessTest, FinalWaitIsSeparateFromPurchaseWaitsAndSupportsBothUnits) {
 	auto targets = Targets();
 	targets.FinalWait = {30, 30, 2, 30};

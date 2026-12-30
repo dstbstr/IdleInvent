@@ -2250,13 +2250,13 @@ namespace EconomyTool::Ui::Screens::Simulation {
 			percentFinalWait ? "Final wait (% of runtime)" : "Final wait (s)", "Accelerating stretches (%)", "Maximum wait (s)", "Progression phase (% of equal share)",
 			"Prestige resets", "Prestige cycles (% of target)", "Purchase pace", "Longest forced wait (s)", "Longest strategic wait (s)",
 			"Opening click income share (%)", "Later click income share (%)",
-			"Late click income share (%)"};
+			"Late click income share (%)", "Opening cost (power of ten)"};
 		std::array settings{&state.FitnessSettings.PurchaseWait, &state.FitnessSettings.StreakLength,
 			&state.FitnessSettings.CompletionTime, &state.FitnessSettings.OptimizationGain, &state.FitnessSettings.FinalWait,
 			&state.FitnessSettings.AcceleratingStretches, &state.FitnessSettings.MaximumWait, &state.FitnessSettings.ProgressionPhase,
 			&state.FitnessSettings.PrestigeCount, &state.FitnessSettings.PrestigeCycle, &state.FitnessSettings.PurchaseRate,
 			&state.FitnessSettings.ForcedWait, &state.FitnessSettings.StrategicWait, &state.FitnessSettings.OpeningClickShare, &state.FitnessSettings.LaterClickShare,
-			&state.FitnessSettings.LateClickShare};
+			&state.FitnessSettings.LateClickShare, &state.FitnessSettings.OpeningCost};
 		ImGui::InputDouble("Prestige cycle duration growth", &state.FitnessSettings.PrestigeCycleGrowth, 0, 0, "%.4g");
 		if(ImGui::IsItemHovered()) ImGui::SetTooltip("1 gives equal cycles; 1.4 targets each cycle 40%% longer, including the final push.");
 		if(ImGui::BeginTable("Fitness targets", 6, ImGuiTableFlags_Borders | ImGuiTableFlags_SizingStretchSame)) {
@@ -2274,7 +2274,8 @@ namespace EconomyTool::Ui::Screens::Simulation {
 				if(i == 9 && ImGui::IsItemHovered()) ImGui::SetTooltip("100 means the target duration for that cycle. Combine with prestige count to avoid rewarding a run with no resets.");
 				if(i == 10 && ImGui::IsItemHovered()) ImGui::SetTooltip("Generator and click upgrades in each tenth of the run up to the last purchase, per chosen time unit. Counts clicks with Buy Max: one per item every two seconds; resets are excluded.");
 				if((i == 11 || i == 12) && ImGui::IsItemHovered()) ImGui::SetTooltip("Enable either wait weight to split gaps at the first affordable purchase or prestige. Strategic means an option was available, not necessarily worthwhile.");
-				if(i >= 13 && ImGui::IsItemHovered()) ImGui::SetTooltip("Click income at 3 clicks/s as a share of total income in its output resource. Opening ends at the first higher-tier generator purchase, restarting after prestige; starting with a higher tier skips opening. Late covers the final third of the run. Shares and range penalties are time-weighted within each phase. Human runs use normalized replay.");
+				if(i == 16 && ImGui::IsItemHovered()) ImGui::SetTooltip("Cheapest first generator, as a power of ten: 0-3 means 1 to 1,000. Time-limit runs are measured as if rescaled to end at the target.");
+				if(i >= 13 && i < 16 && ImGui::IsItemHovered()) ImGui::SetTooltip("Click income at 3 clicks/s as a share of total income in its output resource. Opening ends at the first higher-tier generator purchase, restarting after prestige; starting with a higher tier skips opening. Late covers the final third of the run. Shares and range penalties are time-weighted within each phase. Human runs use normalized replay.");
 				ImGui::TableNextColumn();
 				if(i < 2) {
 					auto mode = target.Curve ? 1 : 0;
@@ -2375,6 +2376,7 @@ namespace EconomyTool::Ui::Screens::Simulation {
 					: i == 10 ? "Generator and click upgrades per minute of replay time."
 					: i == 11 ? "Longest continuous time with no affordable action."
 					: i == 12 ? "Longest time waiting while an action was affordable."
+					: i == 16 ? "Power of ten of the cheapest first generator cost. Time-limit runs are measured as if rescaled to end at the target."
 					: i >= 13 ? "Time-weighted click income share at 3 clicks/s. Range penalties are averaged over time; opening restarts after prestige. Late covers the final third of the run. An absent phase is unavailable, not zero."
 					: "Elapsed simulation seconds.");
 				for(auto value : {metric.Value, i < 2 || i == 7 || i == 9 || i >= 13 ? metric.Minimum : std::nullopt, i < 2 || i == 7 || i == 9 || i >= 13 ? metric.Maximum : std::nullopt}) {

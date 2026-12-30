@@ -81,7 +81,8 @@ namespace {
 			rule.Requirement = Decimal(first) + " * " + Decimal(growth) + " ^ p";
 		}
 		if(settings.VaryPrestigeBonus && (initial || !requirement))
-			rule.BonusPerLevel = std::uniform_real_distribution<double>(settings.MinimumPrestigeBonus, settings.MaximumPrestigeBonus)(random);
+			rule.BonusPerLevel = std::clamp(logarithmic(1 + settings.MinimumPrestigeBonus, 1 + settings.MaximumPrestigeBonus) - 1,
+				settings.MinimumPrestigeBonus, settings.MaximumPrestigeBonus);
 	}
 
 	double ShapeAnchor(const GE::Curve& curve, bool income) {
@@ -440,6 +441,48 @@ namespace {
 		std::vector<std::string> m_CountKeys;
 	};
 
+	// Changes to one tier spread over its neighbors once an economy has more than a few, since closely spaced tiers
+	// would otherwise swap places and be rejected. Smaller economies change each tier on its own.
+	class TierMagnitudes {
+	public:
+		TierMagnitudes(const GE::Economy& economy, const GenerationSettings& settings) : m_Tiers(economy.Generators.size()) {
+			if(m_Tiers <= Anchors) return;
+			for(size_t tier = 0; tier < m_Tiers; ++tier) {
+				size_t series = 0;
+				if(settings.VaryIncome) m_Places.push_back({series++, tier});
+				if(settings.VaryCosts) for(size_t i = 0; i < economy.Generators[tier].Costs.size(); ++i) m_Places.push_back({series++, tier});
+				m_Series = std::max(m_Series, series);
+			}
+		}
+
+		template<typename Change> void Randomize(std::vector<double>& magnitudes, Change change) const {
+			std::vector<std::array<double, Anchors>> anchors(m_Series);
+			for(auto& series : anchors) for(auto& anchor : series) anchor = change();
+			for(size_t i = 0; i < magnitudes.size(); ++i) {
+				if(i >= m_Places.size()) { magnitudes[i] *= std::exp(change()); continue; }
+				auto [series, tier] = m_Places[i];
+				auto position = static_cast<double>(tier) / static_cast<double>(m_Tiers - 1) * (Anchors - 1);
+				auto left = std::min(static_cast<size_t>(position), Anchors - 2);
+				magnitudes[i] *= std::exp(std::lerp(anchors[series][left], anchors[series][left + 1], position - static_cast<double>(left)));
+			}
+		}
+
+		void Mutate(std::vector<double>& magnitudes, size_t index, double change) const {
+			if(index >= m_Places.size()) { magnitudes[index] *= std::exp(change); return; }
+			auto [series, center] = m_Places[index];
+			auto width = static_cast<double>(m_Tiers) / Anchors;
+			for(size_t i = 0; i < m_Places.size(); ++i) {
+				auto distance = std::abs(static_cast<double>(m_Places[i].Tier) - static_cast<double>(center));
+				if(m_Places[i].Series == series && distance < width) magnitudes[i] *= std::exp(change * (1 - distance / width));
+			}
+		}
+	private:
+		static constexpr size_t Anchors = 5;
+		struct Place { size_t Series, Tier; };
+		std::vector<Place> m_Places;
+		size_t m_Tiers, m_Series{};
+	};
+
 	bool SamePlaythrough(const GE::EventSimulationResult& left, const GE::EventSimulationResult& right) {
 		if(left.Stop != right.Stop || left.Elapsed != right.Elapsed || left.Actions.size() != right.Actions.size()) return false;
 		for(size_t i = 0; i < left.Actions.size(); ++i)
@@ -603,7 +646,9 @@ namespace {
 
 	// Scaling every money amount together keeps all purchase timing and scales the final amount.
 	void ScaleMoney(GE::Economy& economy, double factor) {
-		auto scaled = [suffix = ") * " + std::format("{:.20f}", factor)](const std::string& expression) {
+		// Keeps significant digits even for tiny factors.
+		auto precision = std::max(20, 4 - static_cast<int>(std::floor(std::log10(factor))));
+		auto scaled = [suffix = ") * " + std::format("{:.{}f}", factor, precision)](const std::string& expression) {
 			return "(" + expression + suffix;
 		};
 		for(auto& generator : economy.Generators) {
@@ -842,6 +887,7 @@ namespace EconomyTool {
 				best.empty() ? std::nullopt : std::optional{best.front().Fitness.Score}, output.LastRejection,
 				output.Diagnostics, output.Workers});
 		};
+		TierMagnitudes tiers(scenario.Economy, settings);
 		auto screen = [&](const std::vector<double>& magnitudes, const std::vector<std::optional<GenerationShape>>& shapes,
 			const std::vector<BaseTime>& intervals, const std::vector<double>& thresholds, const std::vector<double>& speeds,
 			const std::optional<GE::PrestigeRule>& prestige, bool baseline = false) {
@@ -1020,7 +1066,7 @@ namespace EconomyTool {
 						std::vector<double>(thresholdRanges.size() * 3);
 					auto speeds = start < parents.size() ? parents[start].TickSpeeds : originalSpeeds;
 					if(start >= parents.size()) {
-						for(auto& magnitude : magnitudes) magnitude *= std::exp(change(random) * 3);
+						tiers.Randomize(magnitudes, [&] { return change(random) * 3; });
 						ResampleSharedShapes(shapes, sharedIncome, random);
 						ResampleSharedShapes(shapes, sharedCosts, random);
 						for(size_t i = 0; i < shapes.size(); ++i)
@@ -1048,8 +1094,11 @@ namespace EconomyTool {
 						auto index = dimension(random);
 						if(index < clickDimensionStart ? settings.VaryShapes : std::bernoulli_distribution(0.25)(random))
 							MutateShape(shapes, index, shapeGroups[index], random, change(random), index >= clickDimensionStart);
-						else magnitudes[index] *= std::exp(change(random));
-					} else magnitudes[dimension(random)] *= std::exp(change(random));
+						else tiers.Mutate(magnitudes, index, change(random));
+					} else {
+						auto index = dimension(random);
+						tiers.Mutate(magnitudes, index, change(random));
+					}
 					if(std::any_of(magnitudes.begin(), magnitudes.end(), [](double value) { return !std::isfinite(value) || value <= 0; })) {
 						reject("Curve magnitude overflow or underflow."); continue;
 					}

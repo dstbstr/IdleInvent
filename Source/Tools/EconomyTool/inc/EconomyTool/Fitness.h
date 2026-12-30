@@ -41,6 +41,8 @@ namespace EconomyTool {
 		FitnessTarget OpeningClickShare{50, 100, 0, 25};
 		FitnessTarget LaterClickShare{0, 10, 0, 25};
 		FitnessTarget LateClickShare{0, 10, 0, 25}; // final third of the run
+		// Power of ten of the cheapest first generator, once a time-limit run is rescaled to end at its target.
+		FitnessTarget OpeningCost{0, 3, 0, 3};
 		bool operator==(const FitnessTargets&) const = default;
 	};
 
@@ -58,7 +60,7 @@ namespace EconomyTool {
 
 	struct FitnessProfile {
 		double Score;
-		std::array<FitnessMeasurement, 16> Measurements;
+		std::array<FitnessMeasurement, 17> Measurements;
 		size_t Purchases;
 		double LongestWait;
 		size_t LongestStreak;

@@ -41,6 +41,66 @@ TEST(EconomyDesignTest, ProgressionConsistencyFavorsBalancedErasAndZeroDisablesP
 	EXPECT_FALSE(PrepareEconomyDesign(design));
 }
 
+TEST(EconomyDesignTest, LongTimedDesignsWithPrestigeSpreadTierCostsFasterThanIncome) {
+	auto spread = [](const EconomyDesignSetup& setup) {
+		auto& first = setup.Scenario.Economy.Generators.front();
+		auto& last = setup.Scenario.Economy.Generators.back();
+		return std::pair{std::log10(last.Costs.begin()->second.Evaluate({{"x", 0}}) / first.Costs.begin()->second.Evaluate({{"x", 0}})),
+			std::log10(last.Income.Evaluate({{"x", 1}}) / first.Income.Evaluate({{"x", 1}}))};
+	};
+	EconomyDesign design;
+	design.Objective = DesignObjective::MostBalance;
+	design.PlayTimeMinutes = 600;
+	design.Goal = 1000;
+	auto small = PrepareEconomyDesign(design);
+	design.Goal = 1e60;
+	auto large = PrepareEconomyDesign(design);
+	design.Prestige = 0;
+	auto flat = PrepareEconomyDesign(design);
+	ASSERT_TRUE(small && large && flat);
+	auto [smallCost, smallIncome] = spread(*small);
+	auto [largeCost, largeIncome] = spread(*large);
+	EXPECT_GT(largeCost, smallCost + 20);
+	EXPECT_GT(largeIncome, smallIncome);
+	EXPECT_LT(largeIncome - smallIncome, (largeCost - smallCost) / 5);
+	EXPECT_GT(large->Search.MinimumPrestigeBonus, small->Search.MaximumPrestigeBonus);
+	EXPECT_GT(large->Search.MinimumPrestigeGrowth, small->Search.MinimumPrestigeGrowth);
+	EXPECT_NEAR(spread(*flat).first, smallCost, 1e-6);
+	EXPECT_GT(large->Targets.OpeningCost.Weight, 0);
+
+	// Refining keeps an existing economy's own growth.
+	design.Prestige = 50;
+	auto refined = PrepareEconomyDesign(design, &small->Scenario.Economy);
+	ASSERT_TRUE(refined) << refined.error();
+	EXPECT_NEAR(spread(*refined).first, smallCost, 1e-6);
+
+	design.Objective = DesignObjective::ReachBalance;
+	auto reach = PrepareEconomyDesign(design);
+	ASSERT_TRUE(reach);
+	EXPECT_EQ(reach->Targets.OpeningCost.Weight, 0);
+	EXPECT_NEAR(spread(*reach).first, smallCost, 1e-6);
+}
+
+TEST(EconomyDesignTest, ManyTierDesignsVaryWithoutSwappingTiers) {
+	EconomyDesign design;
+	design.Objective = DesignObjective::MostBalance;
+	design.Generators = 30;
+	design.Prestige = design.Milestones = design.Clicking = 0;
+	design.Candidates = 1;
+	design.TargetMatch.reset();
+	auto setup = PrepareEconomyDesign(design);
+	ASSERT_TRUE(setup) << setup.error();
+	setup->Search.MaxPasses = 1;
+	setup->Search.Starts = 8;
+	setup->Search.Variations = 4;
+	setup->Search.OptimizerSeconds = 1;
+	setup->Search.Workers = 2;
+	auto result = GenerateEconomies(setup->Scenario, setup->Targets, setup->Search);
+	ASSERT_TRUE(result) << result.error();
+	EXPECT_FALSE(result->Candidates.empty());
+	EXPECT_LT(result->Rejected, result->Evaluated / 2) << result->LastRejection;
+}
+
 TEST(EconomyDesignTest, FeatureOffCreatesPlayableIdleStartAndEmphasisAddsMilestones) {
 	EconomyDesign design;
 	design.Prestige = design.Milestones = design.Clicking = 0;

@@ -25,7 +25,7 @@ namespace {
 	constexpr std::array Families{"constant", "logarithmic", "fractional_power", "linear", "polynomial", "exponential"};
 	constexpr std::array Metrics{"purchase_wait", "streak_length", "completion_time", "optimization_gain", "final_wait",
 		"accelerating_stretches", "maximum_wait", "progression_phase", "prestige_count", "prestige_cycle", "purchase_rate", "forced_wait", "strategic_wait",
-		"opening_click_share", "later_click_share", "late_click_share"};
+		"opening_click_share", "later_click_share", "late_click_share", "opening_cost"};
 
 	const Json& Object(const Json& params, const char* key) {
 		auto& value = params.at(key);
@@ -108,7 +108,7 @@ namespace {
 		std::array settings{targets.PurchaseWait, targets.StreakLength, targets.CompletionTime, targets.OptimizationGain, targets.FinalWait,
 			targets.AcceleratingStretches, targets.MaximumWait, targets.ProgressionPhase, targets.PrestigeCount, targets.PrestigeCycle,
 			targets.PurchaseRate, targets.ForcedWait, targets.StrategicWait, targets.OpeningClickShare, targets.LaterClickShare,
-			targets.LateClickShare};
+			targets.LateClickShare, targets.OpeningCost};
 		for(size_t i = 0; i < settings.size(); ++i) {
 			auto& target = settings[i];
 			result[Metrics[i]] = {{"minimum", target.Minimum}, {"maximum", target.Maximum}, {"weight", target.Weight}, {"penalty_distance", target.PenaltyDistance}};
@@ -125,7 +125,7 @@ namespace {
 		std::array settings{&result.PurchaseWait, &result.StreakLength, &result.CompletionTime, &result.OptimizationGain, &result.FinalWait,
 			&result.AcceleratingStretches, &result.MaximumWait, &result.ProgressionPhase, &result.PrestigeCount, &result.PrestigeCycle,
 			&result.PurchaseRate, &result.ForcedWait, &result.StrategicWait, &result.OpeningClickShare, &result.LaterClickShare,
-			&result.LateClickShare};
+			&result.LateClickShare, &result.OpeningCost};
 		if(value.contains("prestige_cycle")) result.PrestigeCycleGrowth = Number(Object(value, "prestige_cycle"), "growth", 1);
 		if(value.contains("purchase_rate")) result.PurchaseRateSeconds = Number(Object(value, "purchase_rate"), "unit_seconds", 60);
 		for(size_t i = 0; i < settings.size(); ++i) {
@@ -235,6 +235,7 @@ namespace {
 			metrics[Metrics[13 + phase]]["phase_seconds"] = scored->ClickPhaseSeconds[phase];
 		}
 		metrics[Metrics[15]]["unit"] = "percent_of_resource_income";
+		metrics[Metrics[16]]["unit"] = "power_of_ten";
 		auto goal = runs[index].Options.Goal;
 		return {{"score", scored->Score}, {"metrics", std::move(metrics)}, {"purchase_count", scored->Purchases},
 			{"objective_type", goal == GE::SimulationGoal::TimeLimit ? "time_limit" : goal == GE::SimulationGoal::ResourceBalance ? "resource_balance" : "resource_income"},

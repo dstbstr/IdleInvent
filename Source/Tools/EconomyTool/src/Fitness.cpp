@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <sstream>
 
 namespace {
@@ -44,11 +45,28 @@ namespace {
 		}
 	};
 
+	std::optional<double> OpeningCost(const EconomyTool::Ui::SimulationRun& run) {
+		auto cheapest = std::numeric_limits<double>::infinity();
+		Math::VarMap vars{{"x", 0}};
+		for(auto& generator : run.Economy.Generators) vars.emplace(generator.Name + "_Count", 0);
+		for(auto& generator : run.Economy.Generators)
+			for(auto& [resource, cost] : generator.Costs) cheapest = std::min(cheapest, cost.Evaluate(vars));
+		auto power = std::log10(cheapest);
+		if(run.Options.Goal == GE::SimulationGoal::TimeLimit && run.Inputs.Targets.size() == 1 && !run.Result.Samples.empty()) {
+			auto& [resource, target] = *run.Inputs.Targets.begin();
+			auto& resources = run.Result.Samples.back().Resources;
+			auto final = resources.find(resource);
+			if(final == resources.end()) return std::nullopt;
+			power += std::log10(target) - std::log10(run.Options.Maximize == GE::TimeLimitMeasure::Balance ? final->second.Balance : final->second.Income);
+		}
+		return std::isfinite(power) ? std::optional{power} : std::nullopt;
+	}
+
 	auto Metrics(const EconomyTool::FitnessTargets& targets) {
 		return std::array{targets.PurchaseWait, targets.StreakLength, targets.CompletionTime, targets.OptimizationGain, targets.FinalWait,
 			targets.AcceleratingStretches, targets.MaximumWait, targets.ProgressionPhase, targets.PrestigeCount, targets.PrestigeCycle,
 			targets.PurchaseRate, targets.ForcedWait, targets.StrategicWait, targets.OpeningClickShare, targets.LaterClickShare,
-			targets.LateClickShare};
+			targets.LateClickShare, targets.OpeningCost};
 	}
 }
 
@@ -148,7 +166,7 @@ namespace EconomyTool {
 		if(targets.CompletionTime.Curve || targets.OptimizationGain.Curve || targets.FinalWait.Curve ||
 			targets.AcceleratingStretches.Curve || targets.MaximumWait.Curve || targets.ProgressionPhase.Curve
 			|| targets.PrestigeCount.Curve || targets.PrestigeCycle.Curve || targets.PurchaseRate.Curve || targets.ForcedWait.Curve || targets.StrategicWait.Curve
-			|| targets.OpeningClickShare.Curve || targets.LaterClickShare.Curve || targets.LateClickShare.Curve)
+			|| targets.OpeningClickShare.Curve || targets.LaterClickShare.Curve || targets.LateClickShare.Curve || targets.OpeningCost.Curve)
 			return std::unexpected("Only purchase waits and same-generator streaks support curve targets.");
 		for(auto* target : {&targets.PurchaseWait, &targets.StreakLength}) {
 			if(!target->Curve) continue;
@@ -462,6 +480,8 @@ namespace EconomyTool {
 			if(!std::isfinite(gain)) return std::unexpected("Optimization gain is not finite.");
 			measures[3] = {gain, Penalty(gain, targets.OptimizationGain), gain, gain};
 		}
+		if(targets.OpeningCost.Weight)
+			if(auto opening = OpeningCost(run)) measures[16] = {*opening, Penalty(*opening, targets.OpeningCost), *opening, *opening};
 		double totalWeight = 0;
 		for(size_t i = 0; i < settings.size(); ++i) {
 			if(settings[i].Weight == 0) continue;
@@ -472,6 +492,7 @@ namespace EconomyTool {
 				: i == 13 ? "Opening click share requires positive time before reaching a higher generator tier."
 				: i == 14 ? "Later click share requires positive time after reaching a higher generator tier."
 				: i == 15 ? "Late click share requires positive elapsed time."
+				: i == 16 ? "Opening cost requires a positive first generator cost and final amount."
 				: "Run has no purchases; disable wait and streak weights to score completion time alone.");
 			totalWeight += settings[i].Weight / maxWeight;
 		}

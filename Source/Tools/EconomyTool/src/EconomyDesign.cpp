@@ -69,6 +69,52 @@ namespace {
 		}
 		return {};
 	}
+
+	// Zero up to ten minutes, one from ten hours.
+	double LongPlay(int minutes) {
+		return std::clamp(std::log(std::max(1, minutes) / 10.0) / std::log(60.0), 0.0, 1.0);
+	}
+
+	// Powers of ten a run grows past its top tier's cost without stretching, fitted to simulated ten-hour designs.
+	double NaturalGrowth(const GE::Economy& economy, double milestones) {
+		if(economy.ProducesGenerators()) return 17;
+		auto tiers = 7 + 5 * std::log2(std::clamp(static_cast<double>(economy.Generators.size()) / 5, 1.0, 4.0));
+		return tiers + 10 * std::max(0.0, 1 - milestones / 0.75);
+	}
+
+	// How far timed designs with prestige grow past the built-in templates, in powers of ten per reset.
+	struct GrowthStretch { double Bonus{}, Requirement{}; };
+
+	// Anything the goal needs beyond natural growth comes from spreading out tier costs and from prestige.
+	// Tier income grows only by the part prestige doesn't provide: if it kept up with costs, each reset would
+	// also speed up the next one, until whole cycles lasted seconds.
+	GrowthStretch StretchGrowth(GE::Economy& economy, double goal, double resets, double milestones) {
+		constexpr double PurchasesPerStretch = 200;
+		constexpr double PrestigeShare = 0.9;
+		auto cost = [](GE::Generator& generator) -> GE::Curve& { return generator.Costs.begin()->second; };
+		auto top = 0.0;
+		for(auto& generator : economy.Generators) top = std::max(top, cost(generator).Evaluate({{"x", 0}}));
+		auto extra = std::log10(goal) - std::log10(top) - NaturalGrowth(economy, milestones);
+		if(!economy.Prestige || !(extra > 0)) return {};
+		// Producers make generators rather than money, so only prestige can grow a chain's income.
+		auto share = economy.ProducesGenerators() ? 1.0 : PrestigeShare;
+		auto last = static_cast<double>(std::max(size_t{1}, economy.Generators.size() - 1));
+		auto scaled = [](const std::string& expression, double power) {
+			return power > 0 ? "(" + expression + ") * " + std::format("{:.6f}", std::pow(10, power)) : expression;
+		};
+		for(size_t i = 0; i < economy.Generators.size(); ++i) {
+			auto& generator = economy.Generators[i];
+			auto tier = extra * static_cast<double>(i) / last;
+			generator.Income.SetExpression(scaled(generator.Income.GetExpression(), tier * (1 - share)));
+			auto& curve = cost(generator);
+			auto first = curve.Evaluate({{"x", 0}}), base = curve.Evaluate({{"x", 1}}) / first;
+			// Steeper costs keep each cycle from needing hundreds more purchases than the last.
+			if(base > 1 && std::abs(curve.Evaluate({{"x", 2}}) / (first * base * base) - 1) < 1e-6)
+				curve.SetExpression(std::format("{:.6f} * {:.6f} ^ x", first * std::pow(10, tier), base * std::pow(10, extra / PurchasesPerStretch)));
+			else curve.SetExpression(scaled(curve.GetExpression(), tier));
+		}
+		return {extra * share / resets, extra / resets};
+	}
 }
 
 namespace EconomyTool {
@@ -84,7 +130,7 @@ namespace EconomyTool {
 
 	std::pair<double, double> DefaultPurchasePace(int playMinutes) {
 		// Eases from 10-60 per minute at ten minutes to 1-10 at ten hours.
-		auto length = std::clamp(std::log(std::max(1, playMinutes) / 10.0) / std::log(60.0), 0.0, 1.0);
+		auto length = LongPlay(playMinutes);
 		return {std::round(10 * std::pow(0.1, length)), std::round(60 * std::pow(1.0 / 6, length))};
 	}
 
@@ -100,9 +146,13 @@ namespace EconomyTool {
 			: std::ranges::find(BuiltInEconomyTemplates(), design.Template, &EconomyTemplate::Id)->CreateEconomy(design.Name);
 		if(!seed) return std::unexpected(seed.error());
 		if(seed->Generators.empty()) return std::unexpected("The starting economy needs generators.");
+		auto timed = design.Objective == DesignObjective::MostBalance || design.Objective == DesignObjective::MostIncome;
 		if(design.Generators > 0 && !startingPoint) {
 			auto income = design.Objective == DesignObjective::ReachIncome || design.Objective == DesignObjective::MostIncome;
-			if(auto expanded = SetGeneratorCount(*seed, design.Generators, income ? design.IncomeGoal : design.Goal); !expanded)
+			auto goal = income ? design.IncomeGoal : design.Goal;
+			// Stretching spreads these tiers further below, as it does for templates.
+			if(timed && design.Prestige > 0) goal = std::min(goal, 1e9);
+			if(auto expanded = SetGeneratorCount(*seed, design.Generators, goal); !expanded)
 				return std::unexpected(expanded.error());
 		}
 		auto resource = seed->Generators.front().OutputResource;
@@ -167,6 +217,9 @@ namespace EconomyTool {
 			}
 		}
 		auto seconds = static_cast<double>(design.PlayTimeMinutes) * 60;
+		auto resets = std::lerp(1.0, 5.0, prestige) * (1 + 2 * LongPlay(design.PlayTimeMinutes));
+		auto growth = timed && !startingPoint ? StretchGrowth(*seed, design.Objective == DesignObjective::MostIncome ? design.IncomeGoal : design.Goal, resets, milestones)
+			: GrowthStretch{};
 		if(!startingPoint) {
 			auto scale = 300 / seconds;
 			for(auto& generator : seed->Generators)
@@ -178,7 +231,6 @@ namespace EconomyTool {
 		EconomyDesignSetup setup;
 		auto generatorCount = seed->Generators.size();
 		auto objective = design.Objective;
-		auto timed = objective == DesignObjective::MostBalance || objective == DesignObjective::MostIncome;
 		auto goal = timed ? GE::SimulationGoal::TimeLimit : objective == DesignObjective::ReachIncome
 			? GE::SimulationGoal::ResourceIncome : GE::SimulationGoal::ResourceBalance;
 		auto target = objective == DesignObjective::ReachIncome || objective == DesignObjective::MostIncome ? design.IncomeGoal : design.Goal;
@@ -199,6 +251,8 @@ namespace EconomyTool {
 		targets.PurchaseRate = {design.PaceMinimum, design.PaceMaximum, 3, design.PaceMaximum / 2};
 		targets.PurchaseRateSeconds = design.PaceSeconds;
 		if(timed) targets.CompletionTime.Weight = targets.OptimizationGain.Weight = 0;
+		// Numbers should start small and grow into the goal, rather than start wherever rescaling puts them.
+		if(timed) targets.OpeningCost = {0, 3, 6, 3};
 		// Most balance should end with a stretch of saving up.
 		if(objective == DesignObjective::MostBalance) {
 			targets.FinalWaitUnits = FinalWaitUnit::CompletionPercent;
@@ -208,9 +262,9 @@ namespace EconomyTool {
 		auto tolerance = std::lerp(100.0, 10.0, consistency);
 		targets.ProgressionPhase = {100 - tolerance, 100 + tolerance, 3 * consistency, 50};
 		if(prestige > 0) {
-			auto resets = std::lerp(1.0, 5.0, prestige);
-			targets.PrestigeCount = {std::floor(resets), std::ceil(resets), 1 + prestige, 2};
-			targets.PrestigeCycle = {50, 150, prestige, 50};
+			targets.PrestigeCount = {std::floor(resets), std::ceil(resets), 1 + prestige, 2 * (1 + LongPlay(design.PlayTimeMinutes))};
+			// Longer games have more resets, and more room for uneven ones.
+			targets.PrestigeCycle = {50, 150, prestige * (1 + 3 * LongPlay(design.PlayTimeMinutes)), 50};
 		}
 		if(clicking > 0) {
 			targets.OpeningClickShare = {35, 100, 1, 25};
@@ -229,6 +283,15 @@ namespace EconomyTool {
 		search.VaryPrestigeRequirement = search.VaryPrestigeBonus = prestige > 0;
 		search.MinimumPrestigeBonus = std::lerp(0.25, 1.5, prestige);
 		search.MaximumPrestigeBonus = std::lerp(1.0, 4.0, prestige);
+		if(growth.Bonus > 0) {
+			// A small mismatch between bonus and requirement compounds over every reset, so the range stays narrow.
+			auto stretch = [&](double bonus, double range) { return (1 + bonus) * std::pow(10, growth.Bonus * range) - 1; };
+			search.MinimumPrestigeBonus = stretch(search.MinimumPrestigeBonus, 0.9);
+			search.MaximumPrestigeBonus = stretch(search.MaximumPrestigeBonus, 1.1);
+			auto requirement = std::pow(10, growth.Requirement);
+			search.MinimumPrestigeGrowth *= requirement;
+			search.MaximumPrestigeGrowth *= requirement;
+		}
 		// Only a balance target says how large the first prestige requirement can be.
 		auto scale = objective == DesignObjective::ReachBalance ? design.Goal : std::numeric_limits<double>::infinity();
 		search.MinimumFirstPrestige = std::min(100.0, scale / 100);

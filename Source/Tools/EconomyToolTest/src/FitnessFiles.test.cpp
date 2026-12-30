@@ -41,6 +41,7 @@ TEST_F(FitnessFilesTest, RoundTripsNamedProfilesAndEveryTargetField) {
 	sprint.OpeningClickShare = {60, 90, 2, 20};
 	sprint.LaterClickShare = {20, 40, 3, 15};
 	sprint.LateClickShare = {10, 30, 2, 10};
+	sprint.OpeningCost = {1, 4, 2, 3};
 	day.CompletionTime = {80000, 90000, 2, 86400};
 	store.Save({{"10-minute sprint", sprint}, {"1-day run", day}});
 	auto loaded = FitnessFiles(Root / "profiles.json").Load();
@@ -122,6 +123,18 @@ TEST_F(FitnessFilesTest, LoadsThirteenMetricProfilesWithClickSharesDisabled) {
 	EXPECT_EQ(loaded.at("Legacy").LaterClickShare.Weight, 0);
 	files.Save(loaded);
 	EXPECT_EQ(files.Load(), loaded);
+}
+
+TEST_F(FitnessFilesTest, LoadsSixteenMetricProfilesWithOpeningCostDisabled) {
+	auto metric = R"({"minimum":1,"maximum":2,"weight":1,"penaltyDistance":5})";
+	std::ofstream output(Root / "profiles.json");
+	output << "{\"version\":1,\"profiles\":{\"Legacy\":[";
+	for(size_t i = 0; i < 16; ++i) output << (i ? "," : "") << metric;
+	output << "]}}";
+	output.close();
+	auto loaded = FitnessFiles(Root / "profiles.json").Load();
+	EXPECT_EQ(loaded.at("Legacy").LateClickShare.Weight, 1);
+	EXPECT_EQ(loaded.at("Legacy").OpeningCost.Weight, 0);
 }
 
 TEST_F(FitnessFilesTest, RejectsInvalidProfilesWithoutReplacingSavedData) {
