@@ -43,7 +43,8 @@ All 76 trials of the second sweep finished without a crash or timeout. Values ar
 | 40 generators, 300 s search | 10.15 (7.72-11.46) | 30 | 0.56 | 561 | 24, -5, -1 | - |
 | 3,000 minutes, 300 s search | 11.35 (10.64-12.38) | 25 | 0.61 | 557 | 3, 3, 24 | - |
 
-- **Generators, prestige and clicking matter most.** Going from 10 to 40 generators costs about eight times as much per evaluation. Removing prestige or clicking made evaluations about 7 times cheaper, and removing milestones about 3 times. The baseline itself varies more than threefold between seeds, so these ratios are rough. Cost is not simply proportional to the clicking setting: 75 was cheaper than 25 in this sweep and dearer in the first.
+- **Generators and prestige matter most.** Going from 10 to 40 generators costs about eight times as much per evaluation. Evaluations were about 7 times cheaper without prestige and about 3 times cheaper without milestones. The baseline itself varies more than threefold between seeds, and each setting searches different economies, so these ratios are rough and do not isolate a feature's own cost.
+- **Clicking costs about as much as one more generator.** The sweep's 7-fold gap between clicking 0 and 25 came from comparing different economies. In a follow-up, three 20-generator, 10-hour economies were simulated with their click rule and again with it replaced by a copy of the first generator that pays every second and has no milestones. Simulator time was 2.37, 3.17 and 3.10 s with clicking against 2.04, 2.97 and 2.83 s with the extra generator (best of five). Paying clicks in batches between other events then gave 2.19, 3.05 and 3.13 s, a small gain in two of the three, without changing results.
 - **Scoring preferences are free.** Waiting and consistency gave essentially the same cost and the same playthroughs. In a search this short they only rescored the same candidates.
 - **Play time costs less than proportionally:** five times the play time cost about three times as much per evaluation.
 - **The optimizer dominates wall time and never finished.** None of its starts completed within 120 seconds, in any configuration. With one candidate it took 240 of about 306 seconds. Keeping three candidates cost up to 720 seconds, though diversity 0.5 found fewer distinct finalists to optimize.
@@ -100,7 +101,7 @@ Some runs still collapse: in the 5-tier seed 13 run, four early cycles last unde
 
 ## Conclusions
 
-Generator count and prestige or clicking set the cost of an evaluation, and scoring preferences are free. The clearest speed-up left is the optimizer, which used most of the wall time without finishing. Long designs now usually open with small numbers, but at the cost of longer mid-game waits. Reducing those, perhaps with smaller and more frequent resets or more tiers, is the next pacing problem.
+Generator count and prestige set most of the cost of an evaluation, and scoring preferences are free. The clearest speed-up left is the optimizer, which used most of the wall time without finishing. Long designs now usually open with small numbers, but at the cost of longer mid-game waits. Reducing those, perhaps with smaller and more frequent resets or more tiers, is the next pacing problem.
 
 ## Evidence
 

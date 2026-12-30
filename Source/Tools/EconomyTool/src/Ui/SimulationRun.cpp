@@ -37,7 +37,7 @@ namespace EconomyTool::Ui {
 
 	bool SameScenarioSettings(const SimulationInputs& left, const SimulationInputs& right) {
 		return left.Goal == right.Goal && left.Maximize == right.Maximize && left.TimeLimitSeconds == right.TimeLimitSeconds &&
-			left.MaxActions == right.MaxActions && left.MaxEvents == right.MaxEvents &&
+			left.MaxActions == right.MaxActions &&
 			left.Balances == right.Balances && left.Generators == right.Generators && left.Targets == right.Targets;
 	}
 
@@ -77,10 +77,8 @@ namespace EconomyTool::Ui {
 
 	std::expected<std::pair<GE::SimulationState, GE::SimulationOptions>, std::string> PrepareSimulation(const GE::Economy& economy, const SimulationInputs& inputs) {
 		if(inputs.Targets.empty()) return std::unexpected("Select at least one target resource.");
-		if(inputs.MaxActions <= 0 || inputs.MaxEvents <= 0)
-			return std::unexpected("Action and event limits must be positive.");
+		if(inputs.MaxActions <= 0) return std::unexpected("The action limit must be positive.");
 		if(inputs.Generators.size() != economy.Generators.size()) return std::unexpected("Starting state must include every generator.");
-		if(inputs.MaxEvents > 1000000) return std::unexpected("The event limit cannot exceed 1,000,000 in the UI.");
 		auto toTime = [](double seconds) -> std::expected<BaseTime, std::string> {
 			auto milliseconds = seconds * static_cast<double>(OneSecond.count());
 			if(!std::isfinite(milliseconds) || milliseconds < 0 || milliseconds >= static_cast<double>(std::numeric_limits<BaseTime::rep>::max()))
@@ -98,7 +96,7 @@ namespace EconomyTool::Ui {
 		}
 		for(const auto& [resource, value] : inputs.Balances) start.Resources.AddBalance(resource, value);
 		GE::SimulationOptions options{.Goal = inputs.Goal, .TimeLimit = *time,
-			.MaxActions = static_cast<size_t>(inputs.MaxActions), .MaxEvents = static_cast<size_t>(inputs.MaxEvents), .Targets = inputs.Targets};
+			.MaxActions = static_cast<size_t>(inputs.MaxActions), .Targets = inputs.Targets};
 		options.Maximize = inputs.Maximize;
 		if(economy.Click) options.Clicking = GE::ClickMode::ThreePerSecond;
 		if(economy.Prestige) {

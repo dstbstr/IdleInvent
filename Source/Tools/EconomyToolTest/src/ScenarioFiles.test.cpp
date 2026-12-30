@@ -82,6 +82,30 @@ namespace {
 		EXPECT_EQ(loaded.Value->Options.Maximize, GE::TimeLimitMeasure::Balance);
 	}
 
+	TEST_F(ScenarioFilesTest, FilesSavedWithAnEventLimitStillLoad) {
+		ScenarioFiles files(Root);
+		auto scenario = MakeScenario();
+		auto id = files.CreateScenario(1, scenario);
+		auto runId = files.SaveRun(1, id, MakeRun(scenario));
+		size_t edited = 0;
+		for(auto& entry : fs::recursive_directory_iterator(Root)) {
+			if(entry.path().extension() != ".json") continue;
+			auto value = nlohmann::json::parse(std::ifstream(entry.path()));
+			if(!value.contains("inputs")) continue;
+			value["inputs"]["maxEvents"] = 100000;
+			if(value.contains("options")) { value["options"]["maxEvents"] = 100000; value["result"]["stop"] = "eventLimit"; }
+			std::ofstream(entry.path()) << value;
+			++edited;
+		}
+		EXPECT_EQ(edited, 2);
+		auto loaded = files.ListScenarios(1).at(id);
+		ASSERT_TRUE(loaded.Value) << loaded.Error;
+		EXPECT_TRUE(SameScenarioSettings(loaded.Value->Inputs, scenario.Inputs));
+		auto run = files.ListRuns(1, id).at(runId);
+		ASSERT_TRUE(run.Value) << run.Error;
+		EXPECT_EQ(run.Value->Result.Stop, GE::SimulationStop::EventLimit);
+	}
+
 	TEST_F(ScenarioFilesTest, ClickHumanReplayAndRunRoundTrip) {
 		ScenarioFiles files(Root);
 		auto scenario = MakeScenario();

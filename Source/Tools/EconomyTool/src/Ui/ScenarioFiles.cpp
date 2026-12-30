@@ -218,7 +218,7 @@ namespace EconomyTool::Ui {
 				generators.push_back({{"count", generator.Count}, {"payoutElapsedSeconds", generator.PayoutElapsedSeconds}});
 			return {{"goal", GoalName(inputs.Goal)}, {"timeLimitSeconds", inputs.TimeLimitSeconds},
 				{"strategy", StrategyName(inputs.Strategy)}, {"seed", inputs.Seed}, {"lookaheadDepth", inputs.LookaheadDepth},
-				{"maxActions", inputs.MaxActions}, {"maxEvents", inputs.MaxEvents}, {"balances", inputs.Balances},
+				{"maxActions", inputs.MaxActions}, {"balances", inputs.Balances},
 				{"generators", std::move(generators)}, {"targets", inputs.Targets}, {"maximize", MeasureName(inputs.Maximize)}};
 		}
 
@@ -234,7 +234,6 @@ namespace EconomyTool::Ui {
 				.Seed = value.at("seed").get<std::uint64_t>(),
 				.LookaheadDepth = value.at("lookaheadDepth").get<int>(),
 				.MaxActions = value.at("maxActions").get<int>(),
-				.MaxEvents = value.at("maxEvents").get<int>(),
 				.Balances = value.at("balances").get<std::map<std::string, double>>(),
 				.Targets = value.at("targets").get<std::map<std::string, double>>(),
 				.Maximize = ParseMeasure(value)};
@@ -367,7 +366,7 @@ namespace EconomyTool::Ui {
 			return {{"version", FileVersion}, {"economy", SerializeEconomy(run.Economy)}, {"inputs", SerializeInputs(run.Inputs)},
 				{"options", {{"goal", GoalName(run.Options.Goal)}, {"resource", run.Options.Resource}, {"target", run.Options.Target},
 					{"timeLimitMilliseconds", run.Options.TimeLimit.count()}, {"maxActions", run.Options.MaxActions},
-					{"maxEvents", run.Options.MaxEvents}, {"targets", run.Options.Targets},
+					{"targets", run.Options.Targets},
 					{"clickMode", run.Options.Clicking == GE::ClickMode::ThreePerSecond ? "three_per_second" : "unsupported"},
 					{"maximize", MeasureName(run.Options.Maximize)}}},
 				{"result", {{"stop", StopName(run.Result.Stop)}, {"finalResources", SerializeWallet(run.Result.FinalState.Resources)},
@@ -387,7 +386,6 @@ namespace EconomyTool::Ui {
 				.Target = options.at("target").get<double>(),
 				.TimeLimit = BaseTime{options.at("timeLimitMilliseconds").get<BaseTime::rep>()},
 				.MaxActions = options.at("maxActions").get<size_t>(),
-				.MaxEvents = options.at("maxEvents").get<size_t>(),
 				.Targets = options.at("targets").get<std::map<std::string, double>>()};
 			decodedOptions.Maximize = ParseMeasure(options);
 			const auto& result = value.at("result");
@@ -552,8 +550,8 @@ namespace EconomyTool::Ui {
 				throw std::invalid_argument("Saved run settings do not match its scenario.");
 			if(run.Inputs.Generators.size() != run.Economy.Generators.size())
 				throw std::invalid_argument("Saved run starting generator count does not match its economy.");
-			if(run.Inputs.MaxActions <= 0 || run.Inputs.MaxEvents <= 0 || run.Options.MaxActions != static_cast<size_t>(run.Inputs.MaxActions) || run.Options.MaxEvents != static_cast<size_t>(run.Inputs.MaxEvents))
-				throw std::invalid_argument("Saved run action or event limits do not match its inputs.");
+			if(run.Inputs.MaxActions <= 0 || run.Options.MaxActions != static_cast<size_t>(run.Inputs.MaxActions))
+				throw std::invalid_argument("Saved run action limit does not match its inputs.");
 			if(run.Options.Goal != run.Inputs.Goal || run.Options.Maximize != run.Inputs.Maximize || run.Options.Targets != run.Inputs.Targets || !run.Options.Resource.empty() || run.Options.Target != 0)
 				throw std::invalid_argument("Saved run options do not match its inputs.");
 			if(run.Options.Clicking != (run.Economy.Click ? GE::ClickMode::ThreePerSecond : GE::ClickMode::Unsupported))

@@ -121,7 +121,6 @@ namespace {
 		changed = original; changed.TimeLimitSeconds = 6; verify(changed);
 		changed = original; changed.Maximize = GE::TimeLimitMeasure::Balance; verify(changed);
 		changed = original; changed.MaxActions++; verify(changed);
-		changed = original; changed.MaxEvents++; verify(changed);
 		changed = original; changed.Balances["food"] = 3; verify(changed);
 		changed = original; changed.Generators[0].Count++; verify(changed);
 		changed = original; changed.Generators[0].PayoutElapsedSeconds = 0.5; verify(changed);
@@ -150,7 +149,6 @@ namespace {
 		EXPECT_FALSE(worker.Running());
 		auto longInputs = inputs;
 		longInputs.TimeLimitSeconds = 1000000;
-		longInputs.MaxEvents = 1000000;
 		auto economy = Farm();
 		economy.Generators[0].Costs = {{"crystal", GE::Curve{"1"}}};
 		worker.Start(economy, longInputs);
@@ -219,7 +217,7 @@ namespace {
 	TEST(SimulationRunTest, InterruptedHillClimbReturnsCompletedBaseline) {
 		auto economy = Farm();
 		economy.Generators[0].Costs = {{"food", GE::Curve{"0"}}};
-		SimulationInputs inputs{.TimeLimitSeconds = 1000000, .MaxActions = 10, .MaxEvents = 1000000,
+		SimulationInputs inputs{.TimeLimitSeconds = 1000000, .MaxActions = 10,
 			.Generators = {{.Count = 1}}, .Targets = {{"food", 0}}};
 		auto original = RunSimulation(economy, inputs);
 		ASSERT_TRUE(original) << original.error();
@@ -254,7 +252,7 @@ namespace {
 		auto economy = Farm();
 		economy.Generators[0].Costs = {{"crystal", GE::Curve{"1"}}};
 		SimulationInputs inputs{.TimeLimitSeconds = 1000000, .Strategy = GE::StrategyKind::Lookahead, .LookaheadDepth = 2,
-			.MaxEvents = 1000000, .Generators = {{.Count = 1}}, .Targets = {{"food", 0}}};
+			.Generators = {{.Count = 1}}, .Targets = {{"food", 0}}};
 		BackgroundSimulation worker;
 		worker.Start(economy, inputs);
 		std::this_thread::sleep_for(std::chrono::milliseconds{10});
@@ -384,9 +382,9 @@ namespace {
 		inputs.Balances["food"] = -1;
 		EXPECT_FALSE(RunSimulation(Farm(), inputs));
 		inputs.Balances["food"] = 0;
-		inputs.MaxEvents = 1000001;
+		inputs.MaxActions = 0;
 		EXPECT_FALSE(RunSimulation(Farm(), inputs));
-		inputs.MaxEvents = 100;
+		inputs.MaxActions = 100;
 		inputs.Goal = GE::SimulationGoal::ResourceBalance;
 		inputs.Targets.clear();
 		EXPECT_FALSE(RunSimulation(Farm(), inputs));

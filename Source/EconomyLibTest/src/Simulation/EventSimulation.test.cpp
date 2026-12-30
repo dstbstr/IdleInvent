@@ -91,6 +91,28 @@ namespace {
 		EXPECT_EQ(result->FinalState.Resources.GetBalance("food"), 4);
 	}
 
+	TEST(EventSimulationTest, ClicksAreBatchedBetweenOtherEvents) {
+		struct Wait : SimulationStrategy {
+			std::expected<std::optional<size_t>, std::string> Choose(const EventStrategyContext&, std::span<const PurchaseCandidate>) override { return std::nullopt; }
+		} strategy;
+		Economy economy{.Generators = {{.Name = "Farm", .OutputResource = "food", .TimePerIncome = OneSecond * 60, .Income = Curve{"x"}, .Costs = {{"food", Curve{"1000000"}}}}},
+			.Click = ClickRule{"food", "1", "food", "1000000"}};
+		SimulationState state{.Generators = {{1, ZeroTime}}};
+		SimulationOptions options{.TimeLimit = OneSecond * 90, .Clicking = ClickMode::ThreePerSecond};
+		auto result = RunEventSimulation(economy, state, options, strategy);
+		ASSERT_TRUE(result) << result.error();
+		EXPECT_EQ(result->FinalState.Resources.GetBalance("food"), 271);
+		EXPECT_EQ(result->Events, 1);
+		EXPECT_EQ(result->Samples.size(), 3);
+
+		options.MaxEvents = 1;
+		auto limited = RunEventSimulation(economy, state, options, strategy);
+		ASSERT_TRUE(limited) << limited.error();
+		EXPECT_EQ(limited->Stop, SimulationStop::EventLimit);
+		EXPECT_EQ(limited->Elapsed, OneSecond * 60);
+		EXPECT_EQ(limited->FinalState.Resources.GetBalance("food"), 181);
+	}
+
 	TEST(EventSimulationTest, PrestigeResetsClickUpgradesAndPayoutPhase) {
 		struct Reset : SimulationStrategy {
 			bool Done{};
@@ -359,7 +381,7 @@ namespace {
 		RecordProperty("seconds", std::to_string(std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count()));
 		RecordProperty("trace", trace);
 		EXPECT_EQ(trace,
-			"53001:210;0@3334;0@6334;0@9334;0@11667;0@14334;3@22334;0@24001;0@25668;0@27001;"
+			"53001:99;0@3334;0@6334;0@9334;0@11667;0@14334;3@22334;0@24001;0@25668;0@27001;"
 			"0@28001;0@29668;0@30001;0@31001;0@32001;0@33001;0@34001;1@35001;0@36001;1@37001;"
 			"0@37001;1@38001;1@39001;1@40001;1@41001;1@42001;1@42001;1@43001;1@44001;2@45001;"
 			"2@46001;2@47001;2@48001;2@49001;1@50001;4@50001;4@50001;4@50001;4@50001;4@50001;"

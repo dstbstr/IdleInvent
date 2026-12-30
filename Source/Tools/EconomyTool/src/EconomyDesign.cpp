@@ -235,7 +235,7 @@ namespace EconomyTool {
 			? GE::SimulationGoal::ResourceIncome : GE::SimulationGoal::ResourceBalance;
 		auto target = objective == DesignObjective::ReachIncome || objective == DesignObjective::MostIncome ? design.IncomeGoal : design.Goal;
 		setup.Scenario = {design.Name, std::move(*seed), {.Goal = goal,
-			.TimeLimitSeconds = timed ? seconds : seconds * 4, .MaxActions = 10000, .MaxEvents = 1000000,
+			.TimeLimitSeconds = timed ? seconds : seconds * 4, .MaxActions = 10000,
 			.Balances = {{resource, 0}}, .Generators = std::vector<Ui::GeneratorInput>(generatorCount),
 			.Targets = {{resource, target}}}};
 		if(objective == DesignObjective::MostBalance) setup.Scenario.Inputs.Maximize = GE::TimeLimitMeasure::Balance;

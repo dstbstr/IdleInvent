@@ -71,7 +71,7 @@ try {
 		root = $Root; economy_id = $economyId; name = 'Produce 100 G01'
 		inputs = @{
 			goal = 'resource_balance'; targets = @{ G01 = 100 }; generators = $generators
-			time_limit_seconds = 3600; max_actions = 2000; max_events = 20000; strategy = 'greedy'; seed = 42
+			time_limit_seconds = 3600; max_actions = 2000; strategy = 'greedy'; seed = 42
 		}
 	}
 	$run = Invoke-Rpc 'simulation.run' @{ root = $Root; economy_id = $economyId; scenario_id = $scenario.scenario_id }

@@ -598,7 +598,7 @@ namespace {
 		case GE::SimulationStop::ObjectiveReached: return "Objective reached";
 		case GE::SimulationStop::TimeLimit: return "Time limit reached";
 		case GE::SimulationStop::ActionLimit: return "Action limit reached";
-		case GE::SimulationStop::EventLimit: return "Event limit reached";
+		case GE::SimulationStop::EventLimit: return "Stopped after too many payouts";
 		case GE::SimulationStop::Cancelled: return "Cancelled";
 		}
 		return "Unknown";
@@ -832,8 +832,7 @@ namespace {
 			}
 			ImGui::InputDouble("Time limit (seconds)", &state.Inputs.TimeLimitSeconds);
 			ImGui::InputInt("Action limit", &state.Inputs.MaxActions, 0);
-			ImGui::InputInt("Event limit", &state.Inputs.MaxEvents, 0);
-			ImGui::TextDisabled("Times use millisecond precision; event limit is at most 1,000,000.");
+			ImGui::TextDisabled("Times use millisecond precision.");
 			if(state.Economy->Prestige) {
 				auto& rule = *state.Economy->Prestige;
 				ImGui::TextWrapped("Discrete prestige: %s %s (p = level)", rule.Requirement.c_str(), rule.Resource.c_str());
@@ -1441,7 +1440,7 @@ namespace {
 							if(ImGui::IsItemHovered()) ImGui::SetTooltip("%.15g", target);
 						}
 					}
-					ImGui::Text("Time limit: %.3f s; action limit: %zu; event limit: %zu", Seconds(run.Options.TimeLimit), run.Options.MaxActions, run.Options.MaxEvents);
+					ImGui::Text("Time limit: %.3f s; action limit: %zu", Seconds(run.Options.TimeLimit), run.Options.MaxActions);
 					if(run.Human) {
 						ImGui::Text("Human play: %.3f s; %zu actions; %s", Seconds(run.Human->Elapsed), run.Human->Purchases.size(), run.Human->Stop ? StopName(*run.Human->Stop) : "Finished early");
 						if(run.Human->ClickCount) ImGui::Text("Actual clicks: %zu", *run.Human->ClickCount);

@@ -29,6 +29,10 @@ namespace GE {
 			return m_Balances.at(name);
 		}
 
+		void SetBalance(const std::string& name, f64 amount) {
+			m_Balances[name] = amount;
+		}
+
 		void AddBalance(const std::string& name, f64 amount) {
 			m_Balances[name] += amount;
 		}

@@ -1105,20 +1105,34 @@ namespace GE {
 				}
 				auto advance = options.TimeLimit - elapsed;
 				for(size_t i = 0; i < production.size(); ++i) if(runs(i)) advance = std::min(advance, production[i].Interval - current.Generators[i].PayoutElapsed);
-				if(economy.Click && options.Clicking == ClickMode::ThreePerSecond)
-					advance = std::min(advance, BaseTime{(1000 - current.ClickPhase + 2) / 3});
-				elapsed += advance;
 				bool paid = false;
 				if(economy.Click && options.Clicking == ClickMode::ThreePerSecond) {
-					auto phase = current.ClickPhase + 3 * static_cast<unsigned>(advance.count());
-					if(phase >= 1000) {
-						auto balance = current.Resources.GetBalance(economy.Click->OutputResource);
-						if(!std::isfinite(balance + clickIncome)) return std::unexpected("Click balance became non-finite.");
-						current.Resources.AddBalance(economy.Click->OutputResource, clickIncome);
-						paid = true;
+					// Clicks change only a balance, so pay them together until one can trigger a purchase or reach the goal.
+					auto& resource = economy.Click->OutputResource;
+					auto balance = current.Resources.GetBalance(resource);
+					auto stopAt = std::numeric_limits<double>::infinity();
+					if(pending)
+						for(const auto& [name, cost] : costs[*pending]) if(name == resource && balance < cost) stopAt = std::min(stopAt, static_cast<double>(cost));
+					if(options.Goal == SimulationGoal::ResourceBalance)
+						if(auto target = targets.find(resource); target != targets.end() && balance < target->second) stopAt = std::min(stopAt, static_cast<double>(target->second));
+					auto remaining = advance;
+					bool clicked = false;
+					while(remaining > ZeroTime) {
+						if(stopToken.stop_requested()) return EventSimulationResult{.Stop = SimulationStop::Cancelled};
+						auto step = std::min(remaining, BaseTime{(1000 - current.ClickPhase + 2) / 3});
+						remaining -= step;
+						auto phase = current.ClickPhase + 3 * static_cast<unsigned>(step.count());
+						current.ClickPhase = phase % 1000;
+						if(phase < 1000) continue;
+						clicked = true;
+						balance += clickIncome;
+						if(!std::isfinite(balance)) return std::unexpected("Click balance became non-finite.");
+						if(balance >= stopAt) break;
 					}
-					current.ClickPhase = phase % 1000;
+					advance -= remaining;
+					if(clicked) current.Resources.SetBalance(resource, balance);
 				}
+				elapsed += advance;
 				for(size_t i = 0; i < production.size(); ++i) {
 					if(!runs(i)) continue;
 					auto& progress = current.Generators[i].PayoutElapsed;

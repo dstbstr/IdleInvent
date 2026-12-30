@@ -22,7 +22,6 @@ namespace EconomyTool::Ui {
 		std::uint64_t Seed{0};
 		int LookaheadDepth{1};
 		int MaxActions{1000};
-		int MaxEvents{100000};
 		std::map<std::string, double> Balances;
 		std::vector<GeneratorInput> Generators;
 		std::map<std::string, double> Targets;

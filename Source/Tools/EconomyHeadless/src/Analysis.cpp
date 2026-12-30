@@ -374,7 +374,6 @@ namespace {
 				else if(maximize != "income") throw std::invalid_argument("Unknown time limit measure.");
 			}
 			inputs.MaxActions = Integer(value, "max_actions", inputs.MaxActions);
-			inputs.MaxEvents = Integer(value, "max_events", inputs.MaxEvents);
 			inputs.Targets = Resources(value, "targets");
 			if(value.contains("balances")) inputs.Balances = Resources(value, "balances");
 			if(value.contains("prestige")) throw std::invalid_argument("Prestige belongs to the economy. Use economy.set_prestige before creating the scenario.");

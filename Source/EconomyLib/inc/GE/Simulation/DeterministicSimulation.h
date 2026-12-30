@@ -35,8 +35,8 @@ namespace GE {
 		f64 Target{};
 		BaseTime TimeLimit{ZeroTime};
 		size_t MaxActions{10000};
-		// Bounds purchases and payouts, including runs where no purchases occur.
-		size_t MaxEvents{1000000};
+		// Safety cap on purchases and payouts, so extremely fast generators cannot exhaust memory. Clicks do not count.
+		size_t MaxEvents{5000000};
 		// Event simulations track all targets; time-limit runs do not stop at target values.
 		// With no targets, resource goals use Resource and Target instead.
 		std::map<std::string, f64> Targets;
