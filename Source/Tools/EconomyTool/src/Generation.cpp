@@ -713,6 +713,27 @@ namespace EconomyTool {
 		}
 		return first->UpgradeCost / (3 * (next->Income - first->Income)) / best;
 	}
+
+	double OpeningIncome(const GE::Economy& economy) {
+		if(economy.Generators.empty()) return 0;
+		auto& first = economy.Generators.front();
+		Math::VarMap vars{{"x", 1}};
+		for(auto& generator : economy.Generators) vars.emplace(generator.Name + "_Count", 0);
+		vars.at(first.Name + "_Count") = 1;
+		return economy.IncomePerSecond(first, vars);
+	}
+
+	double OpeningPayback(const GE::Economy& economy) {
+		auto income = OpeningIncome(economy);
+		if(!(income > 0)) return std::numeric_limits<double>::infinity();
+		auto& first = economy.Generators.front();
+		auto cost = first.Costs.find(first.OutputResource);
+		if(cost == first.Costs.end()) return std::numeric_limits<double>::infinity();
+		Math::VarMap vars{{"x", 0}};
+		for(auto& generator : economy.Generators) vars.emplace(generator.Name + "_Count", 0);
+		return cost->second.Evaluate(vars) / income;
+	}
+
 	std::expected<void, std::string> ValidateGenerationSettings(const GenerationSettings& settings) {
 		if(!settings.VaryIncome && !settings.VaryCosts && !settings.VaryIntervals && !settings.VaryThresholds && !settings.VariesPrestige()
 			&& !settings.VaryClickIncome && !settings.VaryClickCosts)
@@ -745,6 +766,8 @@ namespace EconomyTool {
 		if(settings.Workers < 0) return std::unexpected("Worker budget must be nonnegative; zero selects automatically.");
 		if(settings.CalibrateTarget && !settings.DeferredOptimization)
 			return std::unexpected("Target calibration requires deferred optimization.");
+		for(auto& limit : {settings.MaximumOpeningIncome, settings.MaximumOpeningPayback})
+			if(limit && (!std::isfinite(*limit) || *limit <= 0)) return std::unexpected("Opening limits must be positive and finite.");
 		if(settings.OptimizerRestarts < 0) return std::unexpected("Optimizer restarts must be nonnegative.");
 		if(!GE::FindHillClimbMode(settings.OptimizerMode))
 			return std::unexpected("Unknown purchase optimizer mode.");
@@ -918,12 +941,26 @@ namespace EconomyTool {
 							result.Error = "Click payback: the first click upgrade must pay back as fast as the best first generator.";
 							return;
 						}
+						if(settings.MaximumOpeningPayback && !(OpeningPayback(economy) <= *settings.MaximumOpeningPayback)) {
+							result.Error = std::format("Opening payback: the first generator must earn back its cost within {:g} seconds.", *settings.MaximumOpeningPayback);
+							return;
+						}
 					}
 					// Check the underlying tiers before adding bonuses that intentionally allow overtaking.
 					ApplyThresholds(economy, thresholds, settings.GenerateCostThresholds);
 					auto run = Ui::RunSimulation(economy, inputs, deadline.Token());
 					if(!run) { if(!deadline.Token().stop_requested()) result.Error = run.error(); return; }
 					if(deadline.Token().stop_requested()) return;
+					if(!baseline && settings.MaximumOpeningIncome) {
+						auto income = OpeningIncome(economy);
+						// Optimizing afterwards rarely lowers the final amount, so rescaling to it shouldn't raise this.
+						if(settings.CalibrateTarget) income /= TargetRatio(*run);
+						if(!(income < *settings.MaximumOpeningIncome)) {
+							result.Error = std::format("Opening income: the first generator must produce less than {:g} per second, but this goal needs {:.3g}.",
+								*settings.MaximumOpeningIncome, income);
+							return;
+						}
+					}
 					auto fitness = EvaluateFitness(*run, screeningTargets);
 					if(!fitness) { result.Error = fitness.error(); return; }
 					result.Score = fitness->Score;

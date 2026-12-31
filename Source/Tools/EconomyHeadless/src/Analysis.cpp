@@ -610,6 +610,11 @@ namespace {
 		settings.MaximumPrestigeGrowth = Number(value, "maximum_prestige_growth", settings.MaximumPrestigeGrowth);
 		settings.MinimumPrestigeBonus = Number(value, "minimum_prestige_bonus", settings.MinimumPrestigeBonus);
 		settings.MaximumPrestigeBonus = Number(value, "maximum_prestige_bonus", settings.MaximumPrestigeBonus);
+		for(auto [key, limit] : {std::pair{"maximum_opening_income", &settings.MaximumOpeningIncome}, {"maximum_opening_payback", &settings.MaximumOpeningPayback}}) {
+			if(!value.contains(key)) continue;
+			if(value.at(key).is_null()) limit->reset();
+			else *limit = Number(value, key, 0);
+		}
 		if(value.contains("optimizer")) {
 			settings.OptimizerMode = OptimizerMode(Text(value, "optimizer"));
 		}

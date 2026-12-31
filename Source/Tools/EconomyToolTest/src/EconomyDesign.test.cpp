@@ -81,6 +81,28 @@ TEST(EconomyDesignTest, LongTimedDesignsWithPrestigeSpreadTierCostsFasterThanInc
 	EXPECT_NEAR(spread(*reach).first, smallCost, 1e-6);
 }
 
+TEST(EconomyDesignTest, FirstGeneratorPaysBackWithinTheLongestWait) {
+	EconomyDesign design;
+	design.Objective = DesignObjective::MostBalance;
+	for(auto [minutes, wait] : {std::pair{5, 30.0}, {60, 30.0}, {600, 180.0}}) {
+		design.SetPlayTime(minutes);
+		auto setup = PrepareEconomyDesign(design);
+		ASSERT_TRUE(setup) << setup.error();
+		EXPECT_EQ(setup->Search.MaximumOpeningPayback, wait);
+		EXPECT_LT(OpeningPayback(setup->Scenario.Economy), wait);
+		EXPECT_LE(ClickPaybackRatio(setup->Scenario.Economy), 1);
+	}
+
+	// Refining a slower economy keeps its pace.
+	auto slow = PrepareEconomyDesign(design)->Scenario.Economy;
+	auto& cost = slow.Generators.front().Costs.begin()->second;
+	cost.SetExpression("(" + cost.GetExpression() + ") * 5");
+	auto refined = PrepareEconomyDesign(design, &slow);
+	ASSERT_TRUE(refined) << refined.error();
+	EXPECT_FALSE(refined->Search.MaximumOpeningPayback);
+	EXPECT_NEAR(OpeningPayback(refined->Scenario.Economy), OpeningPayback(slow), 1e-6);
+}
+
 TEST(EconomyDesignTest, ManyTierDesignsVaryWithoutSwappingTiers) {
 	EconomyDesign design;
 	design.Objective = DesignObjective::MostBalance;
@@ -93,6 +115,8 @@ TEST(EconomyDesignTest, ManyTierDesignsVaryWithoutSwappingTiers) {
 	setup->Search.MaxPasses = 1;
 	setup->Search.Starts = 8;
 	setup->Search.Variations = 4;
+	// Counts only tier swaps, not slow openings.
+	setup->Search.MaximumOpeningPayback.reset();
 	setup->Search.OptimizerSeconds = 1;
 	setup->Search.Workers = 2;
 	auto result = GenerateEconomies(setup->Scenario, setup->Targets, setup->Search);

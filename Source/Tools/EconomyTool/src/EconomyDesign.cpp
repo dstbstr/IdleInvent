@@ -226,6 +226,15 @@ namespace EconomyTool {
 				generator.Income.SetExpression("(" + generator.Income.GetExpression() + ") * " + std::format("{:.17f}", scale));
 			if(seed->Click) seed->Click->Income = "(" + seed->Click->Income + ") * " + std::format("{:.17f}", scale);
 		}
+		// Longer games tolerate longer waits, so shortening a stall still improves the score.
+		auto longWait = std::max(30.0, seconds / 200);
+		auto payback = OpeningPayback(*seed);
+		if(!startingPoint && payback > longWait / 2) {
+			// Leaves room for the search to vary both sides of the limit.
+			for(auto& [name, cost] : seed->Generators.front().Costs)
+				cost.SetExpression("(" + cost.GetExpression() + ") * " + std::format("{:.17f}", longWait / 2 / payback));
+			payback = longWait / 2;
+		}
 		if(auto ratio = ClickPaybackRatio(*seed); ratio > 0.8 && std::isfinite(ratio))
 			seed->Click->Cost = "(" + seed->Click->Cost + ") * " + std::format("{:.17f}", 0.8 / ratio);
 		EconomyDesignSetup setup;
@@ -244,8 +253,6 @@ namespace EconomyTool {
 		auto& targets = setup.Targets;
 		targets.PurchaseWait.Weight = targets.StreakLength.Weight = 0;
 		targets.CompletionTime = {seconds * 0.95, seconds * 1.05, 5, seconds * 0.25};
-		// Longer games tolerate longer waits, so shortening a stall still improves the score.
-		auto longWait = std::max(30.0, seconds / 200);
 		targets.ForcedWait = {waiting * 80, waiting * 80 + 10, 2, std::max(20.0, seconds / 50)};
 		targets.MaximumWait = {0, longWait, 3, std::max(30.0, seconds / 50)};
 		targets.PurchaseRate = {design.PaceMinimum, design.PaceMaximum, 3, design.PaceMaximum / 2};
@@ -280,6 +287,8 @@ namespace EconomyTool {
 		search.MaximumIntervalSeconds = std::min(10.0, design.PayoutSeconds * 2);
 		search.VaryClickIncome = search.VaryClickCosts = search.VaryClickShapes = clicking > 0;
 		search.RequireClickPayback = clicking > 0;
+		// Starting economies that already open slower keep their own pace.
+		if(payback <= longWait) search.MaximumOpeningPayback = longWait;
 		search.VaryPrestigeRequirement = search.VaryPrestigeBonus = prestige > 0;
 		search.MinimumPrestigeBonus = std::lerp(0.25, 1.5, prestige);
 		search.MaximumPrestigeBonus = std::lerp(1.0, 4.0, prestige);

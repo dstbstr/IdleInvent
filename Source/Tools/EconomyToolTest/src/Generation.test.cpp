@@ -58,6 +58,56 @@ namespace {
 			[](const auto& a, const auto& b) { return a.Fitness.Score > b.Fitness.Score; }));
 	}
 
+	TEST(GenerationTest, OpeningLimitsRejectCandidatesOverThem) {
+		auto scenario = Example();
+		EXPECT_DOUBLE_EQ(OpeningIncome(scenario.Economy), 1);
+		EXPECT_DOUBLE_EQ(OpeningPayback(scenario.Economy), 5);
+		auto settings = Settings();
+		settings.VaryIncome = true;
+		settings.Starts = settings.Variations = 6;
+		settings.MaximumOpeningPayback = 5;
+		auto quick = GenerateEconomies(scenario, Targets(), settings);
+		ASSERT_TRUE(quick) << quick.error();
+		EXPECT_GT(quick->Rejected, 0u);
+		for(auto& candidate : quick->Candidates) EXPECT_LE(OpeningPayback(candidate.Source.Economy), 5);
+
+		settings.MaximumOpeningPayback.reset();
+		settings.MaximumOpeningIncome = 1;
+		auto small = GenerateEconomies(scenario, Targets(), settings);
+		ASSERT_TRUE(small) << small.error();
+		EXPECT_GT(small->Rejected, 0u);
+		for(auto& candidate : small->Candidates) EXPECT_LT(OpeningIncome(candidate.Source.Economy), 1);
+
+		settings.MaximumOpeningIncome = 1e-9;
+		auto impossible = GenerateEconomies(scenario, Targets(), settings);
+		ASSERT_FALSE(impossible);
+		EXPECT_NE(impossible.error().find("Opening income"), std::string::npos) << impossible.error();
+		settings.MaximumOpeningIncome = 0;
+		EXPECT_FALSE(ValidateGenerationSettings(settings));
+	}
+
+	TEST(GenerationTest, OpeningIncomeLimitAppliesAfterRescalingToTheTarget) {
+		auto scenario = Example();
+		scenario.Inputs.Goal = GE::SimulationGoal::TimeLimit;
+		scenario.Inputs.Maximize = GE::TimeLimitMeasure::Balance;
+		scenario.Inputs.TimeLimitSeconds = 60;
+		scenario.Inputs.Targets = {{"clicks", 1e30}};
+		auto settings = Settings();
+		settings.Strategy = GE::StrategyKind::ExtendedOpportunist;
+		settings.DeferredOptimization = settings.CalibrateTarget = true;
+		settings.MaximumOpeningIncome = 10;
+		auto targets = Targets();
+		targets.CompletionTime.Weight = targets.OptimizationGain.Weight = 0;
+		auto huge = GenerateEconomies(scenario, targets, settings);
+		ASSERT_FALSE(huge);
+		EXPECT_NE(huge.error().find("Opening income"), std::string::npos) << huge.error();
+		scenario.Inputs.Targets = {{"clicks", 100}};
+		auto small = GenerateEconomies(scenario, targets, settings);
+		ASSERT_TRUE(small) << small.error();
+		ASSERT_FALSE(small->Candidates.empty());
+		for(auto& candidate : small->Candidates) EXPECT_LT(OpeningIncome(candidate.Source.Economy), 10);
+	}
+
 	TEST(GenerationTest, DeferredSearchCanRetainScreenedCandidatesWhenCancelledDuringFinalization) {
 		auto settings = Settings();
 		settings.DeferredOptimization = true;

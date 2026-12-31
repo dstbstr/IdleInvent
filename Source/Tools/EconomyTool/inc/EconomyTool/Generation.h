@@ -45,6 +45,10 @@ namespace EconomyTool {
 		// Minimum playthrough distance between selected candidates; zero removes only identical playthroughs.
 		double MinimumDiversity{0.1};
 		bool RequireClickPayback{false};
+		// First generator's income per second must stay below this, after any rescaling to the target.
+		std::optional<double> MaximumOpeningIncome;
+		// Seconds the first generator may take to earn back its first cost.
+		std::optional<double> MaximumOpeningPayback;
 		bool VariesPrestige() const { return VaryPrestigeRequirement || VaryPrestigeBonus; }
 		bool operator==(const GenerationSettings&) const = default;
 	};
@@ -120,6 +124,10 @@ namespace EconomyTool {
 	std::expected<void, std::string> ValidateGenerationSettings(const GenerationSettings& settings);
 	// First click upgrade's payback at three clicks per second, relative to the fastest first generator purchase.
 	double ClickPaybackRatio(const GE::Economy& economy);
+	// Income per second of a single first generator, before prestige.
+	double OpeningIncome(const GE::Economy& economy);
+	// Seconds that income takes to cover the first generator's first cost; infinite when it can't.
+	double OpeningPayback(const GE::Economy& economy);
 
 	std::expected<GenerationResult, std::string> GenerateEconomies(const Ui::Scenario& scenario, const FitnessTargets& targets,
 		const GenerationSettings& settings, std::stop_token token = {}, const GenerationProgressCallback& progress = {});
