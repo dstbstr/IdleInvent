@@ -1105,8 +1105,15 @@ TEST_F(AnalysisRpcTest, DesignRunReportsCandidatesAndSavesOnlyWhenGivenRoot) {
 	ids["max_passes"] = 1;
 	auto optimized = Call("run.optimize", ids);
 	ASSERT_TRUE(optimized.contains("result")) << optimized.dump();
+	auto grouped = ids;
+	grouped.update({{"optimizer", "grouped_pass"}, {"seconds", 5}, {"max_passes", 1}});
+	auto groupedRun = Call("run.optimize", grouped);
+	ASSERT_TRUE(groupedRun.contains("result")) << groupedRun.dump();
+	EXPECT_GE(groupedRun["result"]["processing_seconds"], 0);
+	grouped["optimizer"] = "unknown";
+	EXPECT_TRUE(Call("run.optimize", grouped).contains("error"));
 	ids.erase("run_id");
-	EXPECT_EQ(Call("run.list", ids)["result"]["runs"].size(), runs.size() + 1);
+	EXPECT_EQ(Call("run.list", ids)["result"]["runs"].size(), runs.size() + 2);
 	params["design"]["typo"] = 1;
 	EXPECT_TRUE(Call("design.run", params).contains("error"));
 }

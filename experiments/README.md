@@ -19,6 +19,7 @@ These are research notes, not claims of globally optimal play or verified measur
 | [Late click share](late-click-share.md) | Keeping clicking relevant late in designed economies |
 | [Finalist batch widths](finalist-throughput.md) | Generation throughput and fitness at 4, 8, 16 and 32 finalists |
 | [Search scaling and long-run pacing](scaling.md) | What makes evaluations slow, and opening long designs with small numbers |
+| [Comparing purchase optimizers](purchase-optimizers.md) | Hill climb, forward pass and grouped pass at equal time, and what made replays slow |
 | [Curve evaluation](curve-evaluation.md) | Click caching, literal caching and scalar evaluation |
 | [Search strategies](search-strategies.md) | Hybrid, optimizers, A*, milestones and prestige |
 | [Pacing and playtests](pacing-playtests.md) | Fitness calibration and generated economy variants |

@@ -254,7 +254,7 @@ namespace EconomyTool::Ui {
 			}
 			return {{"evaluations", stats->Evaluations}, {"completedPasses", stats->CompletedPasses}, {"converged", stats->Converged},
 				{"workers", stats->Execution.Workers}, {"batchSize", stats->Execution.BatchSize},
-				{"mode", stats->Execution.Mode == GE::HillClimbMode::ForwardPass ? "forward_pass" : "hill_climb"}, {"maxPasses", stats->Execution.MaxPasses},
+				{"mode", GE::FindHillClimbMode(stats->Execution.Mode)->Name}, {"maxPasses", stats->Execution.MaxPasses},
 				{"maxRestarts", stats->Execution.MaxRestarts}, {"seed", stats->Execution.Seed}, {"restarts", stats->Restarts},
 				{"sourceActions", std::move(source)}, {"sourceElapsedMilliseconds", stats->SourceElapsed.count()}};
 		}
@@ -264,9 +264,8 @@ namespace EconomyTool::Ui {
 			HillClimbStats stats{
 				value.at("evaluations").get<size_t>(), value.at("completedPasses").get<size_t>(), value.at("converged").get<bool>(),
 				{value.at("workers").get<size_t>(), value.at("batchSize").get<size_t>()}};
-			auto mode = value.value("mode", std::string("hill_climb"));
-			if(mode == "forward_pass") stats.Execution.Mode = GE::HillClimbMode::ForwardPass;
-			else if(mode != "hill_climb") throw std::invalid_argument("Unknown saved purchase optimizer mode.");
+			if(auto mode = GE::FindHillClimbMode(value.value("mode", std::string("hill_climb")))) stats.Execution.Mode = mode->Mode;
+			else throw std::invalid_argument("Unknown saved purchase optimizer mode.");
 			stats.Execution.MaxPasses = value.value("maxPasses", size_t{0});
 			stats.Execution.MaxRestarts = value.value("maxRestarts", size_t{0});
 			stats.Execution.Seed = value.value("seed", std::uint64_t{0});

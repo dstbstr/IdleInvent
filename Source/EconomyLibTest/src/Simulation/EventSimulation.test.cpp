@@ -883,7 +883,7 @@ namespace {
 		ASSERT_TRUE(result) << result.error();
 		EXPECT_LT(result->Elapsed, baseline->Elapsed);
 		EXPECT_GT(result->FinalState.PrestigeLevel, 0u);
-		for(auto mode : {HillClimbMode::BestNeighbor, HillClimbMode::ForwardPass})
+		for(auto mode : {HillClimbMode::BestNeighbor, HillClimbMode::ForwardPass, HillClimbMode::GroupedPass})
 			for(auto workers : {size_t{1}, size_t{2}})
 				for(auto sequence : {std::vector<size_t>{}, std::vector<size_t>{1, 1}}) {
 					auto optimized = RunHillClimb(economy, state, options, sequence, {}, {}, {.Workers = workers, .Mode = mode, .MaxPasses = 1});

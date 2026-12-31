@@ -138,7 +138,7 @@ namespace {
 		bool ManualFinished{false};
 		bool ManualReplaying{false};
 		int HillClimbBatchSize{static_cast<int>(GE::HillClimbExecution{}.BatchSize)};
-		int OptimizerChoice{0}, OptimizerPasses{1};
+		int OptimizerChoice{2}, OptimizerPasses{0};
 		int OptimizerRestarts{0};
 		std::uint64_t OptimizerSeed{0};
 		bool ObjectiveLogScale{false};
@@ -1353,9 +1353,10 @@ namespace {
 		RenderFeedbackHistory(state);
 		ImGui::BeginDisabled(state.Worker.Running());
 		ImGui::SeparatorText("Runs");
-		ImGui::Combo("Optimizer", &state.OptimizerChoice, "Hill climb\0Forward pass\0");
-		auto mode = state.OptimizerChoice == 1 ? GE::HillClimbMode::ForwardPass : GE::HillClimbMode::BestNeighbor;
-		if(state.OptimizerChoice == 1) ImGui::InputInt("Optimizer passes (0 = until converged)", &state.OptimizerPasses, 0);
+		ImGui::Combo("Optimizer", &state.OptimizerChoice, "Hill climb\0Forward pass\0Grouped pass\0");
+		if(state.OptimizerChoice == 2 && ImGui::IsItemHovered()) ImGui::SetTooltip("Changes how many of each item are bought at each moment, from start to end. Suits long games.");
+		auto mode = GE::HillClimbModes[state.OptimizerChoice].Mode;
+		if(mode != GE::HillClimbMode::BestNeighbor) ImGui::InputInt("Optimizer passes (0 = until converged)", &state.OptimizerPasses, 0);
 		else ImGui::InputInt("Optimizer batch size", &state.HillClimbBatchSize, 0);
 		ImGui::InputInt("Random restarts (0 = off)", &state.OptimizerRestarts, 0);
 		if(ImGui::IsItemHovered()) ImGui::SetTooltip("After local convergence, perturb the best sequence with 2-4 edits. All attempts share the pass limit.");
@@ -1363,7 +1364,7 @@ namespace {
 		auto hardwareThreads = std::thread::hardware_concurrency();
 		size_t workers = hardwareThreads > 2 ? hardwareThreads - 2 : 1;
 		ImGui::TextDisabled("Optimizer workers: %zu (up to available candidates)", workers);
-		auto invalidOptimizer = state.OptimizerRestarts < 0 || (state.OptimizerChoice == 1 ? state.OptimizerPasses < 0 : state.HillClimbBatchSize <= 0);
+		auto invalidOptimizer = state.OptimizerRestarts < 0 || (mode != GE::HillClimbMode::BestNeighbor ? state.OptimizerPasses < 0 : state.HillClimbBatchSize <= 0);
 		if(invalidOptimizer) ImGui::TextUnformatted("Passes and restarts must be nonnegative; batch size must be positive.");
 		if(!state.SelectedScenario) ImGui::TextDisabled("Select a scenario to view its runs.");
 		bool confirmDelete = false;
@@ -1392,8 +1393,8 @@ namespace {
 			ImGui::BeginDisabled(converged || invalidOptimizer || ScenarioDirty(state));
 			if(ImGui::Button("Optimize")) {
 				try {
-					state.Worker.StartHillClimb(run, {.Workers = workers, .BatchSize = state.OptimizerChoice == 1 ? 1 : static_cast<size_t>(state.HillClimbBatchSize),
-						.Mode = mode, .MaxPasses = state.OptimizerChoice == 1 ? static_cast<size_t>(state.OptimizerPasses) : 0,
+					state.Worker.StartHillClimb(run, {.Workers = workers, .BatchSize = mode != GE::HillClimbMode::BestNeighbor ? 1 : static_cast<size_t>(state.HillClimbBatchSize),
+						.Mode = mode, .MaxPasses = mode != GE::HillClimbMode::BestNeighbor ? static_cast<size_t>(state.OptimizerPasses) : 0,
 						.MaxRestarts = static_cast<size_t>(state.OptimizerRestarts), .Seed = state.OptimizerSeed});
 					state.Started = std::chrono::steady_clock::now();
 					state.Error.clear();
@@ -1422,7 +1423,7 @@ namespace {
 					auto limited = execution.MaxPasses && run.HillClimb->CompletedPasses >= execution.MaxPasses;
 					ImGui::Text("%s; %zu passes completed; %zu neighbors evaluated", run.HillClimb->Converged ? "Local search finished" : limited ? "Pass limit reached" : "Optimization interrupted", run.HillClimb->CompletedPasses, run.HillClimb->Evaluations);
 					if(execution.MaxRestarts) ImGui::Text("Restarts: %zu / %zu; seed: %llu", run.HillClimb->Restarts, execution.MaxRestarts, static_cast<unsigned long long>(execution.Seed));
-					ImGui::Text("Workers: %zu; %s", execution.Workers, execution.Mode == GE::HillClimbMode::ForwardPass ? "Forward pass" : "Hill climb");
+					ImGui::Text("Workers: %zu; %s", execution.Workers, GE::FindHillClimbMode(execution.Mode)->Label);
 					if(execution.Mode == GE::HillClimbMode::BestNeighbor) ImGui::Text("Batch size: %zu", execution.BatchSize);
 				}
 				if(ImGui::TreeNode("Run details")) {
@@ -2098,9 +2099,9 @@ namespace EconomyTool::Ui::Screens::Simulation {
 				: strategyChoice == 8 ? GE::StrategyKind::ExtendedOpportunist : GE::StrategyKind::Greedy;
 			ImGui::InputInt("Finalists per pass (across all starts)", &settings.Finalists, 0);
 			if(ImGui::IsItemHovered()) ImGui::SetTooltip("Top screening scores become mutation parents; in the legacy pipeline they also advance to purchase-sequence optimization.");
-			if(ImGui::BeginCombo("Purchase optimizer", settings.OptimizerMode == GE::HillClimbMode::ForwardPass ? "Forward pass" : "Hill climb")) {
-				if(ImGui::Selectable("Hill climb", settings.OptimizerMode == GE::HillClimbMode::BestNeighbor)) settings.OptimizerMode = GE::HillClimbMode::BestNeighbor;
-				if(ImGui::Selectable("Forward pass", settings.OptimizerMode == GE::HillClimbMode::ForwardPass)) settings.OptimizerMode = GE::HillClimbMode::ForwardPass;
+			if(ImGui::BeginCombo("Purchase optimizer", GE::FindHillClimbMode(settings.OptimizerMode)->Label)) {
+				for(auto& info : GE::HillClimbModes)
+					if(ImGui::Selectable(info.Label, settings.OptimizerMode == info.Mode)) settings.OptimizerMode = info.Mode;
 				ImGui::EndCombo();
 			}
 			ImGui::InputInt("Optimizer passes per finalist", &settings.OptimizerPasses, 0);

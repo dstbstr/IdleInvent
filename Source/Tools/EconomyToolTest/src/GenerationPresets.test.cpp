@@ -50,6 +50,9 @@ TEST_F(GenerationPresetsTest, RoundTripsSearchControlsWithoutChangingExperimentS
 	ApplyGenerationPreset(preset, {{"strategy", "prestige_cycles"}, {"lookahead_depth", 1}});
 	store.Save({{"Cycle reference", preset}});
 	EXPECT_EQ(store.Load().at("Cycle reference").Strategy, GE::StrategyKind::PrestigeCycles);
+	ApplyGenerationPreset(preset, {{"optimizer", "grouped_pass"}});
+	store.Save({{"Grouped", preset}});
+	EXPECT_EQ(store.Load().at("Grouped").OptimizerMode, GE::HillClimbMode::GroupedPass);
 }
 
 TEST_F(GenerationPresetsTest, RejectsInvalidOrScopeFieldsAndProtectsSavedPresets) {

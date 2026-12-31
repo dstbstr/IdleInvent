@@ -417,6 +417,10 @@ namespace {
 		}
 		EXPECT_FALSE(loaded.Selected);
 		EXPECT_EQ(loaded.ProcessingTime, run.ProcessingTime);
+		auto grouped = run;
+		grouped.HillClimb->Execution.Mode = GE::HillClimbMode::GroupedPass;
+		auto groupedId = files.SaveRun(7, scenarioId, grouped);
+		EXPECT_EQ(files.ListRuns(7, scenarioId).at(groupedId).Value->HillClimb->Execution.Mode, GE::HillClimbMode::GroupedPass);
 		auto path = Root / "7" / std::to_string(scenarioId) / "runs" / ("run_" + std::to_string(runId) + ".json");
 		nlohmann::json oldFormat;
 		{

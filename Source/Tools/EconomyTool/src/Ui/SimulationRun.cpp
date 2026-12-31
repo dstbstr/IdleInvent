@@ -64,7 +64,7 @@ namespace EconomyTool::Ui {
 				strategy += " " + std::to_string(run.Result.AStar->Neighbors) + "-choice";
 			break;
 		}
-		if(run.HillClimb) strategy += run.HillClimb->Execution.Mode == GE::HillClimbMode::ForwardPass ? " + Forward pass" : " + Hill climb";
+		if(run.HillClimb) strategy += std::string(" + ") + GE::FindHillClimbMode(run.HillClimb->Execution.Mode)->Label;
 		if(run.HillClimb && run.HillClimb->Execution.MaxRestarts) strategy += " (restarts " + std::to_string(run.HillClimb->Restarts) + ")";
 		return "Run " + number + ": " + strategy;
 	}

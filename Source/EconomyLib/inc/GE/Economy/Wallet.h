@@ -25,8 +25,14 @@ namespace GE {
 		}
 
 		f64 GetBalance(const std::string& name) const {
-			if (!m_Balances.contains(name)) return 0.0;
-			return m_Balances.at(name);
+			auto found = m_Balances.find(name);
+			return found == m_Balances.end() ? 0.0 : found->second;
+		}
+
+		// Stays valid until the wallet is assigned, moved or destroyed; null when there is no such balance.
+		f64* FindBalance(const std::string& name) {
+			auto found = m_Balances.find(name);
+			return found == m_Balances.end() ? nullptr : &found->second;
 		}
 
 		void SetBalance(const std::string& name, f64 amount) {

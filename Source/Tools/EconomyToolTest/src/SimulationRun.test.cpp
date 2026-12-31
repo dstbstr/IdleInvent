@@ -20,6 +20,8 @@ namespace {
 		EXPECT_EQ(RunLabel(run, 4, 0), "Run 4: Greedy + Hill climb");
 		run.HillClimb->Execution.Mode = GE::HillClimbMode::ForwardPass;
 		EXPECT_EQ(RunLabel(run, 4, 0), "Run 4: Greedy + Forward pass");
+		run.HillClimb->Execution.Mode = GE::HillClimbMode::GroupedPass;
+		EXPECT_EQ(RunLabel(run, 4, 0), "Run 4: Greedy + Grouped pass");
 		run.Inputs.Strategy = GE::StrategyKind::Lookahead;
 		run.Inputs.LookaheadDepth = 3;
 		run.HillClimb.reset();

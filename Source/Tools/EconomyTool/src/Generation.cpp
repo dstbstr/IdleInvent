@@ -746,7 +746,7 @@ namespace EconomyTool {
 		if(settings.CalibrateTarget && !settings.DeferredOptimization)
 			return std::unexpected("Target calibration requires deferred optimization.");
 		if(settings.OptimizerRestarts < 0) return std::unexpected("Optimizer restarts must be nonnegative.");
-		if(settings.OptimizerMode != GE::HillClimbMode::BestNeighbor && settings.OptimizerMode != GE::HillClimbMode::ForwardPass)
+		if(!GE::FindHillClimbMode(settings.OptimizerMode))
 			return std::unexpected("Unknown purchase optimizer mode.");
 		if(!std::isfinite(settings.MutationPercent) || settings.MutationPercent <= 0
 			|| !std::isfinite(settings.SearchSeconds) || settings.SearchSeconds <= 0 || settings.SearchSeconds > std::numeric_limits<int>::max()

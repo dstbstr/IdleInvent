@@ -9,6 +9,7 @@
 #include <span>
 #include <stop_token>
 #include <utility>
+#include <string_view>
 
 namespace GE {
 	struct GeneratorState {
@@ -43,12 +44,16 @@ namespace GE {
 		BaseTime Elapsed;
 		size_t Actions;
 		size_t Events;
-		std::stop_token StopToken;
+		// A reference because copying a token for every purchase makes parallel replays contend on its shared count.
+		const std::stop_token& StopToken;
 	};
 
 	struct SimulationStrategy {
 		virtual ~SimulationStrategy() = default;
 		virtual std::expected<std::optional<size_t>, std::string> Choose(const EventStrategyContext& context, std::span<const PurchaseCandidate> candidates) = 0;
+		// Strategies that already know their next choice can skip candidates and wait times they would ignore.
+		virtual bool Considers(size_t) const { return true; }
+		virtual bool NeedsWaits() const { return true; }
 	};
 
 	enum class StrategyKind { Greedy, Random, Lookahead, Opportunist, Hybrid, AStar, MilestoneHybrid, PrestigeCycles, ExtendedOpportunist };
@@ -137,7 +142,26 @@ namespace GE {
 	};
 	using HillClimbProgressCallback = std::function<void(const HillClimbProgress&)>;
 
-	enum class HillClimbMode { BestNeighbor, ForwardPass };
+	enum class HillClimbMode { BestNeighbor, ForwardPass, GroupedPass };
+	struct HillClimbModeInfo {
+		HillClimbMode Mode;
+		const char* Name;
+		const char* Label;
+	};
+	// Names are saved in files and presets; labels are shown to people.
+	inline constexpr HillClimbModeInfo HillClimbModes[]{
+		{HillClimbMode::BestNeighbor, "hill_climb", "Hill climb"},
+		{HillClimbMode::ForwardPass, "forward_pass", "Forward pass"},
+		{HillClimbMode::GroupedPass, "grouped_pass", "Grouped pass"},
+	};
+	constexpr const HillClimbModeInfo* FindHillClimbMode(HillClimbMode mode) {
+		for(auto& info : HillClimbModes) if(info.Mode == mode) return &info;
+		return nullptr;
+	}
+	constexpr const HillClimbModeInfo* FindHillClimbMode(std::string_view name) {
+		for(auto& info : HillClimbModes) if(name == info.Name) return &info;
+		return nullptr;
+	}
 
 	struct HillClimbExecution {
 		size_t Workers{1};
@@ -150,6 +174,9 @@ namespace GE {
 
 	// Forward passes accept the best edit at each original purchase position, then
 	// continue past it; inserted purchases are not revisited, and the tail is tested once.
+	// Grouped passes also move forward, but treat purchases made at the same moment as counts per
+	// item: they add, remove, or shift an item between neighboring moments, then try the best edit again
+	// in larger steps. The order within a moment is not searched.
 	// Progress is reported synchronously on the calling thread; improvements count
 	// candidates strictly better than the current position's baseline (the initial baseline
 	// in best-neighbor mode), including duplicate candidates.

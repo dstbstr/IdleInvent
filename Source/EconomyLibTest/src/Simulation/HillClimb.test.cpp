@@ -87,7 +87,7 @@ namespace {
 		SimulationState state{.Generators = {{0, ZeroTime}}};
 		SimulationOptions options{.Goal = SimulationGoal::ResourceBalance, .TimeLimit = 10 * OneSecond,
 			.MaxActions = 10, .Targets = {{"food", 12}}, .Clicking = ClickMode::ThreePerSecond};
-		for(auto mode : {HillClimbMode::BestNeighbor, HillClimbMode::ForwardPass}) {
+		for(auto mode : {HillClimbMode::BestNeighbor, HillClimbMode::ForwardPass, HillClimbMode::GroupedPass}) {
 			HillClimbExecution execution{.Workers = 2, .Mode = mode, .MaxRestarts = 2};
 			auto result = RunHillClimb(economy, state, options, {}, {}, {}, execution);
 			ASSERT_TRUE(result) << result.error();
@@ -297,6 +297,63 @@ namespace {
 			EXPECT_TRUE((**converged).Converged);
 			EXPECT_EQ((**converged).Best.Actions.size(), 6);
 		}
+	}
+
+	TEST(HillClimbTest, GroupedPassIgnoresWorkerCountAndReturnsAReplayableRun) {
+		Economy economy{.Generators = {
+			{.Name = "Farm", .OutputResource = "food", .Income = Curve{"x"}, .Costs = {{"food", Curve{"2 * 1.2 ^ x"}}}},
+			{.Name = "Mill", .OutputResource = "food", .Income = Curve{"5 * x"}, .Costs = {{"food", Curve{"20 * 1.3 ^ x"}}},
+				.Thresholds = {{.Index = 3, .IncomeMultiplier = 2, .SpeedMultiplier = 2, .AllGenerators = true}}}},
+			.Prestige = PrestigeRule{"food", "300 * 4 ^ p"}, .Click = ClickRule{"food", "1 + x", "food", "5 * 1.5 ^ x"}};
+		SimulationState state{.Generators = {{1, ZeroTime}, {}}};
+		SimulationOptions options{.Goal = SimulationGoal::ResourceBalance, .TimeLimit = OneSecond * 120, .MaxActions = 200,
+			.Targets = {{"food", 1e9}}, .PrestigeResetCounts = {1, 0}, .Clicking = ClickMode::ThreePerSecond};
+		std::vector<size_t> sequence{0, 0, 3, 0, 0, 1, 0, 3, 1, 1, 0};
+		std::optional<HillClimbSearchResult> expected;
+		for(size_t workers : {size_t{1}, size_t{2}, size_t{7}}) {
+			auto result = RunHillClimb(economy, state, options, sequence, {}, {},
+				{.Workers = workers, .Mode = HillClimbMode::GroupedPass, .MaxPasses = 3, .MaxRestarts = 1, .Seed = 5});
+			ASSERT_TRUE(result) << result.error();
+			ASSERT_TRUE(*result);
+			if(expected) {
+				ExpectSame((**result).Best, expected->Best);
+				EXPECT_EQ((**result).Evaluations, expected->Evaluations);
+			} else expected = **result;
+		}
+		std::vector<size_t> purchases;
+		for(auto& action : expected->Best.Actions) purchases.push_back(action.GeneratorIndex);
+		// A stop at the first report leaves the baseline, a plain replay of the purchases.
+		auto replay = [&](const std::vector<size_t>& items) {
+			std::stop_source stop;
+			return RunHillClimbPass(economy, state, options, items, stop.get_token(),
+				[&](const HillClimbProgress& progress) { if(progress.BaselineReady) stop.request_stop(); });
+		};
+		auto original = replay(sequence), repeated = replay(purchases);
+		ASSERT_TRUE(original && *original && repeated && *repeated);
+		ExpectSame((**repeated).Best, expected->Best);
+		EXPECT_TRUE(Better(GetScore(expected->Best, options), GetScore((**original).Best, options)));
+	}
+
+	TEST(HillClimbTest, GroupedPassStopsWithTheBestRunFound) {
+		auto economy = Example();
+		economy.Generators.resize(1);
+		economy.Generators[0].Costs = {{"food", Curve{"0"}}};
+		SimulationState state{.Generators = {{1, ZeroTime}}};
+		SimulationOptions options{.TimeLimit = OneSecond * 2, .MaxActions = 10, .Targets = {{"food", 0}}};
+		std::vector<size_t> sequence{0, 0};
+		std::stop_source stop;
+		auto report = [&](const HillClimbProgress& progress) {
+			EXPECT_LE(progress.Evaluated, progress.Total);
+			if(progress.Evaluated) stop.request_stop();
+		};
+		auto result = RunHillClimbPass(economy, state, options, sequence, stop.get_token(), report, {.Workers = 4, .Mode = HillClimbMode::GroupedPass});
+		ASSERT_TRUE(result) << result.error();
+		ASSERT_TRUE(*result);
+		EXPECT_FALSE((**result).Complete);
+		EXPECT_TRUE((**result).Improved);
+		EXPECT_GT((**result).Best.Actions.size(), 2u);
+		EXPECT_GT((**result).Best.Samples.size(), 1u);
+		EXPECT_EQ((**result).Best.Samples.back().Elapsed, (**result).Best.Elapsed);
 	}
 
 	TEST(HillClimbTest, ForwardPassCancellationProgressAndErrors) {

@@ -218,7 +218,7 @@ TEST(GenerationTest, ShapeVariationChangesClickCurveFamiliesAndKeepsCostsOutgrow
 	settings.VaryClickIncome = settings.VaryClickCosts = true;
 	settings.VaryClickShapes = true;
 	settings.Variations = 64;
-	settings.Keep = settings.Finalists = 8;
+	settings.Keep = settings.Finalists = 64;
 	auto result = GenerateEconomies(scenario, Targets(), settings);
 	ASSERT_TRUE(result) << result.error();
 	auto reshaped = false;

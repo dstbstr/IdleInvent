@@ -50,7 +50,7 @@ namespace EconomyTool {
 		for(auto [key, field] : Amounts) result[key] = settings.*field;
 		for(auto [name, strategy] : Strategies)
 			if(settings.Strategy == strategy) result["strategy"] = name;
-		result["optimizer"] = settings.OptimizerMode == GE::HillClimbMode::ForwardPass ? "forward_pass" : "hill_climb";
+		result["optimizer"] = GE::FindHillClimbMode(settings.OptimizerMode)->Name;
 		result["intelligent_finalists"] = settings.IntelligentFinalists;
 		result["deferred_optimization"] = settings.DeferredOptimization;
 		return result;
@@ -92,8 +92,7 @@ namespace EconomyTool {
 		}
 		if(values.contains("optimizer")) {
 			auto name = values.at("optimizer").get<std::string>();
-			if(name == "forward_pass") updated.OptimizerMode = GE::HillClimbMode::ForwardPass;
-			else if(name == "hill_climb") updated.OptimizerMode = GE::HillClimbMode::BestNeighbor;
+			if(auto mode = GE::FindHillClimbMode(name)) updated.OptimizerMode = mode->Mode;
 			else throw std::invalid_argument("Unknown purchase optimizer: " + name);
 		}
 		DescribeGenerationPreset(updated);

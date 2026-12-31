@@ -1,0 +1,530 @@
+[
+ {
+  "kind": "short",
+  "seed": 1,
+  "optimizer": "hill_climb",
+  "score": 0.9356082229537835,
+  "elapsed": 283.505,
+  "actions": 507,
+  "evaluated": 9149,
+  "passes": 143,
+  "opt": {
+   "completed": 1,
+   "failed": 0,
+   "started": 1,
+   "unfinished": 0,
+   "worker_seconds": 0.0619026
+  },
+  "stop": "Time budget",
+  "wall": 15.0800804,
+  "scores": [
+   0.9356082229537835
+  ]
+ },
+ {
+  "kind": "short",
+  "seed": 1,
+  "optimizer": "grouped_pass",
+  "score": 0.8989764640648074,
+  "elapsed": 266.963,
+  "actions": 506,
+  "evaluated": 9582,
+  "passes": 150,
+  "opt": {
+   "completed": 1,
+   "failed": 0,
+   "started": 1,
+   "unfinished": 0,
+   "worker_seconds": 0.0487045
+  },
+  "stop": "Time budget",
+  "wall": 15.0642592,
+  "scores": [
+   0.8989764640648074
+  ]
+ },
+ {
+  "kind": "short",
+  "seed": 2,
+  "optimizer": "hill_climb",
+  "score": 0.9350806565015215,
+  "elapsed": 300.002,
+  "actions": 468,
+  "evaluated": 9266,
+  "passes": 145,
+  "opt": {
+   "completed": 1,
+   "failed": 0,
+   "started": 1,
+   "unfinished": 0,
+   "worker_seconds": 0.0442513
+  },
+  "stop": "Time budget",
+  "wall": 15.0600471,
+  "scores": [
+   0.9350806565015215
+  ]
+ },
+ {
+  "kind": "short",
+  "seed": 2,
+  "optimizer": "grouped_pass",
+  "score": 0.927487732432564,
+  "elapsed": 288.335,
+  "actions": 466,
+  "evaluated": 9344,
+  "passes": 146,
+  "opt": {
+   "completed": 1,
+   "failed": 0,
+   "started": 1,
+   "unfinished": 0,
+   "worker_seconds": 0.0270853
+  },
+  "stop": "Time budget",
+  "wall": 15.0480105,
+  "scores": [
+   0.927487732432564
+  ]
+ },
+ {
+  "kind": "short",
+  "seed": 3,
+  "optimizer": "hill_climb",
+  "score": 0.9443265758693925,
+  "elapsed": 290.653,
+  "actions": 463,
+  "evaluated": 6719,
+  "passes": 105,
+  "opt": {
+   "completed": 1,
+   "failed": 0,
+   "started": 1,
+   "unfinished": 0,
+   "worker_seconds": 0.0610434
+  },
+  "stop": "Time budget",
+  "wall": 15.0813659,
+  "scores": [
+   0.9443265758693925
+  ]
+ },
+ {
+  "kind": "short",
+  "seed": 3,
+  "optimizer": "grouped_pass",
+  "score": 0.8966439536596602,
+  "elapsed": 261.928,
+  "actions": 449,
+  "evaluated": 6817,
+  "passes": 107,
+  "opt": {
+   "completed": 1,
+   "failed": 0,
+   "started": 1,
+   "unfinished": 0,
+   "worker_seconds": 0.0581784
+  },
+  "stop": "Time budget",
+  "wall": 15.0759834,
+  "scores": [
+   0.8966439536596602
+  ]
+ },
+ {
+  "kind": "short",
+  "seed": 4,
+  "optimizer": "hill_climb",
+  "score": 0.9218146117712931,
+  "elapsed": 291.166,
+  "actions": 529,
+  "evaluated": 7489,
+  "passes": 117,
+  "opt": {
+   "completed": 1,
+   "failed": 0,
+   "started": 1,
+   "unfinished": 0,
+   "worker_seconds": 0.0646768
+  },
+  "stop": "Time budget",
+  "wall": 15.0954091,
+  "scores": [
+   0.9218146117712931
+  ]
+ },
+ {
+  "kind": "short",
+  "seed": 4,
+  "optimizer": "grouped_pass",
+  "score": 0.9061983264267016,
+  "elapsed": 283.841,
+  "actions": 531,
+  "evaluated": 7473,
+  "passes": 117,
+  "opt": {
+   "completed": 1,
+   "failed": 0,
+   "started": 1,
+   "unfinished": 0,
+   "worker_seconds": 0.0383355
+  },
+  "stop": "Time budget",
+  "wall": 15.0595078,
+  "scores": [
+   0.9061983264267016
+  ]
+ },
+ {
+  "kind": "short",
+  "seed": 5,
+  "optimizer": "hill_climb",
+  "score": 0.9331239232640726,
+  "elapsed": 310.677,
+  "actions": 425,
+  "evaluated": 10543,
+  "passes": 165,
+  "opt": {
+   "completed": 1,
+   "failed": 0,
+   "started": 1,
+   "unfinished": 0,
+   "worker_seconds": 0.0513522
+  },
+  "stop": "Time budget",
+  "wall": 15.0675351,
+  "scores": [
+   0.9331239232640726
+  ]
+ },
+ {
+  "kind": "short",
+  "seed": 5,
+  "optimizer": "grouped_pass",
+  "score": 0.9229320951938964,
+  "elapsed": 296.202,
+  "actions": 422,
+  "evaluated": 10881,
+  "passes": 170,
+  "opt": {
+   "completed": 1,
+   "failed": 0,
+   "started": 1,
+   "unfinished": 0,
+   "worker_seconds": 0.0500363
+  },
+  "stop": "Time budget",
+  "wall": 15.063744,
+  "scores": [
+   0.9229320951938964
+  ]
+ },
+ {
+  "kind": "short",
+  "seed": 6,
+  "optimizer": "hill_climb",
+  "score": 0.922434308143051,
+  "elapsed": 298.641,
+  "actions": 498,
+  "evaluated": 9057,
+  "passes": 142,
+  "opt": {
+   "completed": 1,
+   "failed": 0,
+   "started": 1,
+   "unfinished": 0,
+   "worker_seconds": 0.0553325
+  },
+  "stop": "Time budget",
+  "wall": 15.072282,
+  "scores": [
+   0.922434308143051
+  ]
+ },
+ {
+  "kind": "short",
+  "seed": 6,
+  "optimizer": "grouped_pass",
+  "score": 0.9086553083782556,
+  "elapsed": 283.382,
+  "actions": 478,
+  "evaluated": 9345,
+  "passes": 146,
+  "opt": {
+   "completed": 1,
+   "failed": 0,
+   "started": 1,
+   "unfinished": 0,
+   "worker_seconds": 0.0434234
+  },
+  "stop": "Time budget",
+  "wall": 15.0695872,
+  "scores": [
+   0.9086553083782556
+  ]
+ },
+ {
+  "kind": "mid",
+  "seed": 1,
+  "optimizer": "hill_climb",
+  "score": 0.7973383656442561,
+  "elapsed": 3600.0,
+  "actions": 4302,
+  "evaluated": 385,
+  "passes": 6,
+  "opt": {
+   "completed": 0,
+   "failed": 0,
+   "started": 2,
+   "unfinished": 2,
+   "worker_seconds": 20.0360973
+  },
+  "stop": "Time budget",
+  "wall": 40.7553971,
+  "scores": [
+   0.7973383656442561
+  ]
+ },
+ {
+  "kind": "mid",
+  "seed": 1,
+  "optimizer": "grouped_pass",
+  "score": 0.7582824341896697,
+  "elapsed": 3600.0,
+  "actions": 4511,
+  "evaluated": 385,
+  "passes": 6,
+  "opt": {
+   "completed": 2,
+   "failed": 0,
+   "started": 2,
+   "unfinished": 0,
+   "worker_seconds": 7.0041296
+  },
+  "stop": "Time budget",
+  "wall": 27.7457458,
+  "scores": [
+   0.7582824341896697
+  ]
+ },
+ {
+  "kind": "mid",
+  "seed": 2,
+  "optimizer": "hill_climb",
+  "score": 0.877262697979842,
+  "elapsed": 3600.0,
+  "actions": 4586,
+  "evaluated": 371,
+  "passes": 6,
+  "opt": {
+   "completed": 0,
+   "failed": 0,
+   "started": 2,
+   "unfinished": 2,
+   "worker_seconds": 20.0287832
+  },
+  "stop": "Time budget",
+  "wall": 40.7189711,
+  "scores": [
+   0.877262697979842
+  ]
+ },
+ {
+  "kind": "mid",
+  "seed": 2,
+  "optimizer": "grouped_pass",
+  "score": 0.8014177707019666,
+  "elapsed": 3600.0,
+  "actions": 4575,
+  "evaluated": 355,
+  "passes": 6,
+  "opt": {
+   "completed": 2,
+   "failed": 0,
+   "started": 2,
+   "unfinished": 0,
+   "worker_seconds": 9.8111483
+  },
+  "stop": "Time budget",
+  "wall": 30.522408,
+  "scores": [
+   0.8014177707019666
+  ]
+ },
+ {
+  "kind": "mid",
+  "seed": 3,
+  "optimizer": "hill_climb",
+  "score": 0.8038124250311468,
+  "elapsed": 3600.0,
+  "actions": 5562,
+  "evaluated": 321,
+  "passes": 5,
+  "opt": {
+   "completed": 0,
+   "failed": 0,
+   "started": 2,
+   "unfinished": 2,
+   "worker_seconds": 20.053114700000002
+  },
+  "stop": "Time budget",
+  "wall": 41.1538899,
+  "scores": [
+   0.8038124250311468
+  ]
+ },
+ {
+  "kind": "mid",
+  "seed": 3,
+  "optimizer": "grouped_pass",
+  "score": 0.7963633424529941,
+  "elapsed": 3600.0,
+  "actions": 5821,
+  "evaluated": 338,
+  "passes": 6,
+  "opt": {
+   "completed": 2,
+   "failed": 0,
+   "started": 2,
+   "unfinished": 0,
+   "worker_seconds": 8.659858199999999
+  },
+  "stop": "Time budget",
+  "wall": 29.6829427,
+  "scores": [
+   0.7963633424529941
+  ]
+ },
+ {
+  "kind": "long",
+  "seed": 1,
+  "optimizer": "hill_climb",
+  "score": 0.8095823476048887,
+  "elapsed": 36000.0,
+  "actions": 10926,
+  "evaluated": 256,
+  "passes": 4,
+  "opt": {
+   "completed": 0,
+   "failed": 0,
+   "started": 2,
+   "unfinished": 2,
+   "worker_seconds": 30.1917695
+  },
+  "stop": "Time budget",
+  "wall": 79.4874553,
+  "scores": [
+   0.8095823476048887
+  ]
+ },
+ {
+  "kind": "long",
+  "seed": 1,
+  "optimizer": "grouped_pass",
+  "score": 0.7819728248339932,
+  "elapsed": 36000.0,
+  "actions": 10803,
+  "evaluated": 257,
+  "passes": 4,
+  "opt": {
+   "completed": 0,
+   "failed": 0,
+   "started": 2,
+   "unfinished": 2,
+   "worker_seconds": 30.171314
+  },
+  "stop": "Time budget",
+  "wall": 79.4948169,
+  "scores": [
+   0.7819728248339932
+  ]
+ },
+ {
+  "kind": "long",
+  "seed": 2,
+  "optimizer": "hill_climb",
+  "score": 0.7367329369469416,
+  "elapsed": 36000.0,
+  "actions": 11756,
+  "evaluated": 174,
+  "passes": 3,
+  "opt": {
+   "completed": 0,
+   "failed": 0,
+   "started": 2,
+   "unfinished": 2,
+   "worker_seconds": 30.1183233
+  },
+  "stop": "Time budget",
+  "wall": 79.3349815,
+  "scores": [
+   0.7367329369469416
+  ]
+ },
+ {
+  "kind": "long",
+  "seed": 2,
+  "optimizer": "grouped_pass",
+  "score": 0.7083595641976681,
+  "elapsed": 36000.0,
+  "actions": 11610,
+  "evaluated": 174,
+  "passes": 3,
+  "opt": {
+   "completed": 0,
+   "failed": 0,
+   "started": 2,
+   "unfinished": 2,
+   "worker_seconds": 30.1851934
+  },
+  "stop": "Time budget",
+  "wall": 79.5528188,
+  "scores": [
+   0.7083595641976681
+  ]
+ },
+ {
+  "kind": "long",
+  "seed": 3,
+  "optimizer": "hill_climb",
+  "score": 0.8129010638904854,
+  "elapsed": 36000.0,
+  "actions": 11555,
+  "evaluated": 257,
+  "passes": 4,
+  "opt": {
+   "completed": 0,
+   "failed": 0,
+   "started": 2,
+   "unfinished": 2,
+   "worker_seconds": 30.276574
+  },
+  "stop": "Time budget",
+  "wall": 80.5652926,
+  "scores": [
+   0.8129010638904854
+  ]
+ },
+ {
+  "kind": "long",
+  "seed": 3,
+  "optimizer": "grouped_pass",
+  "score": 0.7858498112891019,
+  "elapsed": 36000.0,
+  "actions": 11434,
+  "evaluated": 257,
+  "passes": 4,
+  "opt": {
+   "completed": 0,
+   "failed": 0,
+   "started": 2,
+   "unfinished": 2,
+   "worker_seconds": 30.336560900000002
+  },
+  "stop": "Time budget",
+  "wall": 80.4708202,
+  "scores": [
+   0.7858498112891019
+  ]
+ }
+]

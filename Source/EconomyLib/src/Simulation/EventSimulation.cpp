@@ -6,6 +6,7 @@
 #include <atomic>
 #include <cmath>
 #include <condition_variable>
+#include <functional>
 #include <iterator>
 #include <limits>
 #include <mutex>
@@ -34,6 +35,90 @@ namespace {
 	private:
 		ClickEvaluator* m_Previous;
 		std::optional<ClickEvaluator> m_Evaluator;
+	};
+
+	// Remembers curve values between simulations of one economy on one thread. Curves that depend only on
+	// their own purchased count change only with that count and the global milestones reached.
+	class CurveCache {
+	public:
+		explicit CurveCache(const Economy& economy) : m_Economy(economy), m_Items(economy.Generators.size()) {
+			std::set<s32> milestones;
+			for(size_t i = 0; i < m_Items.size(); ++i) {
+				auto& generator = economy.Generators[i];
+				for(auto& threshold : generator.Thresholds) if(threshold.AllGenerators) milestones.insert(threshold.Index);
+				m_Items[i].Payouts = generator.Income.DependsOnlyOnX();
+				m_Items[i].Intervals = generator.PayoutIntervalMultiplier.DependsOnlyOnX();
+				m_Items[i].Costs = std::ranges::all_of(generator.Costs, [](auto& cost) { return cost.second.DependsOnlyOnX(); });
+			}
+			m_Milestones.assign(milestones.begin(), milestones.end());
+			for(auto& item : m_Items) item.Levels.resize(m_Milestones.size() + 1);
+		}
+		const Economy& GetEconomy() const { return m_Economy; }
+		size_t Level(std::span<const GeneratorState> generators) const {
+			if(m_Milestones.empty()) return 0;
+			auto lowest = std::ranges::min(generators, {}, &GeneratorState::Count).Count;
+			size_t level = 0;
+			while(level < m_Milestones.size() && static_cast<double>(lowest) >= m_Milestones[level]) ++level;
+			return level;
+		}
+		// Slots stay empty until a valid value is stored; null means the value cannot be remembered.
+		std::optional<f64>* Payout(size_t index, size_t count, size_t level) { return m_Items[index].Payouts ? Slot(m_Items[index].Levels[level].Payouts, count) : nullptr; }
+		std::optional<BaseTime>* Interval(size_t index, size_t count, size_t level) { return m_Items[index].Intervals ? Slot(m_Items[index].Levels[level].Intervals, count) : nullptr; }
+		std::vector<f64>* Costs(size_t index, size_t count) { return m_Items[index].Costs ? Slot(m_Items[index].CostValues, count) : nullptr; }
+	private:
+		template<typename T>
+		static T* Slot(std::vector<T>& values, size_t count) {
+			if(count >= 100'000) return nullptr;
+			if(count >= values.size()) values.resize(std::max(count + 1, values.size() * 2));
+			return &values[count];
+		}
+		struct LevelValues {
+			std::vector<std::optional<f64>> Payouts;
+			std::vector<std::optional<BaseTime>> Intervals;
+		};
+		struct Item {
+			bool Payouts{}, Intervals{}, Costs{};
+			std::vector<LevelValues> Levels;
+			std::vector<std::vector<f64>> CostValues;
+		};
+		const Economy& m_Economy;
+		std::vector<s32> m_Milestones;
+		std::vector<Item> m_Items;
+	};
+	thread_local CurveCache* activeCurves{};
+	// The economy must stay unchanged while a scope is open.
+	class CurveScope {
+	public:
+		explicit CurveScope(const Economy& economy) : m_Previous(activeCurves) {
+			if(!activeCurves || &activeCurves->GetEconomy() != &economy) {
+				m_Cache.emplace(economy);
+				activeCurves = &*m_Cache;
+			}
+		}
+		~CurveScope() { activeCurves = m_Previous; }
+	private:
+		CurveCache* m_Previous;
+		std::optional<CurveCache> m_Cache;
+	};
+
+	// Finds a balance by name once instead of for every payout and purchase.
+	class BalanceRef {
+	public:
+		explicit BalanceRef(const std::string& name) : m_Name(&name) {}
+		f64 Get(Wallet& wallet) {
+			if(!m_Value) m_Value = wallet.FindBalance(*m_Name);
+			return m_Value ? *m_Value : 0.0;
+		}
+		void Add(Wallet& wallet, f64 amount) {
+			if(!m_Value) m_Value = wallet.FindBalance(*m_Name);
+			if(m_Value) *m_Value += amount;
+			else wallet.AddBalance(*m_Name, amount);
+		}
+		// Call after the wallet is replaced.
+		void Forget() { m_Value = nullptr; }
+	private:
+		const std::string* m_Name;
+		f64* m_Value{};
 	};
 
 	std::expected<ClickValues, std::string> SimulationClick(const Economy& economy, size_t upgrades, size_t prestige) {
@@ -111,6 +196,126 @@ namespace {
 		return candidate;
 	}
 
+	// Keeps threads alive between batches, which can be shorter than starting a thread.
+	class WorkerPool {
+	public:
+		WorkerPool(size_t workers, const Economy& economy) {
+			for(size_t i = 1; i < workers; ++i) m_Threads.emplace_back([this, &economy](std::stop_token token) {
+				ClickScope clickScope(economy);
+				CurveScope curveScope(economy);
+				size_t seen = 0;
+				while(true) {
+					{
+						std::unique_lock lock(m_Mutex);
+						if(!m_Wake.wait(lock, token, [&] { return m_Batch != seen; })) return;
+						seen = m_Batch;
+					}
+					Drain();
+					std::lock_guard lock(m_Mutex);
+					if(--m_Active == 0) m_Done.notify_one();
+				}
+			});
+		}
+		// Work must not throw.
+		void Run(size_t count, const std::function<void(size_t)>& work) {
+			m_Work = &work;
+			m_Count = count;
+			m_Next = 0;
+			if(count > 1 && !m_Threads.empty()) {
+				{
+					std::lock_guard lock(m_Mutex);
+					m_Active = m_Threads.size();
+					++m_Batch;
+				}
+				m_Wake.notify_all();
+				Drain();
+				std::unique_lock lock(m_Mutex);
+				m_Done.wait(lock, [&] { return m_Active == 0; });
+			} else Drain();
+		}
+	private:
+		void Drain() {
+			for(auto index = m_Next.fetch_add(1); index < m_Count; index = m_Next.fetch_add(1)) (*m_Work)(index);
+		}
+		const std::function<void(size_t)>* m_Work{};
+		size_t m_Count{};
+		std::atomic<size_t> m_Next{};
+		std::mutex m_Mutex;
+		std::condition_variable_any m_Wake;
+		std::condition_variable m_Done;
+		size_t m_Batch{}, m_Active{};
+		std::vector<std::jthread> m_Threads;
+	};
+
+	enum class GroupEditKind { Add, Remove, Replace, Later, Earlier };
+	struct GroupEdit {
+		GroupEditKind Kind;
+		size_t Action;
+		// Replacement for Replace.
+		size_t Other{};
+	};
+
+	// Purchases made at one moment, ending at the next moment or after a prestige reset.
+	size_t GroupEnd(std::span<const SimulationAction> actions, size_t begin, size_t prestige) {
+		auto end = begin;
+		while(end < actions.size() && actions[end].Elapsed == actions[begin].Elapsed)
+			if(actions[end++].GeneratorIndex == prestige) break;
+		return end;
+	}
+
+	std::vector<GroupEdit> GroupEdits(std::span<const SimulationAction> actions, size_t begin, size_t end, size_t next, std::span<const size_t> kinds) {
+		std::vector<GroupEdit> edits;
+		auto has = [&](size_t first, size_t last, size_t action) {
+			return std::ranges::any_of(actions.subspan(first, last - first), [&](auto& item) { return item.GeneratorIndex == action; });
+		};
+		for(auto action : kinds) edits.push_back({GroupEditKind::Add, action});
+		for(auto action : kinds) {
+			if(has(begin, end, action)) {
+				edits.push_back({GroupEditKind::Remove, action});
+				if(end < next) edits.push_back({GroupEditKind::Later, action});
+				if(end - begin == 1) for(auto other : kinds) if(other != action) edits.push_back({GroupEditKind::Replace, action, other});
+			}
+			if(end < next && has(end, next, action) && actions[end].GeneratorIndex != action) edits.push_back({GroupEditKind::Earlier, action});
+		}
+		return edits;
+	}
+
+	// The purchases from the group onwards after applying the edit, or nothing when there are too few to change.
+	std::optional<std::vector<size_t>> ApplyGroupEdit(std::span<const size_t> purchases, size_t begin, size_t end, size_t next, GroupEdit edit, size_t count) {
+		std::vector<size_t> group(purchases.begin() + begin, purchases.begin() + end);
+		std::vector<size_t> following(purchases.begin() + end, purchases.begin() + next);
+		for(size_t i = 0; i < count; ++i) {
+			auto last = std::find(group.rbegin(), group.rend(), edit.Action);
+			switch(edit.Kind) {
+			case GroupEditKind::Add: group.push_back(edit.Action); break;
+			case GroupEditKind::Remove:
+				if(last == group.rend()) return std::nullopt;
+				group.erase(std::next(last).base());
+				break;
+			case GroupEditKind::Replace:
+				if(last == group.rend()) return std::nullopt;
+				*last = edit.Other;
+				break;
+			case GroupEditKind::Later:
+				if(last == group.rend()) return std::nullopt;
+				group.erase(std::next(last).base());
+				following.push_back(edit.Action);
+				break;
+			case GroupEditKind::Earlier: {
+				auto first = std::ranges::find(following, edit.Action);
+				if(first == following.end()) return std::nullopt;
+				following.erase(first);
+				group.push_back(edit.Action);
+				break;
+			}
+			}
+		}
+		group.reserve(group.size() + following.size() + purchases.size() - next);
+		group.insert(group.end(), following.begin(), following.end());
+		group.insert(group.end(), purchases.begin() + next, purchases.end());
+		return group;
+	}
+
 	class SequenceStrategy : public SimulationStrategy {
 	public:
 		explicit SequenceStrategy(std::span<const size_t> sequence) : m_Sequence(sequence) {}
@@ -123,6 +328,8 @@ namespace {
 			}
 			return std::optional<size_t>{index};
 		}
+		bool Considers(size_t index) const override { return m_Position < m_Sequence.size() && m_Sequence[m_Position] == index; }
+		bool NeedsWaits() const override { return false; }
 	private:
 		std::span<const size_t> m_Sequence;
 		size_t m_Position{};
@@ -816,7 +1023,7 @@ namespace GE {
 		return {};
 	}
 
-	static std::expected<EventSimulationResult, std::string> Simulate(const Economy& economy, SimulationState state, const SimulationOptions& options, SimulationStrategy& strategy, std::stop_token stopToken, const Checkpoint* start = nullptr, std::vector<Checkpoint>* checkpoints = nullptr) {
+	static std::expected<EventSimulationResult, std::string> Simulate(const Economy& economy, SimulationState state, const SimulationOptions& options, SimulationStrategy& strategy, std::stop_token stopToken, const Checkpoint* start = nullptr, std::vector<Checkpoint>* checkpoints = nullptr, bool keepSamples = true) {
 		ClickScope clickScope(economy);
 		if(stopToken.stop_requested()) return EventSimulationResult{.Stop = SimulationStop::Cancelled};
 		if(economy.Click && options.Clicking == ClickMode::Unsupported)
@@ -860,6 +1067,8 @@ namespace GE {
 			for(const auto& threshold : gen.Thresholds)
 				if(threshold.Index < 0 || !std::isfinite(threshold.IncomeMultiplier) || threshold.IncomeMultiplier <= 0 || !std::isfinite(threshold.SpeedMultiplier) || threshold.SpeedMultiplier <= 0) return std::unexpected("Invalid threshold.");
 		}
+		CurveScope curveScope(economy);
+		auto& curves = *activeCurves;
 		EventSimulationResult result;
 		result.FinalState = std::move(state);
 		auto& current = result.FinalState;
@@ -873,10 +1082,30 @@ namespace GE {
 		std::vector<std::vector<std::pair<std::string, f64>>> costs(economy.Generators.size() + (economy.Click ? 2 : economy.Prestige ? 1 : 0));
 		double clickIncome = 0;
 		bool productionDirty = true, costsDirty = true;
+		EventSimulationSample sample;
+		for(const auto& [resource, target] : tracked) sample.Resources[resource];
+		std::vector<ResourceSample*> outputs(economy.Generators.size());
+		for(size_t i = 0; i < outputs.size(); ++i)
+			if(auto resource = sample.Resources.find(economy.Generators[i].OutputResource); resource != sample.Resources.end()) outputs[i] = &resource->second;
 		// A shared tick keeps running for unowned generators so that all timers stay together.
 		auto runs = [&](size_t index) { return economy.IncomeTick || current.Generators[index].Owned() > 0; };
 		std::vector<std::optional<size_t>> produced(economy.Generators.size());
 		for(size_t i = 0; i < produced.size(); ++i) produced[i] = economy.ProducedIndex(i);
+		std::vector<BalanceRef> outputBalances;
+		for(auto& generator : economy.Generators) outputBalances.emplace_back(generator.OutputResource);
+		std::vector<std::pair<ResourceSample*, BalanceRef>> sampleBalances;
+		for(auto& [resource, values] : sample.Resources) sampleBalances.emplace_back(&values, BalanceRef{resource});
+		auto primary = sample.Resources.find(options.Resource);
+		std::vector<std::pair<const ResourceSample*, f64>> goals;
+		for(const auto& [resource, target] : targets) goals.emplace_back(&sample.Resources.at(resource), target);
+		std::vector<std::vector<BalanceRef>> costBalances(costs.size());
+		for(size_t i = 0; i < economy.Generators.size(); ++i)
+			for(const auto& [resource, curve] : economy.Generators[i].Costs) costBalances[i].emplace_back(resource);
+		if(economy.Prestige) costBalances[economy.Generators.size()].emplace_back(economy.Prestige->Resource);
+		if(economy.Click) costBalances[economy.Generators.size() + 1].emplace_back(economy.Click->CostResource);
+		auto spend = [&](size_t index) {
+			for(size_t i = 0; i < costs[index].size(); ++i) costBalances[index][i].Add(current.Resources, -costs[index][i].second);
+		};
 		auto pay = [&](size_t index) -> std::expected<void, std::string> {
 			auto payout = production[index].Payout;
 			if(auto target = produced[index]) {
@@ -886,10 +1115,40 @@ namespace GE {
 				if(payout > 0) productionDirty = true;
 				return {};
 			}
-			auto& resource = economy.Generators[index].OutputResource;
-			if(!std::isfinite(current.Resources.GetBalance(resource) + payout)) return std::unexpected("Resource balance became non-finite.");
-			current.Resources.AddBalance(resource, payout);
+			auto& balance = outputBalances[index];
+			if(!std::isfinite(balance.Get(current.Resources) + payout)) return std::unexpected("Resource balance became non-finite.");
+			balance.Add(current.Resources, payout);
 			return {};
+		};
+		std::vector<PurchaseCandidate> candidates;
+		std::vector<std::string_view> supplied;
+		std::optional<size_t> requirementLevel;
+		for(size_t i = 0; i < economy.Generators.size(); ++i)
+			for(const auto& [resource, curve] : economy.Generators[i].Costs) costs[i].emplace_back(resource, 0);
+		bool countsStale = true;
+		auto setVars = [&](size_t index) {
+			if(countsStale)
+				for(size_t i = 0; i < economy.Generators.size(); ++i) vars[economy.Generators[i].Name + "_Count"] = static_cast<f64>(current.Generators[i].Count);
+			countsStale = false;
+			SetCount(vars, economy.Generators[index], current.Generators[index].Count);
+		};
+		auto intervalOf = [&](size_t index, size_t level) {
+			auto slot = curves.Interval(index, current.Generators[index].Count, level);
+			if(slot && *slot) return **slot;
+			setVars(index);
+			auto interval = economy.TimePerPayout(economy.Generators[index], vars);
+			if(slot && interval > ZeroTime) *slot = interval;
+			return interval;
+		};
+		auto payoutOf = [&](size_t index, size_t level) {
+			auto& item = current.Generators[index];
+			auto owned = item.Owned();
+			auto slot = owned == static_cast<double>(item.Count) ? curves.Payout(index, item.Count, level) : nullptr;
+			if(slot && *slot) return **slot;
+			setVars(index);
+			auto payout = economy.Generators[index].GetIncomePerPayout(vars, owned);
+			if(slot) *slot = payout;
+			return payout;
 		};
 		try {
 			while(true) {
@@ -902,41 +1161,37 @@ namespace GE {
 						if(!click) return std::unexpected(click.error());
 						clickIncome = click->Income;
 					}
-					for(size_t i = 0; i < economy.Generators.size(); ++i) vars[economy.Generators[i].Name + "_Count"] = static_cast<f64>(current.Generators[i].Count);
+					countsStale = true;
+					auto level = curves.Level(current.Generators);
 					for(size_t i = 0; i < economy.Generators.size(); ++i) {
-						auto& gen = economy.Generators[i];
 						auto& item = current.Generators[i];
-						SetCount(vars, gen, item.Count);
-						auto interval = economy.TimePerPayout(gen, vars);
+						auto interval = intervalOf(i, level);
 						if(interval <= ZeroTime) return std::unexpected("Effective payout interval must be positive.");
 						// Prestige multiplies resources only, so it does not compound through production chains.
 						auto multiplier = produced[i] ? 1.0 : economy.PrestigeMultiplier(current.PrestigeLevel);
-						auto payout = item.Owned() > 0 ? gen.GetIncomePerPayout(vars, item.Owned()) * multiplier : 0.0;
+						auto payout = item.Owned() > 0 ? payoutOf(i, level) * multiplier : 0.0;
 						if(!std::isfinite(payout) || payout < 0) return std::unexpected("Payout must be finite and nonnegative.");
 						if(item.PayoutElapsed > interval) return std::unexpected("Payout progress cannot exceed the effective interval.");
 						production[i] = {interval, payout};
 					}
+					for(auto& [resource, values] : sample.Resources) values.Income = 0;
+					for(size_t i = 0; i < production.size(); ++i)
+						if(outputs[i]) outputs[i]->Income += production[i].Payout * static_cast<f64>(OneSecond.count()) / production[i].Interval.count();
+					if(economy.Click && options.Clicking == ClickMode::ThreePerSecond)
+						sample.Resources.at(economy.Click->OutputResource).Income += 3 * clickIncome;
+					for(const auto& [resource, values] : sample.Resources) if(!std::isfinite(values.Income)) return std::unexpected("Income rate must be finite.");
 					productionDirty = false;
 				}
-				EventSimulationSample sample{.Elapsed = elapsed};
-				for(const auto& [resource, target] : tracked) sample.Resources[resource] = {current.Resources.GetBalance(resource), 0};
-				for(size_t i = 0; i < production.size(); ++i) {
-					if(auto resource = sample.Resources.find(economy.Generators[i].OutputResource); resource != sample.Resources.end())
-						resource->second.Income += production[i].Payout * static_cast<f64>(OneSecond.count()) / production[i].Interval.count();
-				}
-				if(economy.Click && options.Clicking == ClickMode::ThreePerSecond)
-					sample.Resources.at(economy.Click->OutputResource).Income += 3 * clickIncome;
-				for(const auto& [resource, values] : sample.Resources) if(!std::isfinite(values.Income)) return std::unexpected("Income rate must be finite.");
-				if(auto resource = sample.Resources.find(options.Resource); resource != sample.Resources.end()) {
-					sample.ResourceBalance = resource->second.Balance;
-					sample.ResourceIncome = resource->second.Income;
+				sample.Elapsed = elapsed;
+				for(auto& [values, balance] : sampleBalances) values->Balance = balance.Get(current.Resources);
+				if(primary != sample.Resources.end()) {
+					sample.ResourceBalance = primary->second.Balance;
+					sample.ResourceIncome = primary->second.Income;
 				}
 				bool reached = options.Goal != SimulationGoal::TimeLimit;
-				for(const auto& [resource, target] : targets) {
-					auto& values = sample.Resources.at(resource);
-					if((options.Goal == SimulationGoal::ResourceBalance ? values.Balance : values.Income) < target) reached = false;
-				}
-				result.Samples.push_back(std::move(sample));
+				for(const auto& [values, target] : goals)
+					if((options.Goal == SimulationGoal::ResourceBalance ? values->Balance : values->Income) < target) reached = false;
+				if(keepSamples) result.Samples.push_back(sample);
 				if(reached) { result.Stop = SimulationStop::ObjectiveReached; break; }
 				if(elapsed >= options.TimeLimit) { result.Stop = options.Goal == SimulationGoal::TimeLimit ? SimulationStop::ObjectiveReached : SimulationStop::TimeLimit; break; }
 				if(previousActions + result.Actions.size() >= options.MaxActions) { result.Stop = SimulationStop::ActionLimit; break; }
@@ -953,16 +1208,22 @@ namespace GE {
 
 				if(costsDirty) {
 					for(size_t i = 0; i < economy.Generators.size(); ++i) {
-						auto& gen = economy.Generators[i];
-						SetCount(vars, gen, current.Generators[i].Count);
-						costs[i].clear();
-						for(const auto& [resource, curve] : gen.Costs) {
+						auto known = curves.Costs(i, current.Generators[i].Count);
+						if(known && known->size() == costs[i].size()) {
+							for(size_t j = 0; j < costs[i].size(); ++j) costs[i][j].second = (*known)[j];
+							continue;
+						}
+						setVars(i);
+						std::vector<f64> values;
+						for(const auto& [resource, curve] : economy.Generators[i].Costs) {
 							auto value = curve.Evaluate(vars);
 							if(!std::isfinite(value) || value < 0) return std::unexpected("Purchase costs must be finite and nonnegative.");
-							costs[i].emplace_back(resource, value);
+							costs[i][values.size()].second = value;
+							values.push_back(value);
 						}
+						if(known) *known = std::move(values);
 					}
-					if(economy.Prestige) {
+					if(economy.Prestige && requirementLevel != current.PrestigeLevel) {
 						auto required = PrestigeRequirement(*economy.Prestige, current.PrestigeLevel);
 						if(!required) return std::unexpected(required.error());
 						if(current.PrestigeLevel) {
@@ -970,6 +1231,7 @@ namespace GE {
 							if(!previous || *required <= *previous) return std::unexpected("Prestige requirements must increase with level.");
 						}
 						costs[economy.Generators.size()] = {{economy.Prestige->Resource, *required}};
+						requirementLevel = current.PrestigeLevel;
 					}
 					if(economy.Click) {
 						auto click = SimulationClick(economy, current.ClickUpgrades, current.PrestigeLevel);
@@ -1002,6 +1264,11 @@ namespace GE {
 					return supply;
 				};
 				auto affordable = [&](size_t index, BaseTime wait) {
+					if(wait == ZeroTime) {
+						for(size_t i = 0; i < costs[index].size(); ++i)
+							if(costBalances[index][i].Get(current.Resources) < costs[index][i].second) return false;
+						return true;
+					}
 					for(const auto& [resource, cost] : costs[index]) {
 						auto& supply = supplyOf(resource);
 						auto [found, added] = supply.Available.try_emplace(wait.count());
@@ -1021,8 +1288,8 @@ namespace GE {
 					return true;
 				};
 				if(needChoice) {
-					std::vector<PurchaseCandidate> candidates;
-					std::vector<std::string_view> supplied;
+					candidates.clear();
+					supplied.clear();
 					for(size_t j = 0; j < production.size(); ++j) {
 						if(production[j].Payout <= 0) continue;
 						auto source = j;
@@ -1032,18 +1299,19 @@ namespace GE {
 					}
 					auto remaining = options.TimeLimit - elapsed;
 					for(size_t i = 0; i < costs.size(); ++i) {
-						if(i == economy.Generators.size() && !economy.Prestige) continue;
+						if((i == economy.Generators.size() && !economy.Prestige) || !strategy.Considers(i)) continue;
 						if(stopToken.stop_requested()) return EventSimulationResult{.Stop = SimulationStop::Cancelled};
 						bool reachable = true;
-						for(const auto& [resource, cost] : costs[i]) {
-							if(current.Resources.GetBalance(resource) >= cost) continue;
+						for(size_t j = 0; j < costs[i].size(); ++j) {
+							auto& [resource, cost] = costs[i][j];
+							if(costBalances[i][j].Get(current.Resources) >= cost) continue;
 							bool available = economy.Click && options.Clicking == ClickMode::ThreePerSecond && economy.Click->OutputResource == resource && clickIncome > 0;
 							if(std::ranges::find(supplied, std::string_view{resource}) != supplied.end()) available = true;
 							if(!available) { reachable = false; break; }
 						}
 						if(!reachable) continue;
 						std::optional<BaseTime> wait;
-						if(affordable(i, remaining)) {
+						if(strategy.NeedsWaits() && affordable(i, remaining)) {
 							auto low = BaseTime::rep{0}, high = remaining.count();
 							while(low < high) { auto mid = low + (high - low) / 2; if(affordable(i, BaseTime{mid})) high = mid; else low = mid + 1; }
 							wait = BaseTime{low};
@@ -1051,7 +1319,7 @@ namespace GE {
 						candidates.push_back({i, wait});
 					}
 					// One checkpoint per purchase position, even when production makes the strategy choose again.
-					if(checkpoints && checkpoints->size() <= result.Actions.size()) checkpoints->push_back({current, elapsed, previousActions + result.Actions.size(), events, result.Samples.size() - 1});
+					if(checkpoints && checkpoints->size() <= result.Actions.size()) checkpoints->push_back({current, elapsed, previousActions + result.Actions.size(), events, result.Samples.empty() ? 0 : result.Samples.size() - 1});
 					auto choice = strategy.Choose({economy, current, options, elapsed, previousActions + result.Actions.size(), events, stopToken}, candidates);
 					if(stopToken.stop_requested()) return EventSimulationResult{.Stop = SimulationStop::Cancelled};
 					if(!choice) return std::unexpected("Strategy failed: " + choice.error());
@@ -1065,6 +1333,9 @@ namespace GE {
 						if(current.PrestigeLevel == std::numeric_limits<size_t>::max()) return std::unexpected("Prestige level is too large.");
 						++current.PrestigeLevel;
 						current.Resources = {};
+						for(auto& balance : outputBalances) balance.Forget();
+						for(auto& [values, balance] : sampleBalances) balance.Forget();
+						for(auto& balances : costBalances) for(auto& balance : balances) balance.Forget();
 						for(auto& [resource, balance] : options.PrestigeResetBalances) current.Resources.AddBalance(resource, balance);
 						for(size_t i = 0; i < current.Generators.size(); ++i) current.Generators[i] = {options.PrestigeResetCounts[i], ZeroTime};
 						current.ClickUpgrades = 0;
@@ -1077,7 +1348,7 @@ namespace GE {
 					}
 					if(economy.Click && index == economy.Generators.size() + 1) {
 						if(current.ClickUpgrades == std::numeric_limits<size_t>::max()) return std::unexpected("Click upgrade count is too large.");
-						for(const auto& [resource, cost] : costs[index]) current.Resources.AddBalance(resource, -cost);
+						spend(index);
 						++current.ClickUpgrades;
 						productionDirty = costsDirty = true;
 						result.Actions.push_back({index, elapsed});
@@ -1086,15 +1357,15 @@ namespace GE {
 						continue;
 					}
 					if(current.Generators[index].Count == std::numeric_limits<size_t>::max()) return std::unexpected("Generator count is too large.");
-					for(const auto& [resource, cost] : costs[index]) current.Resources.AddBalance(resource, -cost);
+					spend(index);
 					++current.Generators[index].Count;
 					productionDirty = costsDirty = true;
 					// A global milestone can shorten every timer, not only the purchased one.
-					for(size_t i = 0; i < economy.Generators.size(); ++i) vars[economy.Generators[i].Name + "_Count"] = static_cast<f64>(current.Generators[i].Count);
+					countsStale = true;
+					auto level = curves.Level(current.Generators);
 					for(size_t i = 0; i < economy.Generators.size(); ++i) {
 						if(!runs(i)) continue;
-						SetCount(vars, economy.Generators[i], current.Generators[i].Count);
-						auto interval = economy.TimePerPayout(economy.Generators[i], vars);
+						auto interval = intervalOf(i, level);
 						if(interval <= ZeroTime) return std::unexpected("Effective payout interval must be positive.");
 						current.Generators[i].PayoutElapsed = std::min(current.Generators[i].PayoutElapsed, interval);
 					}
@@ -1118,7 +1389,6 @@ namespace GE {
 					auto remaining = advance;
 					bool clicked = false;
 					while(remaining > ZeroTime) {
-						if(stopToken.stop_requested()) return EventSimulationResult{.Stop = SimulationStop::Cancelled};
 						auto step = std::min(remaining, BaseTime{(1000 - current.ClickPhase + 2) / 3});
 						remaining -= step;
 						auto phase = current.ClickPhase + 3 * static_cast<unsigned>(step.count());
@@ -1146,6 +1416,7 @@ namespace GE {
 				if(paid) ++events;
 			}
 		} catch(const std::logic_error& error) { return std::unexpected(std::string("Cannot evaluate economy: ") + error.what()); }
+		if(!keepSamples) result.Samples.push_back(std::move(sample));
 		result.Elapsed = elapsed;
 		result.Events = events;
 		return result;
@@ -1153,8 +1424,10 @@ namespace GE {
 
 	std::expected<std::optional<HillClimbResult>, std::string> RunHillClimbPass(const Economy& economy, SimulationState start, const SimulationOptions& options, std::span<const size_t> sequence, std::stop_token stopToken, const HillClimbProgressCallback& progress, HillClimbExecution execution) {
 		if(!execution.Workers || !execution.BatchSize) return std::unexpected("Hill climb worker count and batch size must be positive.");
-		if(execution.Mode != HillClimbMode::BestNeighbor && execution.Mode != HillClimbMode::ForwardPass)
+		if(execution.Mode != HillClimbMode::BestNeighbor && execution.Mode != HillClimbMode::ForwardPass && execution.Mode != HillClimbMode::GroupedPass)
 			return std::unexpected("Unknown purchase optimizer mode.");
+		ClickScope clickScope(economy);
+		CurveScope curveScope(economy);
 		auto actions = ActionKinds(economy);
 		auto actionKinds = actions.size();
 		for(auto index : sequence) if(!economy.ValidAction(index)) return std::unexpected("Sequence contains an invalid action index.");
@@ -1175,55 +1448,164 @@ namespace GE {
 		current.Total = purchases.size() * actionKinds * 2 + actionKinds;
 		if(progress) progress(current);
 
-		if(execution.Mode == HillClimbMode::ForwardPass) {
-			struct Evaluation {
-				std::optional<std::expected<EventSimulationResult, std::string>> Result;
-				std::exception_ptr Exception;
+		// Candidates are only scored; the accepted one is replayed in full from the shared prefix.
+		auto adopt = [&](size_t position, std::span<const size_t> suffix, bool refreshCheckpoints) -> std::expected<void, std::string> {
+			auto& prefix = checkpoints[position];
+			std::vector<Checkpoint> refreshed;
+			SequenceStrategy strategy(suffix);
+			auto result = Simulate(economy, prefix.State, options, strategy, {}, &prefix, refreshCheckpoints ? &refreshed : nullptr, !refreshCheckpoints);
+			if(!result) return std::unexpected(result.error());
+			result->Actions.insert(result->Actions.begin(), baseline->Actions.begin(), baseline->Actions.begin() + position);
+			if(!refreshCheckpoints) result->Samples.insert(result->Samples.begin(), baseline->Samples.begin(), baseline->Samples.begin() + prefix.Samples);
+			best.Best = std::move(*result);
+			best.Improved = true;
+			if(!refreshCheckpoints) return {};
+			checkpoints.resize(position);
+			checkpoints.insert(checkpoints.end(), std::make_move_iterator(refreshed.begin()), std::make_move_iterator(refreshed.end()));
+			purchases.clear();
+			for(auto& action : best.Best.Actions) purchases.push_back(action.GeneratorIndex);
+			baseline->Actions = best.Best.Actions;
+			return {};
+		};
+		// Passes that accept many changes skip samples, so the final purchases are replayed once to record them.
+		auto first = checkpoints.empty() ? Checkpoint{} : checkpoints.front();
+		auto finishPass = [&]() -> std::expected<std::optional<HillClimbResult>, std::string> {
+			if(best.Improved) {
+				SequenceStrategy strategy(purchases);
+				auto result = Simulate(economy, first.State, options, strategy, {}, &first);
+				if(!result) return std::unexpected(result.error());
+				result->Samples.insert(result->Samples.begin(), baseline->Samples.begin(), baseline->Samples.begin() + first.Samples);
+				best.Best = std::move(*result);
+			}
+			return std::optional<HillClimbResult>{std::move(best)};
+		};
+		struct Evaluation {
+			std::optional<std::expected<SearchScore, std::string>> Score;
+			std::exception_ptr Exception;
+		};
+		auto evaluateSuffix = [&](Evaluation& evaluated, size_t position, std::span<const size_t> suffix) {
+			try {
+				auto& prefix = checkpoints[position];
+				SequenceStrategy strategy(suffix);
+				auto result = Simulate(economy, prefix.State, options, strategy, stopToken, &prefix, nullptr, false);
+				if(!result) evaluated.Score = std::unexpected(result.error());
+				else if(result->Stop != SimulationStop::Cancelled) evaluated.Score = Score(*result, options, ZeroTime);
+			} catch(...) { evaluated.Exception = std::current_exception(); }
+		};
+
+		if(execution.Mode == HillClimbMode::GroupedPass) {
+			auto prestige = economy.Prestige ? economy.Generators.size() : std::numeric_limits<size_t>::max();
+			struct Edit {
+				size_t Begin, End, Next;
+				GroupEdit Change;
+				size_t Count{1};
 			};
+			WorkerPool pool(execution.Workers, economy);
+			// Fixed so that results do not depend on the worker count.
+			constexpr size_t batch = 64;
+			// Returns the best improving edit, applying it, or nothing.
+			auto tryEdits = [&](std::span<const Edit> edits) -> std::expected<std::optional<size_t>, std::string> {
+				std::vector<Evaluation> evaluations(edits.size());
+				auto suffix = [&](const Edit& edit) { return ApplyGroupEdit(purchases, edit.Begin, edit.End, edit.Next, edit.Change, edit.Count); };
+				pool.Run(edits.size(), [&](size_t index) {
+					if(stopToken.stop_requested()) return;
+					if(auto changed = suffix(edits[index])) evaluateSuffix(evaluations[index], edits[index].Begin, *changed);
+				});
+				std::optional<size_t> selected;
+				auto groupScore = *bestScore;
+				for(size_t i = 0; i < edits.size(); ++i) {
+					if(evaluations[i].Exception) std::rethrow_exception(evaluations[i].Exception);
+					if(!evaluations[i].Score) continue;
+					auto& score = *evaluations[i].Score;
+					if(!score) return std::unexpected(score.error());
+					++best.Evaluations;
+					if(Better(*score, groupScore)) ++current.Improvements;
+					if(Better(*score, *bestScore)) { bestScore = *score; selected = i; }
+				}
+				current.Evaluated = best.Evaluations;
+				current.Total = std::max(current.Total, current.Evaluated);
+				if(selected) {
+					auto& edit = edits[*selected];
+					current.BestChangePosition = edit.Begin;
+					if(auto adopted = adopt(edit.Begin, *suffix(edit), true); !adopted) return std::unexpected(adopted.error());
+				}
+				if(progress) progress(current);
+				return selected;
+			};
+			auto append = [&](std::vector<Edit>& edits, size_t begin) {
+				auto end = GroupEnd(baseline->Actions, begin, prestige);
+				auto next = GroupEnd(baseline->Actions, end, prestige);
+				for(auto change : GroupEdits(baseline->Actions, begin, end, next, actions)) edits.push_back({begin, end, next, change});
+				return end;
+			};
+			current.Total = 0;
+			for(size_t begin = 0; begin < purchases.size();) {
+				std::vector<Edit> edits;
+				begin = append(edits, begin);
+				current.Total += edits.size();
+			}
+			size_t begin = 0;
+			bool tail = false;
+			while(!tail) {
+				std::vector<Edit> edits;
+				auto end = begin;
+				while(edits.size() < batch && !tail) {
+					if(end >= checkpoints.size()) { tail = true; break; }
+					tail = end >= purchases.size();
+					end = append(edits, end);
+				}
+				auto selected = tryEdits(edits);
+				if(!selected) return std::unexpected(selected.error());
+				if(stopToken.stop_requested()) return finishPass();
+				if(!*selected) { begin = end; continue; }
+				tail = false;
+				auto accepted = edits[**selected];
+				// Repeat the same edit in larger steps while it keeps helping.
+				while(true) {
+					accepted.End = GroupEnd(baseline->Actions, accepted.Begin, prestige);
+					accepted.Next = GroupEnd(baseline->Actions, accepted.End, prestige);
+					std::vector<Edit> steps;
+					for(size_t count = 1; count <= 16; count *= 2) steps.push_back({accepted.Begin, accepted.End, accepted.Next, accepted.Change, count});
+					auto larger = tryEdits(steps);
+					if(!larger) return std::unexpected(larger.error());
+					if(stopToken.stop_requested()) return finishPass();
+					if(!*larger) break;
+				}
+				begin = std::max(accepted.End, accepted.Begin + 1);
+			}
+			current.Total = current.Evaluated;
+			best.Complete = true;
+			if(progress) progress(current);
+			return finishPass();
+		}
+
+		if(execution.Mode == HillClimbMode::ForwardPass) {
+			WorkerPool pool(std::min(execution.Workers, 2 * actionKinds), economy);
 			size_t position = 0;
 			for(size_t remaining = purchases.size() + 1; remaining && position <= purchases.size(); --remaining) {
-				if(stopToken.stop_requested()) return std::optional<HillClimbResult>{std::move(best)};
+				if(stopToken.stop_requested()) return finishPass();
 				if(position >= checkpoints.size()) break;
 				auto generators = actionKinds;
 				auto tail = position == purchases.size();
 				auto count = tail ? generators : 2 * generators;
 				std::vector<Evaluation> evaluations(count);
-				std::atomic<size_t> next{0};
-				auto& prefix = checkpoints[position];
-				auto worker = [&] {
-					for(auto operation = next.fetch_add(1); operation < count && !stopToken.stop_requested(); operation = next.fetch_add(1)) {
-						auto& evaluated = evaluations[operation];
-						try {
-							auto candidate = Neighbor(purchases, position, operation, actions);
-							SequenceStrategy suffix(std::span<const size_t>{candidate}.subspan(position));
-							evaluated.Result = Simulate(economy, prefix.State, options, suffix, stopToken, &prefix);
-						} catch(...) { evaluated.Exception = std::current_exception(); }
-					}
-				};
-				{
-					std::vector<std::jthread> workers;
-					for(size_t i = 1; i < std::min(execution.Workers, count); ++i) workers.emplace_back(worker);
-					worker();
-				}
+				pool.Run(count, [&](size_t operation) {
+					if(stopToken.stop_requested()) return;
+					auto candidate = Neighbor(purchases, position, operation, actions);
+					evaluateSuffix(evaluations[operation], position, std::span<const size_t>{candidate}.subspan(position));
+				});
 				auto positionScore = *bestScore;
 				std::optional<size_t> selected;
 				for(size_t operation = 0; operation < count; ++operation) {
 					auto& evaluated = evaluations[operation];
 					if(evaluated.Exception) std::rethrow_exception(evaluated.Exception);
-					if(!evaluated.Result) continue;
-					auto& result = *evaluated.Result;
-					if(!result) return std::unexpected(result.error());
-					if(result->Stop == SimulationStop::Cancelled) continue;
-					++best.Evaluations;
-					auto score = Score(*result, options, ZeroTime);
+					if(!evaluated.Score) continue;
+					auto& score = *evaluated.Score;
 					if(!score) return std::unexpected(score.error());
+					++best.Evaluations;
 					if(Better(*score, positionScore)) ++current.Improvements;
 					if(Better(*score, *bestScore)) {
 						bestScore = *score;
-						result->Actions.insert(result->Actions.begin(), baseline->Actions.begin(), baseline->Actions.begin() + position);
-						result->Samples.insert(result->Samples.begin(), baseline->Samples.begin(), baseline->Samples.begin() + prefix.Samples);
-						best.Best = std::move(*result);
-						best.Improved = true;
 						selected = operation;
 						current.BestChangePosition = position;
 					}
@@ -1231,31 +1613,31 @@ namespace GE {
 					if(progress) progress(current);
 				}
 				if(selected) {
-					purchases.clear();
-					for(auto& action : best.Best.Actions) purchases.push_back(action.GeneratorIndex);
-					std::vector<Checkpoint> suffix;
-					SequenceStrategy replaySuffix(std::span<const size_t>{purchases}.subspan(position));
-					auto refreshed = Simulate(economy, prefix.State, options, replaySuffix, stopToken, &prefix, &suffix);
-					if(!refreshed) return std::unexpected(refreshed.error());
-					if(refreshed->Stop == SimulationStop::Cancelled) return std::optional<HillClimbResult>{std::move(best)};
-					for(auto& checkpoint : suffix) checkpoint.Samples += prefix.Samples;
-					checkpoints.resize(position);
-					checkpoints.insert(checkpoints.end(), std::make_move_iterator(suffix.begin()), std::make_move_iterator(suffix.end()));
+					auto candidate = Neighbor(purchases, position, *selected, actions);
+					if(auto adopted = adopt(position, std::span<const size_t>{candidate}.subspan(position), true); !adopted) return std::unexpected(adopted.error());
 					// Consume one original purchase, not the newly inserted purchase.
 					if(count == generators) ++position;
 					else if(*selected >= generators) position += 2;
 					else if(*selected != 0) ++position;
-					baseline = best.Best;
 				} else ++position;
 				if(tail) break;
 			}
-			if(stopToken.stop_requested()) return std::optional<HillClimbResult>{std::move(best)};
+			if(stopToken.stop_requested()) return finishPass();
 			current.Total = current.Evaluated;
 			best.Complete = true;
 			if(progress) progress(current);
-			return std::optional<HillClimbResult>{std::move(best)};
+			return finishPass();
 		}
 
+		size_t bestIndex = current.Total;
+		auto finish = [&]() -> std::expected<std::optional<HillClimbResult>, std::string> {
+			if(bestIndex < current.Total) {
+				auto position = std::min(bestIndex / (2 * actionKinds), purchases.size());
+				auto candidate = Neighbor(purchases, position, bestIndex - position * 2 * actionKinds, actions);
+				if(auto adopted = adopt(position, std::span<const size_t>{candidate}.subspan(position), false); !adopted) return std::unexpected(adopted.error());
+			}
+			return std::optional<HillClimbResult>{std::move(best)};
+		};
 		if(execution.Workers > 1 && current.Total > 1) {
 			std::atomic<size_t> next{0};
 			std::mutex mutex;
@@ -1266,9 +1648,10 @@ namespace GE {
 			std::exception_ptr exception;
 			size_t active = std::min(execution.Workers, current.Total);
 			size_t revision = 0;
-			size_t bestIndex = current.Total;
 			auto worker = [&] {
 			try {
+				ClickScope clickScope(economy);
+				CurveScope curveScope(economy);
 				while(!stop.stop_requested()) {
 					auto first = next.load();
 					size_t end;
@@ -1282,12 +1665,11 @@ namespace GE {
 							auto position = std::min(index / (2 * generatorCount), purchases.size());
 							auto operation = index - position * 2 * generatorCount;
 							auto candidate = Neighbor(purchases, position, operation, actions);
-							std::optional<EventSimulationResult> evaluated;
 							std::optional<SearchScore> score;
 							if(position < checkpoints.size()) {
 								auto& prefix = checkpoints[position];
 								SequenceStrategy suffix(std::span<const size_t>{candidate}.subspan(position));
-								auto result = Simulate(economy, prefix.State, options, suffix, stop.get_token(), &prefix);
+								auto result = Simulate(economy, prefix.State, options, suffix, stop.get_token(), &prefix, nullptr, false);
 								if(!result) {
 									std::lock_guard lock(mutex);
 									if(!error) error = result.error();
@@ -1303,7 +1685,6 @@ namespace GE {
 									break;
 								}
 								score = *value;
-								evaluated = std::move(*result);
 							}
 							{
 								std::lock_guard lock(mutex);
@@ -1313,11 +1694,6 @@ namespace GE {
 									if(Better(*score, *bestScore) || (!Better(*bestScore, *score) && index < bestIndex)) {
 										bestScore = *score;
 										bestIndex = index;
-										auto& prefix = checkpoints[position];
-										evaluated->Actions.insert(evaluated->Actions.begin(), baseline->Actions.begin(), baseline->Actions.begin() + position);
-										evaluated->Samples.insert(evaluated->Samples.begin(), baseline->Samples.begin(), baseline->Samples.begin() + prefix.Samples);
-										best.Best = std::move(*evaluated);
-										best.Improved = true;
 										current.BestChangePosition = position;
 									}
 								}
@@ -1358,10 +1734,10 @@ namespace GE {
 			if(exception) std::rethrow_exception(exception);
 			if(error) return std::unexpected(*error);
 			best.Complete = best.Evaluations == current.Total;
-			return std::optional<HillClimbResult>{std::move(best)};
+			return finish();
 		}
 
-		auto evaluate = [&](size_t position, const std::vector<size_t>& candidate) -> std::expected<bool, std::string> {
+		auto evaluate = [&](size_t position, size_t operation) -> std::expected<bool, std::string> {
 			if(stopToken.stop_requested()) return false;
 			if(position >= checkpoints.size()) {
 				++best.Evaluations;
@@ -1369,9 +1745,10 @@ namespace GE {
 				if(progress) progress(current);
 				return true;
 			}
+			auto candidate = Neighbor(purchases, position, operation, actions);
 			auto& prefix = checkpoints[position];
 			SequenceStrategy suffix(std::span<const size_t>{candidate}.subspan(position));
-			auto result = Simulate(economy, prefix.State, options, suffix, stopToken, &prefix);
+			auto result = Simulate(economy, prefix.State, options, suffix, stopToken, &prefix, nullptr, false);
 			if(!result) return std::unexpected(result.error());
 			if(result->Stop == SimulationStop::Cancelled) return false;
 			++best.Evaluations;
@@ -1380,10 +1757,7 @@ namespace GE {
 			if(progress && Better(*score, baselineScore)) ++current.Improvements;
 			if(Better(*score, *bestScore)) {
 				bestScore = score;
-				result->Actions.insert(result->Actions.begin(), baseline->Actions.begin(), baseline->Actions.begin() + position);
-				result->Samples.insert(result->Samples.begin(), baseline->Samples.begin(), baseline->Samples.begin() + prefix.Samples);
-				best.Best = std::move(*result);
-				best.Improved = true;
+				bestIndex = position * 2 * actionKinds + operation;
 				current.BestChangePosition = position;
 			}
 			current.Evaluated = best.Evaluations;
@@ -1394,13 +1768,13 @@ namespace GE {
 			auto generators = actionKinds;
 			auto count = position < purchases.size() ? 2 * generators : generators;
 			for(size_t operation = 0; operation < count; ++operation) {
-				auto done = evaluate(position, Neighbor(purchases, position, operation, actions));
+				auto done = evaluate(position, operation);
 				if(!done) return std::unexpected(done.error());
-				if(!*done) return std::optional<HillClimbResult>{std::move(best)};
+				if(!*done) return finish();
 			}
 		}
 		best.Complete = true;
-		return std::optional<HillClimbResult>{std::move(best)};
+		return finish();
 	}
 
 	std::expected<std::optional<HillClimbSearchResult>, std::string> RunHillClimb(const Economy& economy, SimulationState start, const SimulationOptions& options, std::span<const size_t> sequence, std::stop_token stopToken, const HillClimbProgressCallback& progress, HillClimbExecution execution) {

@@ -32,6 +32,11 @@ namespace GE {
 		}
 
         const std::string& GetExpression() const { return m_Expression; }
+        bool DependsOnlyOnX() const {
+            for(const auto& token : m_Postfix)
+                if(token.Type == Math::ExpressionTokenType::Variable && token.Text != "x") return false;
+            return true;
+        }
         f64 Evaluate(const Math::VarMap& vars) const {
             auto x = vars.find("x");
             return Evaluate(vars, x != vars.end() ? x->second : 0);

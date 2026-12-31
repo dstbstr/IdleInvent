@@ -445,6 +445,11 @@ namespace {
 		return {{"runs", std::move(items)}};
 	}
 
+	GE::HillClimbMode OptimizerMode(const std::string& name) {
+		if(auto mode = GE::FindHillClimbMode(name)) return mode->Mode;
+		throw std::invalid_argument("Optimizer must be hill_climb, forward_pass or grouped_pass.");
+	}
+
 	Json Optimize(const Json& params) {
 		Ui::ScenarioFiles store(Path(params, "root"), Variation(params));
 		auto economyId = Unsigned(params, "economy_id");
@@ -461,10 +466,17 @@ namespace {
 		execution.Workers = workers ? static_cast<size_t>(workers) : std::max(2u, std::thread::hardware_concurrency()) - 1;
 		execution.MaxPasses = static_cast<size_t>(passes);
 		execution.MaxRestarts = static_cast<size_t>(restarts);
+		execution.Mode = params.contains("optimizer") ? OptimizerMode(Text(params, "optimizer")) : GE::HillClimbMode::GroupedPass;
+		auto seconds = Number(params, "seconds", 0);
+		if(!std::isfinite(seconds) || seconds < 0 || seconds > 86400) throw std::invalid_argument("Optimizer seconds must be in [0, 86400]; zero has no limit.");
+		auto started = std::chrono::steady_clock::now();
 		Ui::BackgroundSimulation optimizer;
 		optimizer.StartHillClimb(std::move(*found->second.Value), execution);
 		auto completed = optimizer.Poll();
-		for(; !completed; completed = optimizer.Poll()) std::this_thread::sleep_for(std::chrono::milliseconds{10});
+		for(; !completed; completed = optimizer.Poll()) {
+			if(seconds > 0 && std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count() >= seconds) optimizer.Cancel();
+			std::this_thread::sleep_for(std::chrono::milliseconds{10});
+		}
 		if(!*completed) throw std::invalid_argument(completed->error());
 		if(!**completed) throw std::runtime_error("Optimization produced no run.");
 		auto& run = ***completed;
@@ -472,7 +484,7 @@ namespace {
 			{"elapsed_seconds", std::chrono::duration<double>(run.Result.Elapsed).count()},
 			{"source_elapsed_seconds", std::chrono::duration<double>(run.HillClimb->SourceElapsed).count()},
 			{"evaluations", run.HillClimb->Evaluations}, {"completed_passes", run.HillClimb->CompletedPasses},
-			{"converged", run.HillClimb->Converged}};
+			{"converged", run.HillClimb->Converged}, {"processing_seconds", std::chrono::duration<double>(run.ProcessingTime).count()}};
 	}
 
 	struct GenerationRequest {
@@ -599,10 +611,7 @@ namespace {
 		settings.MinimumPrestigeBonus = Number(value, "minimum_prestige_bonus", settings.MinimumPrestigeBonus);
 		settings.MaximumPrestigeBonus = Number(value, "maximum_prestige_bonus", settings.MaximumPrestigeBonus);
 		if(value.contains("optimizer")) {
-			auto optimizer = Text(value, "optimizer");
-			if(optimizer == "hill_climb") settings.OptimizerMode = GE::HillClimbMode::BestNeighbor;
-			else if(optimizer == "forward_pass") settings.OptimizerMode = GE::HillClimbMode::ForwardPass;
-			else throw std::invalid_argument("Optimizer must be hill_climb or forward_pass.");
+			settings.OptimizerMode = OptimizerMode(Text(value, "optimizer"));
 		}
 		for(auto [key, target] : {std::pair{"vary_income", &settings.VaryIncome}, {"vary_costs", &settings.VaryCosts}, {"vary_shapes", &settings.VaryShapes},
 			{"share_income_family", &settings.ShareIncomeFamily}, {"share_cost_family", &settings.ShareCostFamily},
