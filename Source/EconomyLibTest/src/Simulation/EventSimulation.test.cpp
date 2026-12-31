@@ -136,27 +136,20 @@ namespace {
 		EXPECT_EQ(result->Elapsed, BaseTime{1334});
 	}
 
-	TEST(EventSimulationTest, ExperimentalPrestigeThresholdRespectsGainAndStrictBoundary) {
+	TEST(EventSimulationTest, ExperimentalPrestigeResetsOnlyWhenItIsFaster) {
 		Economy economy{.Generators = {{.Name = "Farm", .OutputResource = "food", .Income = Curve{"x"}, .Costs = {{"food", Curve{"1000000"}}}}},
 			.Prestige = PrestigeRule{"food", "10 * 10 ^ p"}};
 		for(auto level : {0u, 1u, 2u}) {
-			auto requirement = 10.0 * std::pow(10.0, level);
-			for(auto delta : {-1.0, 0.0, 1.0}) {
-				auto goal = requirement * (static_cast<double>(level) + 3) + delta;
+			// Resetting costs requirement / (level + 1) seconds and then income grows from level + 1 to level + 2.
+			auto breakEven = 10.0 * std::pow(10.0, level) * (level + 2);
+			for(auto scale : {0.8, 1.2}) {
 				SimulationState state{.Generators = {{1, ZeroTime}}, .PrestigeLevel = level};
 				SimulationOptions options{.Goal = SimulationGoal::ResourceBalance, .TimeLimit = OneSecond * 100000,
-					.MaxActions = 1, .Targets = {{"food", goal}}, .PrestigeResetCounts = {1}};
+					.Targets = {{"food", breakEven * scale}}, .PrestigeResetCounts = {1}};
 				auto result = Experimental::RunPrestigeThresholdOpportunist(economy, state, options);
 				ASSERT_TRUE(result) << result.error();
-				if(delta > 0) {
-					ASSERT_EQ(result->Actions.size(), 1u);
-					EXPECT_EQ(result->Actions.front().GeneratorIndex, 1u);
-					EXPECT_EQ(result->FinalState.PrestigeLevel, level + 1);
-				} else {
-					EXPECT_TRUE(result->Actions.empty());
-					EXPECT_EQ(result->FinalState.PrestigeLevel, level);
-					EXPECT_EQ(result->Stop, SimulationStop::ObjectiveReached);
-				}
+				EXPECT_EQ(result->Stop, SimulationStop::ObjectiveReached);
+				EXPECT_EQ(result->FinalState.PrestigeLevel, scale > 1 ? level + 1 : level) << "level " << level;
 			}
 		}
 	}
@@ -179,20 +172,46 @@ namespace {
 		EXPECT_FALSE(Experimental::RunPrestigeThresholdOpportunist(economy, state, options));
 	}
 
-	TEST(EventSimulationTest, ExperimentalPrestigeThresholdComparesPendingPurchaseAndResetWait) {
-		Economy economy{.Generators = {{.Name = "Farm", .OutputResource = "food", .Income = Curve{"x"},
-			.Costs = {{"food", Curve{"10 * 10 ^ (x - 1)"}}}}},
-			.Prestige = PrestigeRule{"food", "20 * 100 ^ p"}};
-		SimulationState state{.Generators = {{1, ZeroTime}}};
-		SimulationOptions options{.Goal = SimulationGoal::ResourceBalance, .TimeLimit = OneSecond * 1000, .MaxActions = 2,
-			.Targets = {{"food", 300}}, .PrestigeResetCounts = {1}};
-		auto result = Experimental::RunPrestigeThresholdOpportunist(economy, state, options);
+	TEST(EventSimulationTest, ExperimentalPrestigePurchasesMustPayBackBeforeReset) {
+		// The first purchase costs 10, adds 1 per second, and pays for itself at 20 seconds.
+		for(auto [requirement, buys] : {std::pair{"20 * 100 ^ p", false}, {"40 * 100 ^ p", true}}) {
+			Economy economy{.Generators = {{.Name = "Farm", .OutputResource = "food", .Income = Curve{"x"},
+				.Costs = {{"food", Curve{"10 * 10 ^ (x - 1)"}}}}}, .Prestige = PrestigeRule{"food", requirement}};
+			SimulationState state{.Generators = {{1, ZeroTime}}};
+			SimulationOptions options{.Goal = SimulationGoal::ResourceBalance, .TimeLimit = OneSecond * 1000,
+				.Targets = {{"food", 300}}, .PrestigeResetCounts = {1}};
+			auto result = Experimental::RunPrestigeThresholdOpportunist(economy, state, options);
+			ASSERT_TRUE(result) << result.error();
+			ASSERT_GE(result->Actions.size(), 2u);
+			auto& reset = result->Actions[buys ? 1 : 0];
+			if(buys) {
+				EXPECT_EQ(result->Actions[0].GeneratorIndex, 0u);
+				EXPECT_EQ(result->Actions[0].Elapsed, OneSecond * 10);
+			}
+			EXPECT_EQ(reset.GeneratorIndex, 1u);
+			EXPECT_EQ(reset.Elapsed, OneSecond * (buys ? 30 : 20));
+		}
+	}
+
+	TEST(EventSimulationTest, ExperimentalPrestigeCyclesRepeatAndExtendThePreviousCycle) {
+		Economy economy{.Generators = {
+			{.Name = "A", .OutputResource = "food", .Income = Curve{"x"}, .Costs = {{"food", Curve{"10 * 1.15 ^ x"}}}, .Thresholds = {{10, 3, 1}, {25, 3, 1}}},
+			{.Name = "B", .OutputResource = "food", .Income = Curve{"8 * x"}, .Costs = {{"food", Curve{"100 * 1.2 ^ x"}}}, .Thresholds = {{10, 3, 1}}}
+		}, .Prestige = PrestigeRule{"food", "2000 * 2 ^ p"}};
+		SimulationState state{.Generators = {{1, ZeroTime}, {0, ZeroTime}}};
+		SimulationOptions options{.Goal = SimulationGoal::TimeLimit, .Resource = "food", .TimeLimit = OneSecond * 7200, .PrestigeResetCounts = {1, 0}};
+		auto result = Experimental::RunExtendedBundleOpportunist(economy, state, options, true);
 		ASSERT_TRUE(result) << result.error();
-		ASSERT_EQ(result->Actions.size(), 2u);
-		EXPECT_EQ(result->Actions[0].GeneratorIndex, 0u);
-		EXPECT_EQ(result->Actions[0].Elapsed, OneSecond * 10);
-		EXPECT_EQ(result->Actions[1].GeneratorIndex, 1u);
-		EXPECT_EQ(result->Actions[1].Elapsed, OneSecond * 20);
+		EXPECT_GT(result->FinalState.PrestigeLevel, 10u);
+		std::vector<std::vector<size_t>> cycles(1);
+		for(auto& action : result->Actions) {
+			if(action.GeneratorIndex == 2) cycles.emplace_back();
+			else cycles.back().push_back(action.GeneratorIndex);
+		}
+		for(size_t i = 1; i + 1 < cycles.size(); ++i) {
+			ASSERT_GE(cycles[i].size(), cycles[i - 1].size()) << "cycle " << i;
+			EXPECT_TRUE(std::equal(cycles[i - 1].begin(), cycles[i - 1].end(), cycles[i].begin())) << "cycle " << i;
+		}
 	}
 
 	TEST(EventSimulationTest, ExperimentalMilestoneCreditsProgressWithoutDoubleCounting) {

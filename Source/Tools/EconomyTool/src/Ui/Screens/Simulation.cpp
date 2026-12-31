@@ -1268,7 +1268,7 @@ namespace {
 			if(state.Inputs.Strategy == GE::StrategyKind::Opportunist)
 				ImGui::TextWrapped("Opportunist compares waiting plus income payback against time to the goal. Requires a single balance objective; all generators and costs must use that resource.");
 			if(state.Inputs.Strategy == GE::StrategyKind::ExtendedOpportunist)
-				ImGui::TextWrapped("Extended Opportunist considers milestone bundles and heuristic prestige resets; without a balance target it compares reset limits. Requires one resource for the goal, prestige, income and costs.");
+				ImGui::TextWrapped("Extended Opportunist considers milestone bundles and simulates different numbers of prestige resets. Requires one resource for the goal, prestige, income and costs.");
 			if(state.Inputs.Strategy == GE::StrategyKind::Lookahead || state.Inputs.Strategy == GE::StrategyKind::Hybrid || state.Inputs.Strategy == GE::StrategyKind::MilestoneHybrid
 				|| state.Inputs.Strategy == GE::StrategyKind::PrestigeCycles) {
 				ImGui::InputInt("Lookahead depth (1-3)", &state.Inputs.LookaheadDepth, 0);
