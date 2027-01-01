@@ -25,7 +25,7 @@ namespace {
 	constexpr std::array Families{"constant", "logarithmic", "fractional_power", "linear", "polynomial", "exponential"};
 	constexpr std::array Metrics{"purchase_wait", "streak_length", "completion_time", "optimization_gain", "final_wait",
 		"accelerating_stretches", "maximum_wait", "progression_phase", "prestige_count", "prestige_cycle", "purchase_rate", "forced_wait", "strategic_wait",
-		"opening_click_share", "later_click_share", "late_click_share", "opening_cost"};
+		"opening_click_share", "later_click_share", "late_click_share", "opening_cost", "final_tier_unlock"};
 
 	const Json& Object(const Json& params, const char* key) {
 		auto& value = params.at(key);
@@ -108,7 +108,7 @@ namespace {
 		std::array settings{targets.PurchaseWait, targets.StreakLength, targets.CompletionTime, targets.OptimizationGain, targets.FinalWait,
 			targets.AcceleratingStretches, targets.MaximumWait, targets.ProgressionPhase, targets.PrestigeCount, targets.PrestigeCycle,
 			targets.PurchaseRate, targets.ForcedWait, targets.StrategicWait, targets.OpeningClickShare, targets.LaterClickShare,
-			targets.LateClickShare, targets.OpeningCost};
+			targets.LateClickShare, targets.OpeningCost, targets.FinalTierUnlock};
 		for(size_t i = 0; i < settings.size(); ++i) {
 			auto& target = settings[i];
 			result[Metrics[i]] = {{"minimum", target.Minimum}, {"maximum", target.Maximum}, {"weight", target.Weight}, {"penalty_distance", target.PenaltyDistance}};
@@ -116,16 +116,31 @@ namespace {
 		}
 		result["final_wait"]["unit"] = targets.FinalWaitUnits == FinalWaitUnit::Seconds ? "seconds" : "completion_percent";
 		result["prestige_cycle"]["growth"] = targets.PrestigeCycleGrowth;
+		result["progression_phase"]["first_tier"] = targets.EraFirstTier;
+		result["progression_phase"]["era_count"] = targets.EraCount;
+		result["progression_phase"]["growth"] = targets.EraGrowth;
+		result["maximum_wait"]["unit"] = targets.MaximumWaitEraPercent ? "expected_era_percent" : "seconds";
 		result["purchase_rate"]["unit_seconds"] = targets.PurchaseRateSeconds;
 		return result;
 	}
 
 	FitnessTargets Targets(const Json& value) {
 		FitnessTargets result;
+		if(value.contains("progression_phase")) {
+			auto& phase = Object(value, "progression_phase");
+			if(phase.contains("first_tier")) result.EraFirstTier = Unsigned(phase, "first_tier");
+			if(phase.contains("era_count")) result.EraCount = Unsigned(phase, "era_count");
+			result.EraGrowth = Number(phase, "growth", 1);
+		}
+		if(value.contains("maximum_wait")) {
+			auto unit = Object(value, "maximum_wait").value("unit", std::string{"seconds"});
+			if(unit == "expected_era_percent") result.MaximumWaitEraPercent = true;
+			else if(unit != "seconds") throw std::invalid_argument("Unknown maximum wait unit: " + unit);
+		}
 		std::array settings{&result.PurchaseWait, &result.StreakLength, &result.CompletionTime, &result.OptimizationGain, &result.FinalWait,
 			&result.AcceleratingStretches, &result.MaximumWait, &result.ProgressionPhase, &result.PrestigeCount, &result.PrestigeCycle,
 			&result.PurchaseRate, &result.ForcedWait, &result.StrategicWait, &result.OpeningClickShare, &result.LaterClickShare,
-			&result.LateClickShare, &result.OpeningCost};
+			&result.LateClickShare, &result.OpeningCost, &result.FinalTierUnlock};
 		if(value.contains("prestige_cycle")) result.PrestigeCycleGrowth = Number(Object(value, "prestige_cycle"), "growth", 1);
 		if(value.contains("purchase_rate")) result.PurchaseRateSeconds = Number(Object(value, "purchase_rate"), "unit_seconds", 60);
 		for(size_t i = 0; i < settings.size(); ++i) {
@@ -221,6 +236,15 @@ namespace {
 		metrics["final_wait"]["unit"] = targets.FinalWaitUnits == FinalWaitUnit::Seconds ? "seconds" : "completion_percent";
 		metrics["progression_phase"]["shares_percent"] = scored->ProgressionPhaseShares;
 		metrics["progression_phase"]["unit"] = "percent_of_equal_share";
+		if(targets.EraCount) {
+			metrics["progression_phase"]["unit"] = "percent_of_expected_era";
+			metrics["progression_phase"]["first_tier"] = targets.EraFirstTier;
+			metrics["progression_phase"]["growth"] = targets.EraGrowth;
+			metrics["progression_phase"]["expected_seconds"] = scored->EraExpectedSeconds;
+			metrics["progression_phase"]["actual_seconds"] = scored->EraActualSeconds;
+		}
+		metrics["maximum_wait"]["unit"] = targets.MaximumWaitEraPercent ? "expected_era_percent" : "seconds";
+		metrics["maximum_wait"]["era_percentages"] = scored->EraMaximumWaitPercent;
 		metrics["prestige_cycle"]["shares_percent"] = scored->PrestigeCycleShares;
 		metrics["prestige_cycle"]["unit"] = targets.PrestigeCycleGrowth == 1 ? "percent_of_equal_share" : "percent_of_target_share";
 		metrics["prestige_cycle"]["growth"] = targets.PrestigeCycleGrowth;
@@ -236,6 +260,7 @@ namespace {
 		}
 		metrics[Metrics[15]]["unit"] = "percent_of_resource_income";
 		metrics[Metrics[16]]["unit"] = "power_of_ten";
+		metrics[Metrics[17]]["unit"] = "completion_percent";
 		auto goal = runs[index].Options.Goal;
 		return {{"score", scored->Score}, {"metrics", std::move(metrics)}, {"purchase_count", scored->Purchases},
 			{"objective_type", goal == GE::SimulationGoal::TimeLimit ? "time_limit" : goal == GE::SimulationGoal::ResourceBalance ? "resource_balance" : "resource_income"},
@@ -565,6 +590,11 @@ namespace {
 		}
 		auto setup = PrepareEconomyDesign(design, startingPoint ? &*startingPoint : nullptr);
 		if(!setup) throw std::invalid_argument(setup.error());
+		if(params.contains("targets")) {
+			auto targets = Describe(setup->Targets);
+			targets.merge_patch(Object(params, "targets"));
+			setup->Targets = Targets(targets);
+		}
 		if(params.contains("design") && params.at("design").contains("max_actions"))
 			setup->Scenario.Inputs.MaxActions = Integer(params.at("design"), "max_actions", setup->Scenario.Inputs.MaxActions);
 		if(params.contains("settings")) ApplySettings(Object(params, "settings"), setup->Search);
@@ -588,6 +618,7 @@ namespace {
 		settings.Finalists = Integer(value, "finalists", settings.Finalists);
 		settings.MutationPercent = Number(value, "mutation_percent", settings.MutationPercent);
 		settings.MinimumDiversity = Number(value, "minimum_diversity", settings.MinimumDiversity);
+		settings.SwarmBoundFactor = Number(value, "swarm_bound_factor", settings.SwarmBoundFactor);
 		settings.MaxPasses = Integer(value, "max_passes", settings.MaxPasses);
 		settings.StalledPasses = Integer(value, "stalled_passes", settings.StalledPasses);
 		settings.OptimizerPasses = Integer(value, "optimizer_passes", settings.OptimizerPasses);
@@ -626,6 +657,7 @@ namespace {
 			{"intelligent_finalists", &settings.IntelligentFinalists},
 			{"deferred_optimization", &settings.DeferredOptimization},
 			{"require_click_payback", &settings.RequireClickPayback},
+			{"particle_swarm", &settings.ParticleSwarm},
 			{"generate_cost_thresholds", &settings.GenerateCostThresholds}}) {
 			if(!value.contains(key)) continue;
 			if(!value.at(key).is_boolean()) throw std::invalid_argument(std::string("Expected boolean: ") + key);

@@ -32,7 +32,7 @@ namespace EconomyTool::Ui {
 	// Axes come from the first profile's weighted metrics; all profiles must share the same targets.
 	inline void RenderFitnessRadar(std::span<const FitnessProfile* const> profiles) {
 		std::array names{"Waits", "Streaks", "Completion", "Optimization gain", "Final wait", "Acceleration", "Maximum wait", "Phase balance",
-			"Prestige count", "Cycle pacing", "Purchase pace", "Forced wait", "Strategic wait", "Opening clicks", "Later clicks", "Late clicks", "Opening cost"};
+			"Prestige count", "Cycle pacing", "Purchase pace", "Forced wait", "Strategic wait", "Opening clicks", "Post-opening clicks", "Final-third clicks", "Opening cost", "Final tier unlock"};
 		static_assert(names.size() == std::tuple_size_v<decltype(FitnessProfile::Measurements)>);
 		if(profiles.empty()) return;
 		std::array<size_t, names.size()> axes{};

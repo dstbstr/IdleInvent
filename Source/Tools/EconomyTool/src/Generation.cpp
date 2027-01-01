@@ -8,6 +8,7 @@
 #include <condition_variable>
 #include <limits>
 #include <map>
+#include <numeric>
 #include <random>
 #include <set>
 #include <ranges>
@@ -508,6 +509,68 @@ namespace {
 		Screening Screened{};
 	};
 
+	class MagnitudeSwarm {
+	public:
+		MagnitudeSwarm(size_t count, size_t dimensions, double factor, std::mt19937_64& random)
+			: Bound(std::log(factor)), Speed(Bound * 0.2), m_Particles(count), m_Best(dimensions) {
+			std::vector<size_t> strata(count);
+			std::iota(strata.begin(), strata.end(), 0);
+			for(auto& particle : m_Particles) {
+				particle.Position.resize(dimensions);
+				particle.Velocity.resize(dimensions);
+			}
+			for(size_t d = 0; d < dimensions; ++d) {
+				std::shuffle(strata.begin(), strata.end(), random);
+				for(size_t i = 0; i < count; ++i) {
+					auto& particle = m_Particles[i];
+					particle.Position[d] = std::lerp(-Bound, Bound,
+						(strata[i] + std::uniform_real_distribution<double>(0, 1)(random)) / count);
+					particle.Velocity[d] = std::uniform_real_distribution<double>(-Speed, Speed)(random);
+				}
+			}
+			// Keep one particle at the supplied design.
+			std::ranges::fill(m_Particles.front().Position, 0);
+			for(auto& particle : m_Particles) particle.Best = particle.Position;
+		}
+		std::vector<double> Magnitudes(size_t index) const {
+			auto magnitudes = m_Particles[index].Position;
+			for(auto& value : magnitudes) value = std::exp(value);
+			return magnitudes;
+		}
+		void Observe(size_t index, double score) {
+			auto& particle = m_Particles[index];
+			if(score > particle.Score) { particle.Score = score; particle.Best = particle.Position; }
+			if(score > m_Score) { m_Score = score; m_Best = particle.Position; }
+		}
+		void Advance(double fraction, std::mt19937_64& random) {
+			auto inertia = std::lerp(0.8, 0.4, fraction);
+			auto social = std::lerp(0.5, 2.5, fraction);
+			std::uniform_real_distribution<double> draw(0, 1);
+			for(auto& particle : m_Particles)
+				for(size_t d = 0; d < particle.Position.size(); ++d) {
+					auto velocity = inertia * particle.Velocity[d];
+					if(particle.Score >= 0) velocity += 1.5 * draw(random) * (particle.Best[d] - particle.Position[d]);
+					if(m_Score >= 0) velocity += social * draw(random) * (m_Best[d] - particle.Position[d]);
+					velocity = std::clamp(velocity, -Speed, Speed);
+					auto position = particle.Position[d] + velocity;
+					// Reflect at the boundary rather than pinning particles to it.
+					if(position < -Bound) { position = -2 * Bound - position; velocity = -velocity; }
+					else if(position > Bound) { position = 2 * Bound - position; velocity = -velocity; }
+					particle.Position[d] = position;
+					particle.Velocity[d] = velocity;
+				}
+		}
+	private:
+		double Bound, Speed;
+		struct Particle {
+			std::vector<double> Position, Velocity, Best;
+			double Score{-1};
+		};
+		std::vector<Particle> m_Particles;
+		std::vector<double> m_Best;
+		double m_Score{-1};
+	};
+
 	const Ui::SimulationRun& RunOf(const Proposal& proposal) { return *proposal.Screened.Run; }
 	double ScoreOf(const Proposal& proposal) { return proposal.Screened.Score; }
 	const PlaythroughProfile& ProfileOf(const Proposal& proposal) { return proposal.Screened.Profile; }
@@ -735,6 +798,11 @@ namespace EconomyTool {
 	}
 
 	std::expected<void, std::string> ValidateGenerationSettings(const GenerationSettings& settings) {
+		if(!std::isfinite(settings.SwarmBoundFactor) || settings.SwarmBoundFactor <= 1)
+			return std::unexpected("Swarm bound factor must be finite and greater than one.");
+		if(settings.ParticleSwarm && (settings.VaryShapes || settings.VaryClickShapes || settings.VaryIntervals
+			|| settings.VaryThresholds || settings.VariesPrestige()))
+			return std::unexpected("Particle swarm currently varies income and cost magnitudes only; disable shape, interval, threshold and prestige variation.");
 		if(!settings.VaryIncome && !settings.VaryCosts && !settings.VaryIntervals && !settings.VaryThresholds && !settings.VariesPrestige()
 			&& !settings.VaryClickIncome && !settings.VaryClickCosts)
 			return std::unexpected("Select income, costs, payout intervals, thresholds, or prestige to vary.");
@@ -1054,6 +1122,8 @@ namespace EconomyTool {
 			else if(!deadline.Token().stop_requested()) reject(finalized.error());
 		}
 		std::mt19937_64 random(settings.Seed);
+		std::optional<MagnitudeSwarm> swarm;
+		if(settings.ParticleSwarm) swarm.emplace(settings.Starts, dimensions, settings.SwarmBoundFactor, random);
 		auto step = std::log1p(settings.MutationPercent / 100);
 		std::uniform_real_distribution<double> change(-step, step);
 		std::uniform_int_distribution<size_t> dimension(0, std::max(size_t{1}, dimensions) - 1);
@@ -1081,9 +1151,11 @@ namespace EconomyTool {
 						item.TickSpeeds, item.Prestige);
 				});
 				output.Diagnostics.ScreeningWallSeconds += std::chrono::duration<double>(Clock::now() - screeningStarted).count();
-				for(auto& proposal : batch) {
+				for(size_t i = 0; i < batch.size(); ++i) {
+					auto& proposal = batch[i];
 					record(proposal.Screened);
 					if(proposal.Screened.Run) {
+						if(swarm) swarm->Observe(i, proposal.Screened.Score);
 						auto selection = Retain(finalists, std::move(proposal), static_cast<size_t>(settings.Finalists), minimumDistance);
 						output.Diagnostics.Duplicates += selection.Duplicates;
 						output.Diagnostics.TooSimilar += selection.TooSimilar;
@@ -1093,7 +1165,10 @@ namespace EconomyTool {
 				}
 				batch.clear();
 			};
-			for(size_t start = 0; start < static_cast<size_t>(settings.Starts) && !deadline.Token().stop_requested(); ++start) {
+			if(swarm) {
+				for(size_t i = 0; i < static_cast<size_t>(settings.Starts); ++i)
+					batch.push_back({swarm->Magnitudes(i), originalShapes, originalIntervals, {}, originalSpeeds, scenario.Economy.Prestige});
+			} else for(size_t start = 0; start < static_cast<size_t>(settings.Starts) && !deadline.Token().stop_requested(); ++start) {
 				for(int variant = 0; variant < settings.Variations && !deadline.Token().stop_requested(); ++variant) {
 					auto magnitudes = start < parents.size() ? parents[start].Magnitudes : original;
 					auto shapes = start < parents.size() ? parents[start].Shapes : originalShapes;
@@ -1212,7 +1287,9 @@ namespace EconomyTool {
 				targetMet = matching(finalized) >= keep;
 			}
 			if(targetMet) { output.Stop = "Target match"; break; }
-			if(stalled >= static_cast<size_t>(settings.StalledPasses)) { output.Stop = "No improvement"; break; }
+			if(!swarm && stalled >= static_cast<size_t>(settings.StalledPasses)) { output.Stop = "No improvement"; break; }
+			if(swarm && pass + 1 < settings.MaxPasses)
+				swarm->Advance(settings.MaxPasses > 2 ? static_cast<double>(pass) / (settings.MaxPasses - 2) : 1.0, random);
 		}
 		if(token.stop_requested()) output.Stop = "Cancelled";
 		else if(deadline.Token().stop_requested()) output.Stop = "Time budget";

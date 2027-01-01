@@ -22,27 +22,41 @@ namespace {
 		for(auto& target : {targets.PurchaseWait, targets.StreakLength, targets.CompletionTime, targets.OptimizationGain, targets.FinalWait,
 			targets.AcceleratingStretches, targets.MaximumWait, targets.ProgressionPhase, targets.PrestigeCount, targets.PrestigeCycle,
 			targets.PurchaseRate, targets.ForcedWait, targets.StrategicWait, targets.OpeningClickShare, targets.LaterClickShare,
-			targets.LateClickShare, targets.OpeningCost}) {
+			targets.LateClickShare, targets.OpeningCost, targets.FinalTierUnlock}) {
 			json value{{"minimum", target.Minimum}, {"maximum", target.Maximum}, {"weight", target.Weight}, {"penaltyDistance", target.PenaltyDistance}};
 			if(target.Curve) value["curve"] = *target.Curve;
 			result.push_back(std::move(value));
 		}
 		result[4]["unit"] = targets.FinalWaitUnits == EconomyTool::FinalWaitUnit::Seconds ? "seconds" : "completion_percent";
 		result[9]["growth"] = targets.PrestigeCycleGrowth;
+		result[7]["firstTier"] = targets.EraFirstTier;
+		result[7]["eraCount"] = targets.EraCount;
+		result[7]["growth"] = targets.EraGrowth;
+		result[6]["unit"] = targets.MaximumWaitEraPercent ? "expected_era_percent" : "seconds";
 		result[10]["unitSeconds"] = targets.PurchaseRateSeconds;
 		return result;
 	}
 
 	EconomyTool::FitnessTargets Decode(const json& values) {
-		if(!values.is_array() || (values.size() != 4 && values.size() != 5 && values.size() != 7 && values.size() != 8 && values.size() != 10 && values.size() != 13 && values.size() != 15 && values.size() != 16 && values.size() != 17)) throw std::invalid_argument("Invalid fitness profile metrics.");
+		if(!values.is_array() || (values.size() != 4 && values.size() != 5 && values.size() != 7 && values.size() != 8 && values.size() != 10 && values.size() != 13 && values.size() != 15 && values.size() != 16 && values.size() != 17 && values.size() != 18)) throw std::invalid_argument("Invalid fitness profile metrics.");
 		EconomyTool::FitnessTargets targets;
+		if(values.size() >= 8) {
+			targets.EraFirstTier = values[7].value("firstTier", size_t{0});
+			targets.EraCount = values[7].value("eraCount", size_t{0});
+			targets.EraGrowth = values[7].value("growth", 1.0);
+		}
+		if(values.size() >= 7) {
+			auto unit = values[6].value("unit", std::string{"seconds"});
+			if(unit == "expected_era_percent") targets.MaximumWaitEraPercent = true;
+			else if(unit != "seconds") throw std::invalid_argument("Unknown maximum wait unit: " + unit);
+		}
 		if(values.size() >= 10) targets.PrestigeCycleGrowth = values[9].value("growth", 1.0);
 		if(values.size() >= 11) targets.PurchaseRateSeconds = values[10].value("unitSeconds", 60.0);
 		size_t i = 0;
 		for(auto* target : {&targets.PurchaseWait, &targets.StreakLength, &targets.CompletionTime, &targets.OptimizationGain, &targets.FinalWait,
 			&targets.AcceleratingStretches, &targets.MaximumWait, &targets.ProgressionPhase, &targets.PrestigeCount, &targets.PrestigeCycle,
 			&targets.PurchaseRate, &targets.ForcedWait, &targets.StrategicWait, &targets.OpeningClickShare, &targets.LaterClickShare,
-			&targets.LateClickShare, &targets.OpeningCost}) {
+			&targets.LateClickShare, &targets.OpeningCost, &targets.FinalTierUnlock}) {
 			if(i == values.size()) break;
 			auto& value = values.at(i++);
 			*target = {value.at("minimum").get<double>(), value.at("maximum").get<double>(), value.at("weight").get<double>(), value.at("penaltyDistance").get<double>()};

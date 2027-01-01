@@ -4,6 +4,9 @@ These are research notes, not claims of globally optimal play or verified measur
 
 | Study | Subject |
 |---|---|
+| [Ten-minute Click Academy era transfer](academy-era-transfer.md) | Cookie two-metric pacing profile applied to a short five-tier PSO search |
+| [Cookie Clicker buildings-only reference](cookie-buildings-baseline.md) | Native twenty-building curves over ten hours, diagnosing pacing fitness without upgrades or rescaling |
+| [Simplified ten-hour PSO pilot](pso-ten-hour.md) | Magnitude-only swarm versus mutation with no milestones, with and without fixed prestige |
 | [Strategy ranking by feature](strategy-ranking.md) | Cheap screening versus a stronger reference across eight configurations |
 | [Repeatable Opportunist comparison](opportunist-recheck.md) | Parallel, matched reruns against frozen reference measurements |
 | [Opportunist prestige threshold](prestige-threshold.md) | Experimental reset rule and ranking/runtime tradeoff |

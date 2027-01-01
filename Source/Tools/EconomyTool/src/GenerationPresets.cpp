@@ -21,7 +21,8 @@ namespace {
 		{"lookahead_depth", &GenerationSettings::LookaheadDepth}, {"max_passes", &GenerationSettings::MaxPasses},
 		{"stalled_passes", &GenerationSettings::StalledPasses}, {"optimizer_passes", &GenerationSettings::OptimizerPasses},
 		{"workers", &GenerationSettings::Workers}, {"optimizer_restarts", &GenerationSettings::OptimizerRestarts}}};
-	constexpr std::array<std::pair<const char*, double GenerationSettings::*>, 4> Amounts{{
+	constexpr std::array<std::pair<const char*, double GenerationSettings::*>, 5> Amounts{{
+		{"swarm_bound_factor", &GenerationSettings::SwarmBoundFactor},
 		{"minimum_diversity", &GenerationSettings::MinimumDiversity},
 		{"mutation_percent", &GenerationSettings::MutationPercent},
 		{"search_seconds", &GenerationSettings::SearchSeconds}, {"optimizer_seconds", &GenerationSettings::OptimizerSeconds}}};
@@ -44,6 +45,7 @@ namespace EconomyTool {
 		search.VaryIntervals = false;
 		search.VaryThresholds = false;
 		search.VaryPrestigeRequirement = search.VaryPrestigeBonus = false;
+		search.VaryShapes = search.VaryClickShapes = false;
 		if(auto valid = ValidateGenerationSettings(search); !valid) throw std::invalid_argument(valid.error());
 		json result = json::object();
 		for(auto [key, field] : Counts) result[key] = settings.*field;
@@ -53,6 +55,7 @@ namespace EconomyTool {
 		result["optimizer"] = GE::FindHillClimbMode(settings.OptimizerMode)->Name;
 		result["intelligent_finalists"] = settings.IntelligentFinalists;
 		result["deferred_optimization"] = settings.DeferredOptimization;
+		result["particle_swarm"] = settings.ParticleSwarm;
 		return result;
 	}
 
@@ -62,6 +65,10 @@ namespace EconomyTool {
 		for(auto& [key, value] : values.items())
 			if(!known.contains(key)) throw std::invalid_argument("Unknown search preset setting: " + key);
 		auto updated = settings;
+		if(values.contains("particle_swarm")) {
+			if(!values.at("particle_swarm").is_boolean()) throw std::invalid_argument("Expected boolean particle_swarm.");
+			updated.ParticleSwarm = values.at("particle_swarm").get<bool>();
+		}
 		if(values.contains("intelligent_finalists")) {
 			if(!values.at("intelligent_finalists").is_boolean()) throw std::invalid_argument("Expected boolean intelligent_finalists.");
 			updated.IntelligentFinalists = values.at("intelligent_finalists").get<bool>();

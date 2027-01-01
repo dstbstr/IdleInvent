@@ -148,6 +148,7 @@ TEST(EconomyDesignTest, FeatureOffCreatesPlayableIdleStartAndEmphasisAddsMilesto
 	EXPECT_FALSE(active->Scenario.Economy.Click->IncomeThresholds.empty());
 	EXPECT_FALSE(active->Scenario.Economy.Click->CostThresholds.empty());
 	EXPECT_GT(active->Targets.LaterClickShare.Minimum, 0);
+	EXPECT_EQ(active->Targets.LaterClickShare.Weight, 0);
 	EXPECT_GT(active->Targets.LateClickShare.Weight, 0);
 	EXPECT_GT(active->Targets.MaximumWait.Weight, 0);
 	EXPECT_TRUE(active->Search.RequireClickPayback);

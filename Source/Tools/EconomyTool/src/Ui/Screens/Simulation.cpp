@@ -2247,18 +2247,24 @@ namespace EconomyTool::Ui::Screens::Simulation {
 		if(ImGui::IsItemHovered()) ImGui::SetTooltip("Ranges have zero penalty inside their bounds. Curves compare RMS relative error in percent. Penalty distance gives 0.5 penalty at that distance/error; weight zero disables a metric.");
 		auto percentFinalWait = state.FitnessSettings.FinalWaitUnits == EconomyTool::FinalWaitUnit::CompletionPercent;
 		std::array names{"Purchase waits (s)", "Same-generator streaks", "Completion time (s)", "Optimization gain (%)",
-			percentFinalWait ? "Final wait (% of runtime)" : "Final wait (s)", "Accelerating stretches (%)", "Maximum wait (s)", "Progression phase (% of equal share)",
+			percentFinalWait ? "Final wait (% of runtime)" : "Final wait (s)", "Accelerating stretches (%)",
+			state.FitnessSettings.MaximumWaitEraPercent ? "Maximum wait (% of expected era)" : "Maximum wait (s)",
+			state.FitnessSettings.EraCount ? "Era duration (% of target)" : "Progression phase (% of equal share)",
 			"Prestige resets", "Prestige cycles (% of target)", "Purchase pace", "Longest forced wait (s)", "Longest strategic wait (s)",
-			"Opening click income share (%)", "Later click income share (%)",
-			"Late click income share (%)", "Opening cost (power of ten)"};
+			"Opening click income share (%)", "Post-opening click income share (%)",
+			"Final-third click income share (%)", "Opening cost (power of ten)", "Final tier unlock (% of runtime)"};
 		std::array settings{&state.FitnessSettings.PurchaseWait, &state.FitnessSettings.StreakLength,
 			&state.FitnessSettings.CompletionTime, &state.FitnessSettings.OptimizationGain, &state.FitnessSettings.FinalWait,
 			&state.FitnessSettings.AcceleratingStretches, &state.FitnessSettings.MaximumWait, &state.FitnessSettings.ProgressionPhase,
 			&state.FitnessSettings.PrestigeCount, &state.FitnessSettings.PrestigeCycle, &state.FitnessSettings.PurchaseRate,
 			&state.FitnessSettings.ForcedWait, &state.FitnessSettings.StrategicWait, &state.FitnessSettings.OpeningClickShare, &state.FitnessSettings.LaterClickShare,
-			&state.FitnessSettings.LateClickShare, &state.FitnessSettings.OpeningCost};
+			&state.FitnessSettings.LateClickShare, &state.FitnessSettings.OpeningCost, &state.FitnessSettings.FinalTierUnlock};
 		ImGui::InputDouble("Prestige cycle duration growth", &state.FitnessSettings.PrestigeCycleGrowth, 0, 0, "%.4g");
 		if(ImGui::IsItemHovered()) ImGui::SetTooltip("1 gives equal cycles; 1.4 targets each cycle 40%% longer, including the final push.");
+		ImGui::InputScalar("First era tier (zero-based)", ImGuiDataType_U64, &state.FitnessSettings.EraFirstTier);
+		ImGui::InputScalar("Expected era count (0 = legacy phases)", ImGuiDataType_U64, &state.FitnessSettings.EraCount);
+		ImGui::InputDouble("Era duration growth", &state.FitnessSettings.EraGrowth, 0, 0, "%.4g");
+		if(ImGui::IsItemHovered()) ImGui::SetTooltip("Positive scalar: 1 gives equal eras, 0.75 faster eras, 2 doubling. First-ever unlocks span all prestige cycles. Opening and the following terminal tier are excluded; durations normalize to the observed selected era span.");
 		if(ImGui::BeginTable("Fitness targets", 6, ImGuiTableFlags_Borders | ImGuiTableFlags_SizingStretchSame)) {
 			for(auto label : {"Measurement", "Target", "Minimum / expression", "Maximum", "Weight", "Penalty distance"}) ImGui::TableSetupColumn(label);
 			ImGui::TableHeadersRow();
@@ -2268,14 +2274,15 @@ namespace EconomyTool::Ui::Screens::Simulation {
 				ImGui::TableNextRow();
 				ImGui::TableNextColumn(); ImGui::TextUnformatted(names[i]);
 				if(i == 5 && ImGui::IsItemHovered()) ImGui::SetTooltip("Consecutive strictly decreasing waits on the same generator earn k*k/(k+1) credit for k decreases, divided by all purchase transitions. Flat/increasing waits and generator changes reset the stretch; no purchases gives zero.");
-				if(i == 6 && ImGui::IsItemHovered()) ImGui::SetTooltip("Longest idle interval, including the opening wait and final wait. Independent of curve matching.");
-				if(i == 7 && ImGui::IsItemHovered()) ImGui::SetTooltip("Time in each highest-reached tier, including opening and final waits. Revisits stay in the current phase; skipped tiers get zero. 100 means an equal share; 50-150 allows 10-30%% of runtime per tier with five tiers. Penalties average across phases, not their mean share. Human runs use replay timing.");
+				if(i == 6 && ImGui::IsItemHovered()) ImGui::SetTooltip("Seconds mode includes opening and final waits, with a saving exemption for most-balance goals. Era mode measures the largest gap as a percentage of its expected era duration, excluding opening and the terminal push; resets count as activity.");
+				if(i == 7 && ImGui::IsItemHovered()) ImGui::SetTooltip("100 means the expected duration. Explicit eras use first-ever unlocks without restarting after prestige; skipped eras get zero duration. Count zero preserves legacy equal-share phases restarting after prestige. Penalties average across eras.");
 				if(i == 8 && ImGui::IsItemHovered()) ImGui::SetTooltip("Number of resets on the scored route, not its income multiplier. Set min=max=4 to target four resets. The solver still minimizes time, not fitness.");
 				if(i == 9 && ImGui::IsItemHovered()) ImGui::SetTooltip("100 means the target duration for that cycle. Combine with prestige count to avoid rewarding a run with no resets.");
 				if(i == 10 && ImGui::IsItemHovered()) ImGui::SetTooltip("Generator and click upgrades in each tenth of the run up to the last purchase, per chosen time unit. Counts clicks with Buy Max: one per item every two seconds; resets are excluded.");
 				if((i == 11 || i == 12) && ImGui::IsItemHovered()) ImGui::SetTooltip("Enable either wait weight to split gaps at the first affordable purchase or prestige. Strategic means an option was available, not necessarily worthwhile.");
 				if(i == 16 && ImGui::IsItemHovered()) ImGui::SetTooltip("Cheapest first generator, as a power of ten: 0-3 means 1 to 1,000. Time-limit runs are measured as if rescaled to end at the target.");
-				if(i >= 13 && i < 16 && ImGui::IsItemHovered()) ImGui::SetTooltip("Click income at 3 clicks/s as a share of total income in its output resource. Opening ends at the first higher-tier generator purchase, restarting after prestige; starting with a higher tier skips opening. Late covers the final third of the run. Shares and range penalties are time-weighted within each phase. Human runs use normalized replay.");
+				if(i == 17 && ImGui::IsItemHovered()) ImGui::SetTooltip("First-ever unlock of the following terminal tier for explicit eras, otherwise the last generator. Percent of actual runtime, unaffected by prestige rebuilding. Missing unlock gets full penalty; starting ownership unlocks at zero.");
+				if(i >= 13 && i < 16 && ImGui::IsItemHovered()) ImGui::SetTooltip("Click income at 3 clicks/s as a share of total income in its output resource. Opening ends at the first higher-tier generator purchase, restarting after prestige; starting with a higher tier skips opening. Post-opening covers the rest of each cycle. Final-third covers the last third of the whole run, regardless of tier or prestige, and can overlap either phase. Shares and range penalties are time-weighted within each phase. Human runs use normalized replay.");
 				ImGui::TableNextColumn();
 				if(i < 2) {
 					auto mode = target.Curve ? 1 : 0;
@@ -2290,6 +2297,11 @@ namespace EconomyTool::Ui::Screens::Simulation {
 					if(ImGui::Combo("##Unit", &unit, "Seconds\0% of runtime\0"))
 						state.FitnessSettings.FinalWaitUnits = static_cast<EconomyTool::FinalWaitUnit>(unit);
 					if(ImGui::IsItemHovered()) ImGui::SetTooltip("Time after the last purchase. Percent uses actual completion time; changing units reinterprets the range and penalty distance.");
+				} else if(i == 6) {
+					auto unit = state.FitnessSettings.MaximumWaitEraPercent ? 1 : 0;
+					ImGui::SetNextItemWidth(-1);
+					if(ImGui::Combo("##Unit", &unit, "Seconds\0% of expected era\0"))
+						state.FitnessSettings.MaximumWaitEraPercent = unit == 1;
 				} else if(i == 10) {
 					ImGui::SetNextItemWidth(-1);
 					EconomyTool::Ui::TimeUnitCombo("##PaceUnit", state.FitnessSettings.PurchaseRateSeconds);
@@ -2402,7 +2414,11 @@ namespace EconomyTool::Ui::Screens::Simulation {
 		}
 		if(!result->ProgressionPhaseShares.empty() && ImGui::TreeNode("Progression phase time shares")) {
 			for(size_t i = 0; i < result->ProgressionPhaseShares.size(); ++i)
-				ImGui::Text("%s: %.1f%%", run.Economy.Generators[i].Name.c_str(), result->ProgressionPhaseShares[i]);
+				if(state.FitnessSettings.EraCount)
+					ImGui::Text("%s: %.1f s (target %.1f s), maximum gap %.1f%% of target",
+						run.Economy.Generators[state.FitnessSettings.EraFirstTier + i].Name.c_str(),
+						result->EraActualSeconds[i], result->EraExpectedSeconds[i], result->EraMaximumWaitPercent[i]);
+				else ImGui::Text("%s: %.1f%%", run.Economy.Generators[i].Name.c_str(), result->ProgressionPhaseShares[i]);
 			ImGui::TreePop();
 		}
 		RenderFitnessRadar(*result);

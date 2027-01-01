@@ -45,6 +45,10 @@ namespace EconomyTool {
 		// Minimum playthrough distance between selected candidates; zero removes only identical playthroughs.
 		double MinimumDiversity{0.1};
 		bool RequireClickPayback{false};
+		// Magnitudes only: Starts particles, MaxPasses generations; curve families and other rules stay fixed.
+		bool ParticleSwarm{false};
+		// Symmetric magnitude bounds: 1/factor to factor times the supplied design.
+		double SwarmBoundFactor{10};
 		// First generator's income per second must stay below this, after any rescaling to the target.
 		std::optional<double> MaximumOpeningIncome;
 		// Seconds the first generator may take to earn back its first cost.

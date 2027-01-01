@@ -32,6 +32,50 @@ namespace {
 
 	FitnessTargets Targets();
 
+	TEST(GenerationTest, ParticleSwarmUsesBoundedMagnitudesAndFixedGenerationBudget) {
+		auto settings = Settings();
+		settings.ParticleSwarm = settings.VaryIncome = settings.DeferredOptimization = true;
+		settings.Starts = 8;
+		settings.MaxPasses = 6;
+		settings.StalledPasses = 1;
+		settings.OptimizerRestarts = 0;
+		auto first = GenerateEconomies(Example(), Targets(), settings);
+		auto second = GenerateEconomies(Example(), Targets(), settings);
+		ASSERT_TRUE(first) << first.error();
+		ASSERT_TRUE(second) << second.error();
+		ASSERT_FALSE(first->Candidates.empty());
+		EXPECT_EQ(first->Passes, 6u);
+		EXPECT_EQ(first->Evaluated, 49u);
+		EXPECT_EQ(first->Stop, "Pass limit");
+		EXPECT_EQ(first->Rejected, second->Rejected);
+		EXPECT_EQ(first->Candidates.front().Magnitudes, second->Candidates.front().Magnitudes);
+		for(auto& candidate : first->Candidates) {
+			for(auto value : candidate.Magnitudes) {
+				EXPECT_GE(value, 0.1 - 1e-12);
+				EXPECT_LE(value, 10 + 1e-12);
+			}
+			EXPECT_TRUE(candidate.Shapes.empty());
+			EXPECT_TRUE(candidate.PayoutIntervals.empty());
+		}
+		settings.VaryIntervals = true;
+		EXPECT_FALSE(ValidateGenerationSettings(settings));
+		settings.VaryIntervals = false;
+		settings.VaryPrestigeBonus = true;
+		EXPECT_FALSE(ValidateGenerationSettings(settings));
+		settings.VaryPrestigeBonus = false;
+		settings.SwarmBoundFactor = 100;
+		auto wide = GenerateEconomies(Example(), Targets(), settings);
+		ASSERT_TRUE(wide) << wide.error();
+		ASSERT_FALSE(wide->Candidates.empty());
+		for(auto& candidate : wide->Candidates)
+			for(auto value : candidate.Magnitudes) {
+				EXPECT_GE(value, 0.01 - 1e-12);
+				EXPECT_LE(value, 100 + 1e-12);
+			}
+		settings.SwarmBoundFactor = 1;
+		EXPECT_FALSE(ValidateGenerationSettings(settings));
+	}
+
 	TEST(GenerationTest, DeferredSearchOptimizesOnlyRetainedCandidatesAndRescoresThem) {
 		auto settings = Settings();
 		settings.DeferredOptimization = true;

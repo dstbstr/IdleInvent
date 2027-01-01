@@ -96,3 +96,13 @@ TEST_F(GenerationPresetsTest, OlderPresetsKeepTheLegacyPipeline) {
 	EXPECT_TRUE(values["deferred_optimization"].get<bool>());
 	EXPECT_EQ(values["strategy"], "extended_opportunist");
 }
+
+TEST_F(GenerationPresetsTest, ParticleSwarmPresetRoundTripsWithoutEnablingItForOlderPresets) {
+	GenerationSettings settings;
+	ApplyGenerationPreset(settings, {{"particle_swarm", true}, {"swarm_bound_factor", 100}, {"starts", 16}, {"max_passes", 25}});
+	GenerationPresets store(Root / "presets.json");
+	store.Save({{"Swarm", settings}});
+	EXPECT_EQ(store.Load().at("Swarm"), settings);
+	EXPECT_FALSE(GenerationSettings{}.ParticleSwarm);
+	EXPECT_THROW(ApplyGenerationPreset(settings, {{"particle_swarm", "yes"}}), std::invalid_argument);
+}

@@ -67,6 +67,22 @@ namespace {
 	};
 }
 
+TEST_F(AnalysisRpcTest, ExplicitEraProfilesRoundTripAndValidateThroughRpc) {
+	auto defaults = Call("fitness.defaults")["result"];
+	defaults["progression_phase"]["first_tier"] = 1;
+	defaults["progression_phase"]["era_count"] = 14;
+	defaults["progression_phase"]["growth"] = 0.75;
+	defaults["maximum_wait"]["unit"] = "expected_era_percent";
+	defaults["final_tier_unlock"]["weight"] = 1;
+	auto saved = Call("fitness.profiles.save", {{"path", Path("profiles.json")}, {"name", "Eras"}, {"targets", defaults}});
+	ASSERT_TRUE(saved.contains("result")) << saved.dump();
+	auto listed = Call("fitness.profiles.list", {{"path", Path("profiles.json")}});
+	ASSERT_TRUE(listed.contains("result")) << listed.dump();
+	EXPECT_EQ(listed["result"]["profiles"]["Eras"], defaults);
+	defaults["progression_phase"]["growth"] = 0;
+	EXPECT_TRUE(Call("fitness.profiles.save", {{"path", Path("invalid.json")}, {"name", "Invalid"}, {"targets", defaults}}).contains("error"));
+}
+
 TEST_F(AnalysisRpcTest, ListsClickAcademyTemplateWithoutChangingTheSession) {
 	ASSERT_TRUE(Call("economy.new", {{"name", "Unsaved economy"}}).contains("result"));
 	auto before = Call("economy.inspect");
@@ -1115,5 +1131,30 @@ TEST_F(AnalysisRpcTest, DesignRunReportsCandidatesAndSavesOnlyWhenGivenRoot) {
 	ids.erase("run_id");
 	EXPECT_EQ(Call("run.list", ids)["result"]["runs"].size(), runs.size() + 2);
 	params["design"]["typo"] = 1;
+	EXPECT_TRUE(Call("design.run", params).contains("error"));
+}
+
+TEST_F(AnalysisRpcTest, ParticleSwarmDesignUsesFixedCurvesAndReportsGenerationBudget) {
+	Json params{{"design", {{"goal", 1000000}, {"play_minutes", 5}, {"candidates", 1}, {"target_match", nullptr}}},
+		{"settings", {{"particle_swarm", true}, {"starts", 8}, {"max_passes", 3}, {"workers", 1},
+			{"vary_intervals", false}, {"vary_click_shapes", false},
+			{"vary_prestige_requirement", false}, {"vary_prestige_bonus", false},
+			{"optimizer_seconds", 0.1}, {"optimizer_restarts", 0}}}};
+	auto response = Call("design.run", params);
+	ASSERT_TRUE(response.contains("result")) << response.dump();
+	auto& result = response["result"];
+	EXPECT_EQ(result["passes"], 3);
+	EXPECT_EQ(result["evaluated"], 25);
+	EXPECT_EQ(result["stop"], "Pass limit");
+	ASSERT_FALSE(result["candidates"].empty()) << response.dump();
+	EXPECT_EQ(result["candidates"][0]["magnitudes"].size(), 12u);
+	params["targets"] = {{"forced_wait", {{"weight", 0}}}};
+	auto reweighted = Call("design.run", params);
+	ASSERT_TRUE(reweighted.contains("result")) << reweighted.dump();
+	EXPECT_FALSE(reweighted["result"]["candidates"][0]["metrics"].contains("forced_wait"));
+	params["targets"]["forced_wait"]["weight"] = -1;
+	EXPECT_TRUE(Call("design.run", params).contains("error"));
+	params.erase("targets");
+	params["settings"]["vary_intervals"] = true;
 	EXPECT_TRUE(Call("design.run", params).contains("error"));
 }

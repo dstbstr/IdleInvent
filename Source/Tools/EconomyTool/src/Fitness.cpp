@@ -66,7 +66,7 @@ namespace {
 		return std::array{targets.PurchaseWait, targets.StreakLength, targets.CompletionTime, targets.OptimizationGain, targets.FinalWait,
 			targets.AcceleratingStretches, targets.MaximumWait, targets.ProgressionPhase, targets.PrestigeCount, targets.PrestigeCycle,
 			targets.PurchaseRate, targets.ForcedWait, targets.StrategicWait, targets.OpeningClickShare, targets.LaterClickShare,
-			targets.LateClickShare, targets.OpeningCost};
+			targets.LateClickShare, targets.OpeningCost, targets.FinalTierUnlock};
 	}
 }
 
@@ -152,6 +152,12 @@ namespace EconomyTool {
 			return std::unexpected("Accelerating stretches must be between zero and 100 percent; maximum wait must be nonnegative.");
 		if(targets.ProgressionPhase.Minimum < 0)
 			return std::unexpected("Progression phase shares must be nonnegative percentages of an equal share.");
+		if(targets.FinalTierUnlock.Minimum < 0 || targets.FinalTierUnlock.Maximum > 100)
+			return std::unexpected("Final tier unlock targets must be between zero and 100 percent.");
+		if(!std::isfinite(targets.EraGrowth) || targets.EraGrowth <= 0)
+			return std::unexpected("Era growth must be positive and finite.");
+		if(targets.MaximumWaitEraPercent && (!targets.EraCount || targets.MaximumWait.Maximum > 100))
+			return std::unexpected("Era-relative maximum waits require explicit eras and a range between zero and 100 percent.");
 		if(targets.PrestigeCount.Minimum < 0 || targets.PrestigeCount.Maximum != std::floor(targets.PrestigeCount.Maximum)
 			|| targets.PrestigeCount.Minimum != std::floor(targets.PrestigeCount.Minimum))
 			return std::unexpected("Prestige count targets must be nonnegative whole numbers.");
@@ -166,7 +172,8 @@ namespace EconomyTool {
 		if(targets.CompletionTime.Curve || targets.OptimizationGain.Curve || targets.FinalWait.Curve ||
 			targets.AcceleratingStretches.Curve || targets.MaximumWait.Curve || targets.ProgressionPhase.Curve
 			|| targets.PrestigeCount.Curve || targets.PrestigeCycle.Curve || targets.PurchaseRate.Curve || targets.ForcedWait.Curve || targets.StrategicWait.Curve
-			|| targets.OpeningClickShare.Curve || targets.LaterClickShare.Curve || targets.LateClickShare.Curve || targets.OpeningCost.Curve)
+			|| targets.OpeningClickShare.Curve || targets.LaterClickShare.Curve || targets.LateClickShare.Curve || targets.OpeningCost.Curve
+			|| targets.FinalTierUnlock.Curve)
 			return std::unexpected("Only purchase waits and same-generator streaks support curve targets.");
 		for(auto* target : {&targets.PurchaseWait, &targets.StreakLength}) {
 			if(!target->Curve) continue;
@@ -279,6 +286,25 @@ namespace EconomyTool {
 				if(curves[i]) measures[i].Penalty = relativeErrors[i] == 0 ? 0 : 1 / (1 + settings[i].PenaltyDistance / relativeErrors[i]);
 		}
 		auto elapsed = std::chrono::duration<double>(run.Result.Elapsed).count();
+		if(elapsed > 0 && !run.Economy.Generators.empty()) {
+			auto tier = run.Economy.Generators.size() - 1;
+			if(targets.EraCount) {
+				if(targets.EraFirstTier >= run.Economy.Generators.size() ||
+					targets.EraCount >= run.Economy.Generators.size() - targets.EraFirstTier)
+					return std::unexpected("Explicit eras require a following terminal tier in the economy.");
+				tier = targets.EraFirstTier + targets.EraCount;
+			}
+			std::optional<double> unlock;
+			for(size_t i = tier; i < run.Inputs.Generators.size(); ++i)
+				if(run.Inputs.Generators[i].Count) { unlock = 0; break; }
+			for(auto& action : run.Result.Actions)
+				if(action.GeneratorIndex >= tier && action.GeneratorIndex < run.Economy.Generators.size()) {
+					if(!unlock) unlock = std::chrono::duration<double>(action.Elapsed).count();
+					break;
+				}
+			auto percent = unlock ? 100 * *unlock / elapsed : 100;
+			measures[17] = {percent, unlock ? Penalty(percent, targets.FinalTierUnlock) : 1, percent, percent};
+		}
 		// The final save-up is scored by the wait metrics, so pace covers the time up to the last purchase.
 		auto spending = 0.0;
 		for(auto& action : run.Result.Actions)
@@ -424,7 +450,67 @@ namespace EconomyTool {
 			measures[9].Value = relativeSum / static_cast<double>(count);
 			measures[9].Penalty = cyclePenalty / static_cast<double>(profile.PrestigeCycleShares.size());
 		} else profile.PrestigeCycleShares.clear();
-		if(elapsed > 0 && !run.Economy.Generators.empty()) {
+		if(targets.EraCount && elapsed > 0) {
+			auto count = run.Economy.Generators.size();
+			if(targets.EraFirstTier >= count || targets.EraCount >= count - targets.EraFirstTier)
+				return std::unexpected("Explicit eras require a following terminal tier in the economy.");
+			std::vector<double> unlocks(count, elapsed);
+			std::vector<bool> reached(count);
+			for(size_t i = 0; i < std::min(count, run.Inputs.Generators.size()); ++i)
+				if(run.Inputs.Generators[i].Count) {
+					for(size_t j = 0; j <= i; ++j) { unlocks[j] = 0; reached[j] = true; }
+				}
+			for(auto& action : run.Result.Actions) if(action.GeneratorIndex < count) {
+				auto time = std::chrono::duration<double>(action.Elapsed).count();
+				for(size_t i = 0; i <= action.GeneratorIndex; ++i)
+					if(!reached[i]) { unlocks[i] = time; reached[i] = true; }
+			}
+			auto first = targets.EraFirstTier;
+			auto span = unlocks[first + targets.EraCount] - unlocks[first];
+			// Keep skipped or unreached eras in the denominator instead of rewarding fewer unlocks.
+			if(span <= 0) span = elapsed;
+			auto logGrowth = std::log(targets.EraGrowth);
+			auto largest = std::max(0.0, static_cast<double>(targets.EraCount - 1) * logGrowth);
+			double sum = 0;
+			for(size_t i = 0; i < targets.EraCount; ++i) {
+				auto weight = std::exp(static_cast<double>(i) * logGrowth - largest);
+				profile.EraExpectedSeconds.push_back(weight);
+				sum += weight;
+			}
+			double relativeSum = 0, phasePenalty = 0, maximumPercent = 0;
+			for(size_t i = 0; i < targets.EraCount; ++i) {
+				auto start = unlocks[first + i], end = unlocks[first + i + 1];
+				auto& expected = profile.EraExpectedSeconds[i];
+				expected *= span / sum;
+				if(!std::isfinite(expected) || expected <= 0)
+					return std::unexpected("Era growth is too extreme for this many eras.");
+				auto actual = end - start;
+				profile.EraActualSeconds.push_back(actual);
+				profile.ProgressionPhaseShares.push_back(100 * actual / span);
+				auto relative = 100 * actual / expected;
+				if(!std::isfinite(relativeSum + relative))
+					return std::unexpected("Era duration ratio is not finite.");
+				relativeSum += relative;
+				phasePenalty += reached[first + i + 1] ? Penalty(relative, targets.ProgressionPhase) : 1;
+				recordRange(measures[7], relative);
+				double previous = start, longest = 0;
+				for(auto& action : run.Result.Actions) {
+					auto time = std::chrono::duration<double>(action.Elapsed).count();
+					if(time < start || time > end) continue;
+					longest = std::max(longest, time - previous);
+					previous = time;
+				}
+				longest = std::max(longest, end - previous);
+				auto percent = 100 * longest / expected;
+				if(!std::isfinite(percent)) return std::unexpected("Era wait ratio is not finite.");
+				profile.EraMaximumWaitPercent.push_back(percent);
+				maximumPercent = std::max(maximumPercent, percent);
+			}
+			measures[7].Value = relativeSum / static_cast<double>(targets.EraCount);
+			measures[7].Penalty = phasePenalty / static_cast<double>(targets.EraCount);
+			if(targets.MaximumWaitEraPercent)
+				measures[6] = {maximumPercent, Penalty(maximumPercent, targets.MaximumWait), maximumPercent, maximumPercent};
+		} else if(elapsed > 0 && !run.Economy.Generators.empty()) {
 			auto count = run.Economy.Generators.size();
 			profile.ProgressionPhaseShares.resize(count);
 			size_t phase = 0;
@@ -460,7 +546,8 @@ namespace EconomyTool {
 		if(saving) exempt = !targets.FinalWait.Weight ? finalWait : targets.FinalWaitUnits == FinalWaitUnit::CompletionPercent
 			? elapsed * targets.FinalWait.Maximum / 100 : targets.FinalWait.Maximum;
 		auto maximumWait = std::max(profile.LongestWait, finalWait - exempt);
-		measures[6] = {maximumWait, Penalty(maximumWait, targets.MaximumWait), maximumWait, maximumWait};
+		if(!targets.MaximumWaitEraPercent)
+			measures[6] = {maximumWait, Penalty(maximumWait, targets.MaximumWait), maximumWait, maximumWait};
 		if(targets.FinalWaitUnits == FinalWaitUnit::CompletionPercent) finalWait = elapsed == 0 ? 0 : 100 * (finalWait / elapsed);
 		measures[4] = {finalWait, Penalty(finalWait, targets.FinalWait), finalWait, finalWait};
 		if(comparison) {
@@ -490,9 +577,10 @@ namespace EconomyTool {
 				: i == 9 ? "Prestige cycle scoring requires enabled prestige and positive elapsed time."
 				: i == 10 ? "Purchase rate requires positive elapsed time."
 				: i == 13 ? "Opening click share requires positive time before reaching a higher generator tier."
-				: i == 14 ? "Later click share requires positive time after reaching a higher generator tier."
-				: i == 15 ? "Late click share requires positive elapsed time."
+				: i == 14 ? "Post-opening click share requires positive time after reaching a higher generator tier."
+				: i == 15 ? "Final-third click share requires positive elapsed time."
 				: i == 16 ? "Opening cost requires a positive first generator cost and final amount."
+				: i == 17 ? "Final tier unlock requires generators and positive elapsed time."
 				: "Run has no purchases; disable wait and streak weights to score completion time alone.");
 			totalWeight += settings[i].Weight / maxWeight;
 		}

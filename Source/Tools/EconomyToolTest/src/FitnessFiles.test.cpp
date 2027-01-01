@@ -32,6 +32,10 @@ TEST_F(FitnessFilesTest, RoundTripsNamedProfilesAndEveryTargetField) {
 	sprint.AcceleratingStretches = {75, 100, 3, 25};
 	sprint.MaximumWait = {0, 30, 2, 30};
 	sprint.ProgressionPhase = {60, 140, 3, 40};
+	sprint.EraFirstTier = 1;
+	sprint.EraCount = 14;
+	sprint.EraGrowth = 0.75;
+	sprint.MaximumWaitEraPercent = true;
 	sprint.PrestigeCount = {3, 5, 2, 2};
 	sprint.PrestigeCycle = {75, 125, 4, 25};
 	sprint.PrestigeCycleGrowth = 1.4;
@@ -42,6 +46,7 @@ TEST_F(FitnessFilesTest, RoundTripsNamedProfilesAndEveryTargetField) {
 	sprint.LaterClickShare = {20, 40, 3, 15};
 	sprint.LateClickShare = {10, 30, 2, 10};
 	sprint.OpeningCost = {1, 4, 2, 3};
+	sprint.FinalTierUnlock = {70, 85, 1, 25};
 	day.CompletionTime = {80000, 90000, 2, 86400};
 	store.Save({{"10-minute sprint", sprint}, {"1-day run", day}});
 	auto loaded = FitnessFiles(Root / "profiles.json").Load();

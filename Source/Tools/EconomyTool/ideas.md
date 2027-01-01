@@ -5,10 +5,12 @@ Open experiments and features:
 - Explore continuous prestige points, configurable prestige benefits, and single-run versus lifetime-earned eligibility.
 - Extend time-boxed and income objectives (supported by Extended Opportunist and Design Economy) to plain Opportunist, Hybrid and Prestige Cycles.
 - Compare progression-phase balance and maximum-wait fitness against subjective playtests.
+- Compare first-ever era growth and era-relative waits across game lengths and prestige policies; revisit burst-aware purchase pacing and overnight idle play separately.
 - Explore bounded-player strategies with configurable waiting tolerances, validating their behavior against playtests.
 - Score each candidate with several strategies representing different play styles, and show and target the ranges (play time, longest wait, prestige count) instead of a single path. Today screening scores (Opportunist) and final scores (after the speed-only optimizer) can differ widely.
 - Compare forward sweeps and best-neighbor search across more starting sequences with the same total time budget.
-- Explore particle swarm optimization; revisit A* bounds and state dominance for compatible economies.
+- Extend the magnitude-only particle swarm pilot to continuous prestige/interval parameters; compare stalled/crowded-particle restarts and better handling of rejected designs before scaling to long games.
+- Revisit A* bounds and state dominance for compatible economies.
 - Build a Revolution Idle-inspired economy where generators produce earlier generators.
 - Make the AI click rate configurable (currently three per second).
 - Add adjustable time speed during human runs for faster subjective playtesting.

@@ -52,6 +52,94 @@ namespace {
 	}
 }
 
+TEST(FitnessTest, FinalTierUnlockScoresFirstReachAndPenalizesMissingOrStartingOwnership) {
+	auto run = Example();
+	run.Result.Elapsed = 100 * OneSecond;
+	run.Economy.Prestige = GE::PrestigeRule{"food", "100 * 10 ^ p"};
+	run.Result.Actions = {{0, OneSecond}, {1, 75 * OneSecond}, {2, 80 * OneSecond}, {1, 90 * OneSecond}};
+	FitnessTargets targets;
+	targets.PurchaseWait.Weight = targets.StreakLength.Weight = targets.CompletionTime.Weight = 0;
+	targets.FinalTierUnlock.Weight = 1;
+	auto profile = EvaluateFitness(run, targets);
+	ASSERT_TRUE(profile) << profile.error();
+	EXPECT_DOUBLE_EQ(*profile->Measurements[17].Value, 75);
+	EXPECT_DOUBLE_EQ(profile->Score, 1);
+	run.Result.Actions = {{0, OneSecond}};
+	EXPECT_DOUBLE_EQ(EvaluateFitness(run, targets)->Score, 0);
+	run.Inputs.Generators = {{}, {.Count = 1}};
+	auto owned = EvaluateFitness(run, targets);
+	ASSERT_TRUE(owned) << owned.error();
+	EXPECT_DOUBLE_EQ(*owned->Measurements[17].Value, 0);
+	EXPECT_LT(owned->Score, 1);
+	targets.FinalTierUnlock.Maximum = 101;
+	EXPECT_FALSE(ValidateFitnessTargets(targets));
+}
+
+TEST(FitnessTest, ExplicitErasSpanPrestigeAndSeparateOpeningAndTerminalPush) {
+	auto run = Example();
+	run.Economy.Generators.push_back(run.Economy.Generators.back());
+	run.Economy.Generators.back().Name = "Terminal";
+	run.Economy.Prestige = GE::PrestigeRule{"food", "100 * 10 ^ p"};
+	run.Result.Elapsed = 100 * OneSecond;
+	run.Result.Actions = {{0, 10 * OneSecond}, {0, 15 * OneSecond}, {1, 20 * OneSecond},
+		{3, 25 * OneSecond}, {0, 30 * OneSecond}, {2, 40 * OneSecond}};
+	FitnessTargets targets;
+	targets.PurchaseWait.Weight = targets.StreakLength.Weight = targets.CompletionTime.Weight = 0;
+	targets.ProgressionPhase = {100, 100, 1, 50};
+	targets.EraCount = 2;
+	targets.EraGrowth = 2;
+	targets.MaximumWaitEraPercent = true;
+	targets.MaximumWait = {0, 50, 1, 50};
+	auto profile = EvaluateFitness(run, targets);
+	ASSERT_TRUE(profile) << profile.error();
+	EXPECT_EQ(profile->EraActualSeconds, (std::vector<double>{10, 20}));
+	EXPECT_EQ(profile->EraExpectedSeconds, (std::vector<double>{10, 20}));
+	EXPECT_EQ(profile->EraMaximumWaitPercent, (std::vector<double>{50, 50}));
+	EXPECT_DOUBLE_EQ(profile->Score, 1);
+	auto stretched = run;
+	stretched.Result.Elapsed *= 10;
+	for(auto& action : stretched.Result.Actions) action.Elapsed *= 10;
+	auto scaled = EvaluateFitness(stretched, targets);
+	ASSERT_TRUE(scaled) << scaled.error();
+	EXPECT_DOUBLE_EQ(scaled->Score, profile->Score);
+	EXPECT_EQ(scaled->EraMaximumWaitPercent, profile->EraMaximumWaitPercent);
+	run.Result.Elapsed = 200 * OneSecond;
+	EXPECT_DOUBLE_EQ(EvaluateFitness(run, targets)->Score, 1);
+	targets.EraGrowth = 0.5;
+	EXPECT_LT(EvaluateFitness(run, targets)->Score, 1);
+	run.Result.Actions.erase(run.Result.Actions.begin() + 2);
+	auto skipped = EvaluateFitness(run, targets);
+	ASSERT_TRUE(skipped) << skipped.error();
+	EXPECT_LT(skipped->Score, 1);
+}
+
+TEST(FitnessTest, ExplicitErasPenalizeMissingTiersAndRejectInvalidConfigurations) {
+	auto run = Example();
+	run.Economy.Generators.push_back(run.Economy.Generators.back());
+	run.Economy.Generators.back().Name = "Terminal";
+	run.Result.Actions = {{0, 10 * OneSecond}};
+	FitnessTargets targets;
+	targets.PurchaseWait.Weight = targets.StreakLength.Weight = targets.CompletionTime.Weight = 0;
+	targets.ProgressionPhase = {75, 125, 1, 50};
+	targets.EraCount = 2;
+	auto profile = EvaluateFitness(run, targets);
+	ASSERT_TRUE(profile) << profile.error();
+	EXPECT_LT(profile->Score, 1);
+	EXPECT_EQ(profile->EraActualSeconds.back(), 0);
+	auto single = targets;
+	single.EraCount = 1;
+	EXPECT_DOUBLE_EQ(EvaluateFitness(run, single)->Score, 0);
+	targets.EraGrowth = 0;
+	EXPECT_FALSE(ValidateFitnessTargets(targets));
+	targets.EraGrowth = 0.75;
+	EXPECT_TRUE(ValidateFitnessTargets(targets));
+	targets.EraCount = 3;
+	EXPECT_FALSE(EvaluateFitness(run, targets));
+	targets.EraCount = 0;
+	targets.MaximumWaitEraPercent = true;
+	EXPECT_FALSE(ValidateFitnessTargets(targets));
+}
+
 TEST(FitnessTest, ClickSharesWeightTimeAndPenaltiesAcrossUpgradesResetsAndFinalWait) {
 	auto run = ClickShareExample();
 	run.Human = Ui::HumanRun{.Elapsed = 100 * OneSecond, .ClickCount = 1000};

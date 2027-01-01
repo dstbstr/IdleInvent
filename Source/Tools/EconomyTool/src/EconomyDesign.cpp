@@ -276,7 +276,7 @@ namespace EconomyTool {
 		if(clicking > 0) {
 			targets.OpeningClickShare = {35, 100, 1, 25};
 			auto share = clicking * 80;
-			targets.LaterClickShare = {std::max(0.0, share - 10), std::min(100.0, share + 10), 2, 25};
+			targets.LaterClickShare = {std::max(0.0, share - 10), std::min(100.0, share + 10), 0, 25};
 			auto late = clicking * 50;
 			targets.LateClickShare = {std::max(0.0, late - 10), std::min(100.0, late + 10), 6, 15};
 		}

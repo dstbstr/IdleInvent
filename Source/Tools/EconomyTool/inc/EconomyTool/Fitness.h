@@ -30,6 +30,11 @@ namespace EconomyTool {
 		FitnessTarget AcceleratingStretches{100, 100, 0, 100};
 		FitnessTarget MaximumWait{0, 30, 0, 30};
 		FitnessTarget ProgressionPhase{50, 150, 0, 50};
+		// A nonzero count selects first-ever unlock eras, excluding opening and the terminal push.
+		size_t EraFirstTier{};
+		size_t EraCount{};
+		double EraGrowth{1};
+		bool MaximumWaitEraPercent{};
 		FitnessTarget PrestigeCount{4, 4, 0, 1};
 		FitnessTarget PrestigeCycle{50, 150, 0, 50};
 		double PrestigeCycleGrowth{1};
@@ -39,10 +44,12 @@ namespace EconomyTool {
 		FitnessTarget ForcedWait{0, 10, 0, 10};
 		FitnessTarget StrategicWait{0, 30, 0, 30};
 		FitnessTarget OpeningClickShare{50, 100, 0, 25};
+		// Post-opening: after the first higher-tier purchase in each prestige cycle.
 		FitnessTarget LaterClickShare{0, 10, 0, 25};
-		FitnessTarget LateClickShare{0, 10, 0, 25}; // final third of the run
+		FitnessTarget LateClickShare{0, 10, 0, 25}; // Final third of the whole run, regardless of tier.
 		// Power of ten of the cheapest first generator, once a time-limit run is rescaled to end at its target.
 		FitnessTarget OpeningCost{0, 3, 0, 3};
+		FitnessTarget FinalTierUnlock{70, 85, 0, 25};
 		bool operator==(const FitnessTargets&) const = default;
 	};
 
@@ -60,11 +67,14 @@ namespace EconomyTool {
 
 	struct FitnessProfile {
 		double Score;
-		std::array<FitnessMeasurement, 17> Measurements;
+		std::array<FitnessMeasurement, 18> Measurements;
 		size_t Purchases;
 		double LongestWait;
 		size_t LongestStreak;
 		std::vector<double> ProgressionPhaseShares;
+		std::vector<double> EraExpectedSeconds;
+		std::vector<double> EraActualSeconds;
+		std::vector<double> EraMaximumWaitPercent;
 		std::vector<double> PrestigeCycleShares;
 		std::vector<double> PrestigeCycleTargets;
 		std::optional<double> ForcedSeconds, StrategicSeconds;
